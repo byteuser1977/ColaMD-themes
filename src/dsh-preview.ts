@@ -130,7 +130,9 @@ export function parseBlocksLines(lines: string[]): MdBlock[] {
       continue;
     }
 
-    const fence = /^\s*(```|~~~)\s*([\w+#.-]*)\s*$/.exec(line);
+    // 围栏标记捕获整串重复字符（``` 与 ```` 各自成围栏）：嵌套围栏（4 反引号包
+    // 3 反引号）只有同长的标记才能关，````markdown 里夹的 ```mermaid 不会提前闭合
+    const fence = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/.exec(line);
     if (fence !== null) {
       const marker = fence[1] ?? "```";
       const language = fence[2] ?? "";
@@ -234,11 +236,13 @@ export function parseBlocksLines(lines: string[]): MdBlock[] {
       continue;
     }
 
+    // 段落：至少消费当前一行。未归入任何分支的行（如 ````markdown 这类超长
+    // 围栏标记的变体）也要前进，否则外层循环原地打转，瞬间吃满堆内存。
     const paragraph: string[] = [];
-    while (index < lines.length && !startsBlock(lines[index] ?? "")) {
+    do {
       paragraph.push((lines[index] ?? "").trim());
       index += 1;
-    }
+    } while (index < lines.length && !startsBlock(lines[index] ?? ""));
     out.push({ kind: "paragraph", text: paragraph.join(" ") });
   }
 

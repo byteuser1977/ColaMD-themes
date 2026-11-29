@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.9] - 2026-11-29
+
+### Fixed — 打开含嵌套围栏的 Markdown 崩溃（heap out of memory）
+
+- **死循环根因**（`src/dsh-preview.ts` 的 `parseBlocksLines`）：四个及以上反引号的围栏行（```` ```markdown ````，常见于「用围栏展示围栏语法」的文档，如 `academic-demo.md`）不匹配旧的 ```` /^\s*(```|~~~)\s*([\w+#.-]*)\s*$/ ```` 围栏正则，落入段落分支；而 `startsBlock()` 对以 ``` 开头的行返回 true，段落 while 立即退出且 `index` 不前进——外层循环无限推空段落，数秒内吃满宿主堆内存（DSH 文档预览表现为宿主崩溃 `JavaScript heap out of memory`）
+- **围栏标记按整串重复字符匹配**：正则改为 ```` /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/ ````，闭合判定用捕获到的完整标记（````markdown 里夹的 ```mermaid 不再提前闭合），嵌套围栏正确归入一个 code 块
+- **段落分支保证前进**：改为 do-while，未归入任何分支的行至少按一行段落消费，任何输入下解析必然终止
+- **验证**：`academic-demo.md`（24KB，含嵌套围栏 + 行内 SVG + 数学公式）五条预览渲染路径（fragment / preview / present-document / slides-fragment / present-slides）全部 ≤18ms 完成；回归覆盖嵌套围栏、普通围栏、未闭合围栏
+
 ## [0.8.8] - 2026-11-29
 
 ### Fixed — 幻灯片标题中文真正跟随正文
