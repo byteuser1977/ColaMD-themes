@@ -74,6 +74,7 @@ window.__ModuleLoader__.load({
       present: '全屏',
       presentHint: '在独立窗口里全屏预览（幻灯片可用 ←/→ 翻页、F 全屏）',
       popupBlocked: '浏览器拦截了弹出窗口，请允许本页面弹窗后重试',
+      presentFallback: '演示页加载超时，可尝试直接打开：',
     };
 
     const EN = {
@@ -121,6 +122,7 @@ window.__ModuleLoader__.load({
       present: 'Present',
       presentHint: 'Open a full-screen preview window (slides: ←/→ to page, F to fullscreen)',
       popupBlocked: 'The popup was blocked — allow popups for this page and try again',
+      presentFallback: 'The presentation did not load in time — try opening it directly:',
     };
 
     /* ─────────────────────────── 工具 ─────────────────────────── */
@@ -477,7 +479,7 @@ window.__ModuleLoader__.load({
             ? decodeURIComponent(match[1])
             : fallback
               ? fallback[1]
-              : (latestDoc.title || 'colamd') + '.' + (mode === 'slides' && format === 'pdf' ? 'slides.pdf' : format);
+              : (latestDoc.title || 'colamd') + '.' + (targetMode === 'slides' && format === 'pdf' ? 'slides.pdf' : format);
           return response.blob().then((blob) => triggerDownload(blob, filename));
         })
         .catch((error) => {

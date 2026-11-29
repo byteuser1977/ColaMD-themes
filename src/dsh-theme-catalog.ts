@@ -61,7 +61,8 @@ const CACHE_TTL_MS = 15_000;
 
 /** 主题文件名 → 目录条目缓存，避免每次请求都重读 58 份样式表。 */
 let cache: { dir: string; at: number; entries: ThemeEntry[] } | undefined;
-let inflight: Promise<ThemeEntry[]> | undefined;
+/** 同一目录的并发请求合并到一次扫描；不同目录各自独立，避免串数据。 */
+let inflight: { dir: string; promise: Promise<ThemeEntry[]> } | undefined;
 
 const TOKEN_RE = /--([a-z0-9-]+)\s*:\s*([^;{}]+);/gi;
 
@@ -368,9 +369,9 @@ export function themesDirFrom(moduleUrl: string): string {
 export async function loadThemeCatalog(dir: string): Promise<ThemeEntry[]> {
   const now = Date.now();
   if (cache !== undefined && cache.dir === dir && now - cache.at < CACHE_TTL_MS) return cache.entries;
-  if (inflight !== undefined) return inflight;
+  if (inflight !== undefined && inflight.dir === dir) return inflight.promise;
 
-  inflight = (async () => {
+  const promise = (async () => {
     /** 顶层是本仓库生成的主题（group=local），`core/` 里是 ColaMD-extend 内置主题（group=core）。 */
     const scan = async (sub: string, group: "local" | "core", prefix: string): Promise<ThemeEntry[]> => {
       let names: string[];
@@ -410,11 +411,12 @@ export async function loadThemeCatalog(dir: string): Promise<ThemeEntry[]> {
     cache = { dir, at: Date.now(), entries: list };
     return list;
   })();
+  inflight = { dir, promise };
 
   try {
-    return await inflight;
+    return await promise;
   } finally {
-    inflight = undefined;
+    if (inflight !== undefined && inflight.promise === promise) inflight = undefined;
   }
 }
 

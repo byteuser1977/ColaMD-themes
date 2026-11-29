@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed — 导出菜单与内置主题分类
 
 - **导出菜单跟随 DSH 主题**：`.ct-doc-bar` 与 `.ct-export-menu` 纳入 `--dsw-alias-*` 变量作用域，菜单项 `color: inherit`、悬停用 `currentColor` 着色；深色主题下导出菜单与胶囊不再出现硬编码浅色底
-- **主题目录透传 `group`**：`/themes` 接口的主题条目补上 `group` 字段，内置主题的分类在客户端可见，与主题选择面板一致
+- **主题目录透传 `group`**：`/catalog` 接口的主题条目补上 `group` 字段，内置主题的分类在客户端可见，与主题选择面板一致
 
 ## [0.8.5] - 2026-11-28
 
@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added — 幻灯片（PPT）模式与导出
 
 - **幻灯片模式**（`src/dsh-preview.ts` 的 `splitDeck` / `paginateDeck` / `renderSlidesFragment`）：文档预览标题栏多了「文稿 / 幻灯片」胶囊。切到幻灯片后，Markdown 先按 `<!-- slide -->` 注释、`---` 分隔线或 `#`/`##` 标题切页，再按内容权重自动续页（列表按条目、表格按行并重复表头、代码按行），标题沿用、续页不重复；版式是 16:9 容器查询（`container-type: inline-size` + `cqw`），全部尺寸走主题的 `--slide-*` 令牌（58 个主题里 37 个带幻灯片令牌），顶部 accent 细条 + 左上品牌 + 右上 `1 / N`；`--slide-fit` 由内联脚本按溢出情况逐级缩放（1 → 0.42，最多 30 次）
-- **导出（幻灯片 PDF / PPTX / A4 文档 PDF / Word）**（`POST /api/bytechain/colamd-themes/export`，`src/dsh-export.ts`）：标题栏「导出」胶囊按当前模式给选项——幻灯片模式给「幻灯片 PDF（16:9）」与「幻灯片 PPT（.pptx）」，PDF 一页一张、页面 960×540pt；文稿模式给「文档 PDF（A4）」与「Word 文档（.docx）」。PPTX 由零依赖 OOXML 构造器写出：每页仍是显式文本框（kicker、accent 标题、正文与要点、可选代码框），所以能改字改版，但**只做尽力还原**——PowerPoint 的固定文本框不像浏览器那样按容器宽度缩放，`--slide-*` 令牌与分栏、hairline 这类细节不会 1:1 重现；要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 仅在 `mode=slides` 下接受，文稿模式仍返回 400 `bad-format`。文件名取自 Markdown 首个标题，经 `content-disposition` 的 `filename*=UTF-8''` 回传
+- **导出（幻灯片 PDF / PPTX / A4 文档 PDF / Word）**（`POST /api/bytechain/colamd-themes/export`，`src/dsh-export.ts`）：标题栏「导出」胶囊按当前模式给选项——幻灯片模式给「幻灯片 PDF（16:9）」与「幻灯片 PPT（.pptx）」，PDF 一页一张、纸面为 1920×1080 设计空间（PDF 1440×810pt）；文稿模式给「文档 PDF（A4）」与「Word 文档（.docx）」。PPTX 由零依赖 OOXML 构造器写出：每页仍是显式文本框（kicker、accent 标题、正文与要点、可选代码框），所以能改字改版，但**只做尽力还原**——PowerPoint 的固定文本框不像浏览器那样按容器宽度缩放，`--slide-*` 令牌与分栏、hairline 这类细节不会 1:1 重现；要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 仅在 `mode=slides` 下接受，文稿模式仍返回 400 `bad-format`。文件名取自 Markdown 首个标题，经 `content-disposition` 的 `filename*=UTF-8''` 回传
 - **零依赖 OOXML 生成**（`src/dsh-zip.ts` + `src/dsh-office.ts`）：自己写 STORE 压缩包（CRC32、UTF-8 文件名标志、固定时间戳保证可复现）与 `buildDocx` / `buildPptx`，不引入任何 pptx/docx 库；Word 侧样式覆盖 Normal/Heading1-4/Quote/Code/ListParagraph 与两级编号、表格表头重复；PPT 侧标题 32pt 加粗主色、正文 18pt、要点 `a:buChar •`、代码 12pt 等宽深色底，每个 run 都写 `a:latin/a:ea/a:cs` 免得中文回退成西文字体
 - `src/dsh-preview.ts` 重构出块级 AST（`parseBlocks` / `MdBlock` / `blockPlainText` / `plainInline`），HTML 渲染与 Office 导出共用同一份解析；重构前后 4 篇真实文档（demo、CHANGELOG、README、README_CN）的 HTML 输出逐字节一致
 - PDF 走宿主侧的 puppeteer（`printPdf`，`printBackground` + `preferCSSPageSize` + 零边距）；幻灯片打印前先把文档外层的 margin/padding 清零，否则第一页会被顶下去、14 页排成 16 页

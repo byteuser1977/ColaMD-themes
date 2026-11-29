@@ -27,7 +27,7 @@
   },
   "scripts": {
     "clean": "node --input-type=commonjs -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "npm run clean && tsc && node scripts/stamp-dist.js && node --input-type=commonjs -e \"require('fs').cpSync('src/templates','dist/templates',{recursive:true})\"",
+    "build": "npm run clean && tsc && node scripts/stamp-dist.js && node --input-type=commonjs -e \"require('fs').cpSync('src/templates','dist/templates',{recursive:true})\" && node scripts/check-dist-assets.js",
     "build:skills": "node skills/build-skills.js",
     "dev": "tsx src/cli.ts",
     "start": "node dist/cli.js",

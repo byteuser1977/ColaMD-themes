@@ -11,6 +11,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
 
@@ -702,14 +703,36 @@ let upstreamSlidesCss: string | null = null;
 
 function loadUpstreamSlidesCss(): string {
   if (upstreamSlidesCss !== null) return upstreamSlidesCss;
-  let loaded = "";
   try {
-    loaded = readFileSync(UPSTREAM_SLIDES_CSS, "utf8");
-  } catch {
-    loaded = "";
+    upstreamSlidesCss = readFileSync(UPSTREAM_SLIDES_CSS, "utf8");
+  } catch (error) {
+    upstreamSlidesCss = "";
+    // 不能静默：少了这份样式表，页标题的 font-family 与十一套版式会整体退化，
+    // 最终落到浏览器默认字体（中文 Windows 即宋体）。构建脚本会预先校验，
+    // 这里兜住「旧 dist / 手工拷贝缺文件」的运行时场景。
+    console.error(
+      `[colamd-themes] 读取上游幻灯片样式失败：${fileURLToPath(UPSTREAM_SLIDES_CSS)}\n` +
+        "幻灯片版式与标题字体会退回兜底值；请先运行 npm run build 生成 dist/templates/slides.css。",
+      error
+    );
   }
-  upstreamSlidesCss = loaded;
-  return loaded;
+  return upstreamSlidesCss;
+}
+
+/**
+ * 衬线标题栈的中文回退：在通用 `serif` 前插入文档正文字体。
+ *
+ * 主题常把 `--slide-title-font` 写成「latin display 字体 + Noto Serif SC /
+ * Songti SC / serif」。后两个中文字族在 Windows 上通常不存在，中文于是落到
+ * 系统默认衬线（宋体），与文稿模式（`--font-body`：Noto Sans SC / PingFang /
+ * Microsoft YaHei）的观感不一致。这里只处理以 `serif` 结尾的栈：有中文衬线
+ * 字体的系统仍用主题字体，没有时则回退到文档正文字族，而不是宋体。
+ */
+function slideTitleCjkFallback(value: string): string {
+  const stack = value.trim();
+  if (stack.includes("--font-body")) return value;
+  if (!/,\s*serif\s*$/i.test(stack)) return value;
+  return stack.replace(/,\s*serif\s*$/i, ", var(--font-body, sans-serif), serif");
 }
 
 /** 把上游样式表的入口选择器映射到我们的舞台与页盒。
@@ -726,6 +749,11 @@ function adaptSlidesCss(css: string): string {
     .replace(
       /--slide-title-font:\s*var\(--slide-serif\);/g,
       "--slide-title-font: var(--font-heading, var(--font-body, var(--slide-serif)));"
+    )
+    // 主题显式写的衬线标题栈再补一手中文回退，避免 Windows 落到宋体。
+    .replace(
+      /--slide-title-font\s*:\s*([^;{}]+);/g,
+      (_match, value: string) => `--slide-title-font: ${slideTitleCjkFallback(value)};`
     )
     .replace(/body\.slides-printing/g, ".ct-stage.printing")
     .replace(/body\.presenting/g, ".ct-stage.presenting")
@@ -767,6 +795,12 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 .ct-stage .slide-foot { bottom: 0; }
 .ct-stage .cm-scroller { height: 100%; }
 .ct-stage .cm-page .cm-content { height: 100%; box-sizing: border-box; }
+/* 页标题字体兜底：slides.css 缺失或 --slide-title-font 没落上时，也只回退到
+   文档正文字体，而不是浏览器默认的宋体。主题自己的高权重页题规则（1.6.x）
+   仍优先于这条。 */
+.ct-stage .cm-md-page-title {
+  font-family: var(--slide-title-font, var(--font-body, sans-serif));
+}
 .ct-stage .cm-line { box-sizing: border-box; }
 .ct-stage.presenting .cm-page .cm-content,
 .ct-stage.printing .cm-page .cm-content,

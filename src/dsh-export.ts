@@ -98,8 +98,14 @@ export function toPptxSlides(slides: readonly Slide[]): { kicker?: string; title
   });
 }
 
-/** 用 puppeteer 打印 PDF；调用方负责兜底错误（未安装 Chromium 时会抛）。 */
-async function printPdf(html: string, options: { format?: string; width?: string; height?: string }): Promise<Uint8Array> {
+/**
+ * 用 puppeteer 打印 PDF；调用方负责兜底错误（未安装 Chromium 时会抛）。
+ *
+ * 只接受 `format`（文稿的 A4/Letter/A3）。幻灯片不传尺寸：纸面由文档自身的
+ * `@page { size: 1920px 1080px }` 经 `preferCSSPageSize` 决定（20×11.25in
+ * @96dpi → PDF 1440×810pt），再传 width/height 也只会被忽略。
+ */
+async function printPdf(html: string, options: { format?: string }): Promise<Uint8Array> {
   const puppeteerModule = (await import("puppeteer")) as unknown as {
     default?: { launch: (options?: Record<string, unknown>) => Promise<PuppeteerBrowser> };
     launch?: (options?: Record<string, unknown>) => Promise<PuppeteerBrowser>;
@@ -149,8 +155,6 @@ async function printPdf(html: string, options: { format?: string; width?: string
     }
     const buffer = await page.pdf({
       format: options.format,
-      width: options.width,
-      height: options.height,
       printBackground: true,
       margin: { top: "0", bottom: "0", left: "0", right: "0" },
       preferCSSPageSize: true,
@@ -200,7 +204,9 @@ export async function exportDocument(input: {
 
   if (mode === "slides") {
     const html = renderSlidesDocument(theme, css, markdown, { title, print: true });
-    const bytes = await printPdf(html, { width: "1280px", height: "720px" });
+    // 纸面在幻灯片文档里由 `@page { size: 1920px 1080px }` 声明，preferCSSPageSize
+    // 会用它而不是调用参数，因此这里不再传宽高（旧的 1280×720 一直是死参数）。
+    const bytes = await printPdf(html, {});
     return { bytes, filename: `${base}.slides.pdf`, contentType: PDF_CONTENT_TYPE };
   }
 

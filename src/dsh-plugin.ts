@@ -105,7 +105,14 @@ async function bundledSkillRank(): Promise<number> {
   }
 }
 
-/** Register the bundled ColaMD Themes skill with the Harness skill service. */
+/**
+ * Register the bundled ColaMD Themes skill with the Harness skill service.
+ *
+ * 运行时读的是本包分发的规范正文 `skills/colamd-themes/SKILL.md`：正文不带
+ * frontmatter，`name` / `description` 由 provider candidate 提供。仓库里的
+ * `.dsh/skills/colamd-themes/SKILL.md` 只是 `npm run build:skills -- dsh`
+ * 从同一正文生成的、带 DSH frontmatter 的工作区副本，不进插件加载路径。
+ */
 function registerSkill(ctx: DshPluginContext, skillRoot: string, rank: number): void {
   const skillPath = path.join(path.resolve(skillRoot), "SKILL.md");
   const content = async () => (await readFile(skillPath, "utf8")).trimEnd();
@@ -328,7 +335,11 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     }
 
     const slides = url.searchParams.get("mode") === "slides";
-    const cacheKey = slides ? `${id}:slides` : id;
+    const widthParam = Number.parseInt(url.searchParams.get("width") ?? "", 10);
+    const width = Number.isFinite(widthParam) && widthParam >= 320 && widthParam <= 1600 ? widthParam : undefined;
+    // 缓存键要带上模式与宽度：窄栏 / 宽栏是两份不同的 HTML，共用一个键会让
+    // 20 秒 TTL 内的切换拿到上一档的宽度。
+    const cacheKey = `${slides ? "slides" : "document"}:${width ?? "auto"}:${id}`;
     const cached = previewCache.get(cacheKey);
     if (cached !== undefined && cached.mtimeMs === mtimeMs && Date.now() - cached.at < PREVIEW_CACHE_MS) {
       sendText(response, 200, "text/html; charset=utf-8", cached.html);
@@ -340,11 +351,10 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 404, { ok: false, error: "unreadable-theme", theme: id });
       return;
     }
-    const widthParam = Number.parseInt(url.searchParams.get("width") ?? "", 10);
-    const width = Number.isFinite(widthParam) && widthParam >= 320 && widthParam <= 1600 ? widthParam : undefined;
     const html = slides
       ? renderSlidesDocument(entry, css, undefined, { title: entry.title, width })
-      : renderThemePreviewDocument(entry, css, undefined, { width });    previewCache.set(cacheKey, { at: Date.now(), html, mtimeMs });
+      : renderThemePreviewDocument(entry, css, undefined, { width });
+    previewCache.set(cacheKey, { at: Date.now(), html, mtimeMs });
     sendText(response, 200, "text/html; charset=utf-8", html);
   };
 

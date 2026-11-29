@@ -169,6 +169,8 @@ npm run build:skills -- dsh
 | 预览渲染 | [`src/dsh-preview.ts`](src/dsh-preview.ts) | 自带 Markdown→HTML 渲染器，外加独立文档模板、shadow 片段渲染与幻灯片渲染。预览运行时不需要 `@bytechain.cn/colamd`，主题 CSS 完整隔离在 iframe / shadow root 内，不污染应用 DOM |
 | 导出写入 | [`src/dsh-export.ts`](src/dsh-export.ts) · [`src/dsh-office.ts`](src/dsh-office.ts) · [`src/dsh-zip.ts`](src/dsh-zip.ts) | puppeteer 打印 PDF + 零依赖 OOXML 构造器——`buildDocx` / `buildPptx` 跑在 STORE 压缩包写入器上（CRC32、UTF-8 文件名标志、时间戳固定保证可复现） |
 
+> **Skill 来源**：`skills/colamd-themes/SKILL.md` 是唯一规范源，插件运行时的 provider 直接注册这份正文（`name` / `description` 由 provider 提供，正文无需 frontmatter）。`.dsh/skills/colamd-themes/SKILL.md` 是 `npm run build:skills -- dsh` 从同一正文生成的、带 DSH frontmatter 的工作区副本；两者正文保持一致，改完规范源后重新生成即可。
+
 #### 界面功能
 
 - **选主题** — 输入框工具行的 **主题** 胶囊点开是全部主题的卡片网格，每张缩略图都用该主题自己的种子色绘制，深浅与色温一眼可辨；面板带搜索框与「全部 / 浅色 / 深色 / 暖调 / 冷调」分组，选卡即写入选择，侧边栏预览立刻重渲染
@@ -176,7 +178,7 @@ npm run build:skills -- dsh
 - **Markdown 就地渲染** — 右侧边栏打开 Markdown（`md` / `markdown` / `mdx`）时，渲染器下拉里可选「ColaMD 主题」（渲染器 id `@bytechain.cn/colamd-themes/document`，注册在 `documentPreviews`）。正文由宿主 `POST /render` 渲染成主题片段挂进 shadow root：`renderThemeFragment` 把主题的 `:root` 改成 `:host`、把独立文档的 `body` 层压平，主题样式既不外泄也不需要导出 HTML 或另开浏览器。文档标题栏的主题胶囊点开是与输入框同一套「搜索 + 分类分组」面板，选中后正文就地重渲染，并与托盘胶囊、侧边栏预览页签保持同步
 - **幻灯片模式** — 「文稿 / 幻灯片」胶囊把预览切到上游 ColaMD-extend 的 deck 契约：`---` 分页，页首可写 `<!-- slide: <layout>` 多行块（带 `kicker:` / `label:` / `chapter:` 字段），deck 级用 `<!-- deck-brand: … -->` 一类指令。十一种版式（`cover / section / agenda / kpi / timeline / steps / matrix / two-col / figure / quote / closing`）按上游 `slides.css` 排版——kicker 在标题上、标题后第一段为导语、页眉品牌 + hairline、页脚品牌与页码。尺寸按页宽 `cqw` 缩放，可用主题的 `--slide-*` 令牌覆盖；内容超重时自动续页，内联脚本再按溢出逐级缩放
 - **导出** — 「导出」胶囊按当前模式给选项，并且一律打印「页面上那一版 CSS」，不做二次实现：
-  - 幻灯片模式：**幻灯片 PDF（16:9）**——一页一张、960×540pt，打印前在 print 媒体下重跑一次自适应缩放；以及 **幻灯片 PPT（.pptx）**
+  - 幻灯片模式：**幻灯片 PDF（16:9）**——一页一张、纸面为 1920×1080 设计空间（PDF 1440×810pt），打印前在 print 媒体下重跑一次自适应缩放；以及 **幻灯片 PPT（.pptx）**
   - 文稿模式：**文档 PDF（A4）** 与 **Word（.docx）**
   - PPTX 由零依赖 OOXML 构造器写成显式文本框（kicker、accent 标题、正文、要点、可选代码框），可继续编辑，但只是**尽力还原**——PowerPoint 的文本框位置固定、不随页面缩放，`--slide-*` 令牌、分栏与 hairline 不会 1:1 重现，要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 只在 `mode=slides` 下接受（文稿模式返回 400 `bad-format`）
   - PDF 由宿主侧 puppeteer 打印（切 print 媒体 + 等 `document.fonts.ready` + 页面零边距、逐页克隆 `15mm 14mm` 内边距、`--page-bg` 铺满整页）
