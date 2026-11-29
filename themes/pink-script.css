@@ -135,7 +135,7 @@
    平台（≥2.7.13）生效，其余平台惰性。 */
 :root {
   --slide-mono: "JetBrains Mono", "Noto Sans Mono CJK SC", monospace;
-  --slide-title-font: "DM Serif Display", var(--font-body, sans-serif), "Noto Serif SC", serif;
+  --slide-title-font: "DM Serif Display", "Noto Serif SC", serif;
   --slide-title-size: 2.25em;
   --slide-title-weight: 700;
   --slide-subhead-weight: 600;
