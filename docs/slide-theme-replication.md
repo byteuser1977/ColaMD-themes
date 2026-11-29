@@ -188,11 +188,12 @@
    在 `:root` 前镜像 latin 子集 woff2（地址从 css2 接口抓取；可变字体单文件
    `font-weight: 100 900`，静态字体按字重逐条）；CJK 由系统字体两侧一致承担
    不镜像（名字含 CJK / 以 SC·TC 结尾 / Noto·Source Han·LXGW 等一律跳过）。
-   标题栈若以 `serif` 结尾，再在 `serif` 前补 `var(--font-body)`（例：
-   `"Noto Serif SC", "Songti SC", Georgia, var(--font-body), serif`）：装了
-   中文衬线仍用主题字体，Windows 等缺字体环境则回退到文档正文字体，不落宋体；
-   DSH 渲染层对以 `serif` 结尾的栈会自动补同一条，手写主题仍建议显式写入，
-   让应用放映与 CLI 导出保持一致。
+   标题栈若以 `serif` 结尾，把 `var(--font-body)` 插到第一个中文衬线族之前
+   （例：`"DM Serif Display", var(--font-body, sans-serif), "Noto Serif SC",
+   "Songti SC", Georgia, serif`）：中文标题跟随文档正文无衬线字体，Latin 仍由
+   display 字体命中；中文衬线排在栈首的主题视为有意设计，保持原样。DSH 渲染层
+   对以 `serif` 结尾的栈会自动做同样的插入，手写主题仍建议显式写入，让应用
+   放映与 CLI 导出保持一致。
    用 `@font-face` 而非 `@import`（导出拼样式表时 @import 位置非法会被丢弃）。
    验证：解 PDF 对象流找 `/BaseFont` 或 Type3 的 `/FontName`（可变字体 Skia 走
    Type3 字形嵌入，观感一致且带 ToUnicode）。正文基准：上游锚点

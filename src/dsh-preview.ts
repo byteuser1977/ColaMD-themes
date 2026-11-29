@@ -720,19 +720,72 @@ function loadUpstreamSlidesCss(): string {
 }
 
 /**
- * 衬线标题栈的中文回退：在通用 `serif` 前插入文档正文字体。
+ * 衬线标题栈的中文回退：让中文落到文档正文字体，Latin 仍用主题 display 字体。
  *
  * 主题常把 `--slide-title-font` 写成「latin display 字体 + Noto Serif SC /
- * Songti SC / serif」。后两个中文字族在 Windows 上通常不存在，中文于是落到
- * 系统默认衬线（宋体），与文稿模式（`--font-body`：Noto Sans SC / PingFang /
- * Microsoft YaHei）的观感不一致。这里只处理以 `serif` 结尾的栈：有中文衬线
- * 字体的系统仍用主题字体，没有时则回退到文档正文字族，而不是宋体。
+ * Songti SC / serif」。直接把 `var(--font-body)` 补在通用 `serif` 前并不够：
+ * 只要系统装了 Noto Serif SC / Songti SC，中文仍会命中前面的中文衬线族。
+ * 因此这里把 `var(--font-body)` 插到**第一个中文衬线族之前**，中文与文稿模式
+ * （Noto Sans SC / PingFang / Microsoft YaHei）保持一致，Latin 仍由 display
+ * 字体命中。中文衬线排在栈首的主题视为有意设计，保持原样。
  */
 function slideTitleCjkFallback(value: string): string {
   const stack = value.trim();
-  if (stack.includes("--font-body")) return value;
   if (!/,\s*serif\s*$/i.test(stack)) return value;
-  return stack.replace(/,\s*serif\s*$/i, ", var(--font-body, sans-serif), serif");
+  const families = splitFontFamilies(stack);
+  if (families.length < 2) return value;
+
+  const isBody = (family: string) => /^var\(\s*--font-body\b/i.test(family);
+  const bodyTokens = families.filter(isBody);
+  const rest = families.filter((family) => !isBody(family));
+  const cjkIndex = rest.findIndex(
+    (family, index) => index < rest.length - 1 && CJK_SERIF_FAMILY.test(unquoteFamily(family))
+  );
+
+  // 中文衬线排在首位：主题有意选择中文衬线作为 display 字体，不覆盖。
+  if (cjkIndex === 0) return value;
+
+  const insertAt = cjkIndex > 0 ? cjkIndex : rest.length - 1;
+  rest.splice(insertAt, 0, bodyTokens[0] ?? "var(--font-body, sans-serif)");
+  return rest.join(", ");
+}
+
+/** 中文衬线字族的识别（只用于决定 `var(--font-body)` 的插入位置）。 */
+const CJK_SERIF_FAMILY =
+  /(?:noto\s+serif|source\s+han\s+serif|songti|stsong|stfangsong|stzhongsong|simsun|宋体|mincho|cjk\s+serif|lxgw)/i;
+
+/** 按顶层逗号切分 font-family 列表，保留引号与 `var(...)` 内部的逗号。 */
+function splitFontFamilies(value: string): string[] {
+  const parts: string[] = [];
+  let buffer = "";
+  let quote = "";
+  let depth = 0;
+  for (const char of value) {
+    if (quote) {
+      buffer += char;
+      if (char === quote) quote = "";
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      buffer += char;
+      continue;
+    }
+    if (char === "(") depth += 1;
+    if (char === ")" && depth > 0) depth -= 1;
+    if (char === "," && depth === 0) {
+      parts.push(buffer.trim());
+      buffer = "";
+      continue;
+    }
+    buffer += char;
+  }
+  if (buffer.trim()) parts.push(buffer.trim());
+  return parts;
+}
+
+function unquoteFamily(family: string): string {
+  return family.trim().replace(/^["']|["']$/g, "");
 }
 
 /** 把上游样式表的入口选择器映射到我们的舞台与页盒。

@@ -150,7 +150,7 @@
        matrix←P7 quote←P8(s-quote) closing←P9 */
   --slide-serif: "DM Serif Display", "Noto Serif SC", "Songti SC", Georgia, serif;
   --slide-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
-  --slide-title-font: "DM Serif Display", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --slide-title-font: "DM Serif Display", var(--font-body, sans-serif), "Noto Serif SC", "Songti SC", Georgia, serif;
   --slide-title-weight: 400;                  /* DM Serif Display 仅 400 */
   --slide-subhead-weight: 400;
   --slide-title-size: 5.1em;                  /* s-stats/s-matrix h2 132px ÷26 */

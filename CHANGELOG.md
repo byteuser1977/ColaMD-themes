@@ -14,9 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed — 幻灯片标题中文字体回退
 
-- **DSH 渲染层**：`--slide-title-font` 以 `serif` 结尾时，在 `serif` 前插入 `var(--font-body, sans-serif)`（`slideTitleCjkFallback`）；Windows 上缺少 Noto Serif SC / Songti SC 时不再落到宋体，中文与文稿正文一致，Latin 仍用主题 display 字体
+- **DSH 渲染层**：`--slide-title-font` 以 `serif` 结尾时，把 `var(--font-body, sans-serif)` 插到第一个中文衬线族之前（`slideTitleCjkFallback`）；中文标题跟随文稿正文（无衬线），不再命中 Noto Serif SC / Songti SC / 宋体，Latin 仍用主题 display 字体
 - **页题兜底规则**（`DECK_CSS`）：`.ct-stage .cm-md-page-title { font-family: var(--slide-title-font, var(--font-body, sans-serif)); }`——slides.css 缺失或变量未落上时也不会退到浏览器默认宋体
-- **`themes/pink-script-dark.css`**：`--slide-title-font` 在 `serif` 前补 `var(--font-body)`，参考实现与 DSH 兜底策略对齐
+- **`themes/pink-script-dark.css` / `pink-script.css`**：`--slide-title-font` 在中文衬线族前补 `var(--font-body)`，参考实现与 DSH 策略对齐
 
 ### Changed — DSH 修正与版本号统一
 
