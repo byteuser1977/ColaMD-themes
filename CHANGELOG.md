@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.10] - 2026-11-30
+
+### Added — mermaid diagrams and inline SVG render in the DSH preview
+
+- **Block-level HTML passthrough** (`parseBlocksLines` in `src/dsh-preview.ts`): lines starting with `<` now form a raw `html` block (consumed until the next blank line) and are emitted unescaped — inline SVG figures and HTML containers render instead of showing escaped source. Both document mode and slide mode (painted as a full-row `cm-md-html-widget`) support it, and `startsBlock()` closes paragraphs before an HTML block.
+- **Mermaid pre-rendering via Pele** (`preRenderMermaidBlocks`, wired into the `/render` document + slides routes and the `/present` route in `src/dsh-plugin.ts`): ` ```mermaid ` fences are rendered to SVG with `pele/lazy` — the same diagram engine the ColaMD app uses (new `pele` dependency, zero transitive deps). Lazy-loaded, so documents without mermaid pay no startup cost; results are cached per source (LRU, 64 entries) across the document / slides / present paths. Failed renders keep the original fence (source shown, no text swallowed). Scanning uses the same full-run fence rules as the parser, so a ` ```mermaid ` sample inside a ```` ```markdown ```` nested fence is display syntax, not a diagram, and is left untouched.
+
+### Changed — slide titles follow the document font in the DSH preview
+
+- `adaptSlidesCss` now rewrites **every** `--slide-title-font` declaration (upstream presets and theme `:root` blocks alike) to `var(--font-heading, var(--font-body, var(--slide-serif)))`, so slide titles resolve through the same font chain as document titles. The 0.8.8 `slideTitleCjkFallback` injection (which kept Latin on the theme's display face while CJK fell to the body font) is removed along with its helpers. Theme CSS files are untouched — CLI export and ColaMD app presenting keep each theme's own title font; this only unifies the DSH preview surface, which previously mixed a display serif (e.g. DM Serif Display in pink-script themes) with the body font on CJK.
+
 ## [0.8.9] - 2026-11-29
 
 ### Fixed — heap out of memory when opening Markdown with nested fences
