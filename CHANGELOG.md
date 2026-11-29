@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.7] - 2026-11-29
+
+### Added — DSH 运行时资源防线
+
+- **构建期校验**（`scripts/check-dist-assets.js`，`npm run build` 末尾执行）：`dist/dsh-plugin.js`、`dist/dsh-preview.js`、`dist/templates/slides.css` 缺一或为空即退出码 1；`prepack` 走同一条链路，避免再发布缺 `slides.css` 的包
+- **读取失败不再静默**（`src/dsh-preview.ts`）：`loadUpstreamSlidesCss()` 打印缺失文件的完整路径与 `npm run build` 提示，幻灯片继续以兜底样式渲染
+
+### Fixed — 幻灯片标题中文字体回退
+
+- **DSH 渲染层**：`--slide-title-font` 以 `serif` 结尾时，在 `serif` 前插入 `var(--font-body, sans-serif)`（`slideTitleCjkFallback`）；Windows 上缺少 Noto Serif SC / Songti SC 时不再落到宋体，中文与文稿正文一致，Latin 仍用主题 display 字体
+- **页题兜底规则**（`DECK_CSS`）：`.ct-stage .cm-md-page-title { font-family: var(--slide-title-font, var(--font-body, sans-serif)); }`——slides.css 缺失或变量未落上时也不会退到浏览器默认宋体
+- **`themes/pink-script-dark.css`**：`--slide-title-font` 在 `serif` 前补 `var(--font-body)`，参考实现与 DSH 兜底策略对齐
+
+### Changed — DSH 修正与版本号统一
+
+- 幻灯片 PDF 打印去掉无效的 `width` / `height`，纸面由 `@page 1920×1080` + `preferCSSPageSize` 决定
+- `/preview` 缓存键纳入 `width`；客户端补 `presentFallback` 文案，导出兜底文件名改用 `targetMode`
+- 主题目录 `inflight` 按目录隔离，不同目录的并发扫描不再串数据
+- `mcp-server/package.json` 与 `mcp-server/package-lock.json` 统一到 `0.8.7`；`docs/tech-docs.slides.md` 的版本标注同步
+
 ## [0.8.6] - 2026-11-28
 
 ### Changed — 注释只在导出时摘掉（PDF / Word）

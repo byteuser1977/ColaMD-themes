@@ -145,6 +145,7 @@ contrastRatio(L1, L2) = (max(L1,L2) + 0.05) / (min(L1,L2) + 0.05)
 | **FS-06** | MUST | 每个字体栈必须以通用字体族（`serif` / `sans-serif` / `monospace`）结尾 |
 | **FS-07** | MUST | 字体栈中至少包含 1 个中文字体（覆盖 CJK 字符）和 1 个西文字体 |
 | **FS-08** | SHOULD | 字体栈中同一字体族的不同字重变体（如 "Inter" 和 "Inter Display"）只保留 1 个 |
+| **FS-09** | SHOULD | 幻灯片标题栈以 `serif` 结尾时，在 `serif` 前插入 `var(--font-body)`：系统缺中文衬线（如 Windows 无 Noto Serif SC / Songti SC）时回退文档正文字体，避免落到宋体；Latin 仍用主题 display 字体 |
 
 ### 2.3 表面/背景层次规范
 

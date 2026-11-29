@@ -68,6 +68,7 @@ colamd-themes export-html doc.md -t themes/vellum.css -o out.html
 
 - **颜色**：语义 token（`--bg`/`--text`/`--accent`…）精确匹配 → 子串变体（`--c-bg`/`--fg`/`--ink`…）→ 明度/饱和度启发式（明度排序出背景/前景，最饱和且与两端拉开距离的色作强调色）
 - **字体**：template.json 的 display/body/mono + serif_cn/sans_cn 拼 CJK 回退，generic family 结尾（SLIDE-03）
+- **标题中文回退**：`--slide-title-font` 以 `serif` 结尾时，在 `serif` 前补 `var(--font-body)`（`pink-script-dark` 同款）——系统有中文衬线时保留主题字体，缺失时回退到文档正文字体，避免 Windows 落到宋体；DSH 渲染层也会自动补同一条
 - **调色板清洗**：`var()` 脏值与违反明度方向的派生色按背景-前景插值重推（SL-04 排序 / CR-02 ≥4.5:1 对比度）
 - **PPT 预设**：按 display 字体自动判定（衬线名 → serif / 等宽 → mono / 其余 → sans）
 - **高饱和设计**：部分模板（如 8-bit-orbit 的霓虹 void、vellum 的饱和深蓝）保留 SL-01/SL-02 饱和度范式警告——模板刻意气质，非契约错误

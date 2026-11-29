@@ -366,6 +366,7 @@ colamd-themes from-url <URL> -n my-brand --ppt sans   # presets: serif | sans | 
 - **v0.6.1 全量版式令牌**：`from-html` 模板来源提供设计提示（`--sz-*` 字号阶梯 + template.json 的 mood/density/formality/scheme）时，生成 **24 个按页类型定制的令牌**——封面/章节/收页字号阶梯取自模板 display/body 比例，页标题 / KPI / 引言 / kicker / chrome / 页边距按气质（bold/quiet/tech）与密度调校；`--ppt` 不带值时信任按 display 字体自动判定的预设。无设计提示的主题保持仅品牌层输出（向后兼容）。
 - 自定义主题 CSS 在 slides.css 之后加载，`:root` 同权重后到先赢；不要写 `body.theme-custom`（文档契约死选择器）。**2.8.0 令牌清单 31 个**（新增 `--slide-body-size` `--slide-chrome-pad-y` `--slide-chrome-logo-h` `--slide-foot-pad-y` `--slide-img-max-h` `--slide-figure-max-h`，移除 `--slide-page-top-pad-print`）；其中视口派生的 8 个令牌在导出时被平台按纸面（1920×1080 设计空间）钉成固定 px，主题对这些令牌的覆盖只在放映视图生效，纸面恒为上游值。
 - 手写主题里的幻灯片规则须遵守：**SLIDE-01** (SHOULD) 只用已知令牌；**SLIDE-02** (MUST_NOT) `.cm-md-page-*` / `.cm-md-slide-*` / `.slide-chrome|foot|ghost` 必须包裹在 `body.presenting` 或 `body.slides-printing` 作用域下（裸写污染编辑视图）；**SLIDE-03** (SHOULD) 标题字体栈含中文字族并以 generic family 结尾。
+- **标题中文回退**：`--slide-title-font` 以 `serif` 结尾时，在 `serif` 前补 `var(--font-body)`（例：`"Noto Serif SC", "Songti SC", Georgia, var(--font-body), serif`）。系统装有中文衬线时保留主题字体，Windows 等缺字体环境回退到文档正文字体，不会落到宋体；Latin 仍用主题 display 字体。DSH 渲染层会自动补同一条，手写主题显式写入可让应用放映与 CLI 导出保持一致。
 - 平台需 ≥ 2.7.13 才消费这些令牌（compat 行「幻灯片版式」）；旧平台下令牌惰性。文档式 `export-html` / `export-pdf` 仍是文章排版；需要真正的 16:9 幻灯片 PDF 用 `export-slides` / `ppt`（compat 行「PPT 导出」，要求 lib 暴露 `enterSlidesPrintLayout` / `exitSlidesPrintLayout` 且 ≥ 2.8.0 —— 2.8.0 起导出与放映同标度并整页 zoom 压页，旧平台会给出可操作的升级命令）。
 
 ## 2.8 Contract Constraints

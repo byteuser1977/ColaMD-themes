@@ -1,6 +1,28 @@
 # Release Notes
 
 
+## Version 0.8.7 (2026-11-29) — DSH Runtime Guards & CJK Title Fallback 🛡️
+
+### 🛡️ Added — runtime asset guards
+- `scripts/check-dist-assets.js` runs at the end of `npm run build` (and therefore `prepack`): `dist/dsh-plugin.js`, `dist/dsh-preview.js` and `dist/templates/slides.css` must exist and be non-empty, otherwise the build exits 1.
+- `loadUpstreamSlidesCss()` no longer swallows a missing `dist/templates/slides.css`: it logs the resolved path plus the `npm run build` hint and keeps rendering with the fallback styles.
+
+### 🐛 Fixed — Chinese slide titles match the document font
+- Serif `--slide-title-font` stacks now get `var(--font-body, sans-serif)` inserted before the generic `serif` (`slideTitleCjkFallback`). On Windows, where Noto Serif SC / Songti SC are usually absent, Chinese titles fall back to the document body font instead of SimSun, while Latin keeps the theme's display face.
+- `DECK_CSS` adds `.ct-stage .cm-md-page-title { font-family: var(--slide-title-font, var(--font-body, sans-serif)); }`, so a missing `slides.css` or an unresolved token can no longer drop page titles to the browser default serif.
+- `themes/pink-script-dark.css` now carries the same `var(--font-body)` fallback, keeping the reference theme aligned with the DSH policy outside the plugin as well.
+
+### ♻️ Changed — small DSH fixes and version sync
+- Slide PDF printing dropped the ineffective `width` / `height` options; the sheet is defined by `@page 1920×1080` plus `preferCSSPageSize`.
+- `/preview` cache keys now include `width`; the client gained the missing `presentFallback` strings; export fallback filenames use `targetMode`.
+- Theme catalog in-flight dedup is scoped per directory instead of globally.
+- `mcp-server/package.json` and `mcp-server/package-lock.json` are unified at `0.8.7`, and `docs/tech-docs.slides.md` carries the same version.
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.7
+```
+
 ## Version 0.8.6 (2026-11-28) — Comments Stripped on Export Only, Export Menu Tokens 🧹
 
 ### 🎨 Changed — comments stay visible while you write
