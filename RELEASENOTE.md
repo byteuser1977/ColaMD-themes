@@ -1,6 +1,19 @@
 # Release Notes
 
 
+## Version 0.8.9 (2026-11-29) — Nested-Fence OOM Crash Fix 🚑
+
+### 🐛 Fixed — no more heap out of memory on documents with nested fences
+- Opening a Markdown file that uses a four-backtick fence (```` ```markdown ```` wrapping a ```mermaid sample — the classic "show the fence syntax inside a fence" pattern) crashed the DSH host with `JavaScript heap out of memory` within seconds. The document preview parser's fence regex ```` /^\s*(```|~~~)\s*([\w+#.-]*)\s*$/ ```` rejects the four-backtick line, which then fell into the paragraph branch; `startsBlock()` returns true for lines starting with ``` so the paragraph loop exited immediately without advancing the cursor, and the outer loop pushed empty paragraphs forever.
+- `parseBlocksLines` now matches fence markers as full runs of repeated characters (```` /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/ ````) and closes on the captured marker — an inner ```mermaid fence no longer terminates a ````markdown block early, so nested fences parse as a single code block.
+- The paragraph branch is a do-while now: any line not claimed by another branch is consumed as a one-line paragraph, so parsing terminates on any input.
+- Verified: `academic-demo.md` (24KB) completes all five preview render paths in ≤18ms; regression-tested nested fences, plain fences and unclosed fences.
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.9
+```
+
 ## Version 0.8.8 (2026-11-29) — CJK Title Fallback Reaches the Body Font 🎯
 
 ### 🐛 Fixed — Chinese slide titles now match the body font
