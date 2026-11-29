@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Fence markers now match the full run of repeated characters**: the regex becomes ```` /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/ ```` and the close scan uses the captured marker, so an inner ```mermaid fence no longer terminates a ````markdown block early — nested fences parse as a single code block
 - **Paragraph branch always makes progress**: rewritten as a do-while so any line not claimed by another branch is consumed as a one-line paragraph; parsing now terminates on any input
 - **Verified**: `academic-demo.md` (24KB, nested fences + inline SVG + math) completes all five preview render paths (fragment / preview / present-document / slides-fragment / present-slides) in ≤18ms; regression coverage for nested fences, plain fences and unclosed fences
+- **`themes/pink-script.css` / `pink-script-dark.css` reverted to the pre-`9292add` title font stacks** (`"DM Serif Display", "Noto Serif SC", …`): slide titles return to the themes' intended CJK serif for CLI export and app presenting; note the DSH preview layer still injects `var(--font-body)` into serif-ending title stacks (to be addressed in a follow-up release)
 
 ## [0.8.8] - 2026-11-29
 

@@ -8,6 +8,7 @@
 - `parseBlocksLines` now matches fence markers as full runs of repeated characters (```` /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/ ````) and closes on the captured marker — an inner ```mermaid fence no longer terminates a ````markdown block early, so nested fences parse as a single code block.
 - The paragraph branch is a do-while now: any line not claimed by another branch is consumed as a one-line paragraph, so parsing terminates on any input.
 - Verified: `academic-demo.md` (24KB) completes all five preview render paths in ≤18ms; regression-tested nested fences, plain fences and unclosed fences.
+- `themes/pink-script.css` and `pink-script-dark.css` reverted to the pre-`9292add` title font stacks (`"DM Serif Display", "Noto Serif SC", …`) — slide titles use the themes' intended CJK serif again for CLI export and app presenting. The DSH preview layer still injects `var(--font-body)` into serif-ending title stacks; that will be addressed in a follow-up release.
 
 ### 📦 Install
 ```bash
