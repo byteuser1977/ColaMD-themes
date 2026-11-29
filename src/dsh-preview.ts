@@ -91,7 +91,8 @@ function startsBlock(line: string): boolean {
     /^\s*(```|~~~)/.test(line) ||
     /^\s*>/.test(line) ||
     /^\s*([-*+]|\d+[.)])\s+/.test(line) ||
-    /^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)
+    /^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line) ||
+    /^\s*<[a-zA-Z!]/.test(line)
   );
 }
 
@@ -113,6 +114,8 @@ export type MdBlock =
   | { kind: "quote"; text: string }
   | { kind: "list"; ordered: boolean; items: MdListItem[] }
   | { kind: "table"; header: string[]; aligns: string[]; rows: string[][] }
+  /** 块级 HTML（内联 SVG 图、figure 容器等）：原样透传，不转义。 */
+  | { kind: "html"; text: string }
   | { kind: "divider" };
 
 const LIST_MARKER = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
@@ -198,6 +201,18 @@ export function parseBlocksLines(lines: string[]): MdBlock[] {
         index += 1;
       }
       out.push({ kind: "table", header, aligns, rows });
+      continue;
+    }
+
+    // 块级 HTML：以 `<` 开头的行到空行为止原样透传（内联 SVG、figure 容器等）。
+    // 之前这些行落进段落分支被转义成字面量源码，图全部显示不出来。
+    if (/^\s*<[a-zA-Z!]/.test(line)) {
+      const buffer: string[] = [];
+      while (index < lines.length && !/^\s*$/.test(lines[index] ?? "")) {
+        buffer.push(lines[index] ?? "");
+        index += 1;
+      }
+      out.push({ kind: "html", text: buffer.join("\n") });
       continue;
     }
 
@@ -333,6 +348,104 @@ export function plainInline(text: string): string {
     .trim();
 }
 
+/* ─── Mermaid 预渲染（Pele）────────────────────────────────────────────────
+ * DSH 预览没有 ColaMD 平台的渲染器，```mermaid 之前只能当代码块显示。这里用
+ * pele（ColaMD 应用同款图表引擎，零运行时依赖）把围栏画成 SVG，替换成块级
+ * HTML 交给下方解析器原样输出。惰性加载：不含 mermaid 的文档不为它付启动成本。
+ */
+
+// 与 ColaMD-extend 的 mermaid-bridge 同款字体：图内文字的测量与绘制必须是同一
+// 字族，否则 CJK 标签会被量窄、裁掉右半边。
+const MERMAID_FONT = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+const MERMAID_FONT_MONO = "'SF Mono', 'Fira Code', Menlo, Consolas, monospace";
+
+type PeleLazy = typeof import("pele/lazy");
+let peleModule: Promise<PeleLazy> | null = null;
+function loadPele(): Promise<PeleLazy> {
+  peleModule ??= import("pele/lazy");
+  return peleModule;
+}
+
+/** 渲染结果按源码缓存：同一张图在 document / slides / present 三条路径只画一次。 */
+const mermaidCache = new Map<string, string>();
+const MERMAID_CACHE_MAX = 64;
+
+/** 画一张 mermaid 图；失败返回 null（调用方保留源码围栏——宁可难看，不吞用户的字）。 */
+async function renderMermaidSvg(code: string): Promise<string | null> {
+  const cached = mermaidCache.get(code);
+  if (cached !== undefined) return cached;
+  try {
+    const { renderAsync } = await loadPele();
+    const { svg } = await renderAsync(code, {
+      fontFamily: MERMAID_FONT,
+      fontFamilyMono: MERMAID_FONT_MONO,
+    });
+    if (mermaidCache.size >= MERMAID_CACHE_MAX) {
+      const oldest = mermaidCache.keys().next();
+      if (!oldest.done) mermaidCache.delete(oldest.value);
+    }
+    mermaidCache.set(code, svg);
+    return svg;
+  } catch {
+    return null;
+  }
+}
+
+const FENCE_LINE = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/;
+
+/**
+ * 把 markdown 里的 ```mermaid 围栏预渲染成 `.mermaid-svg` HTML 块，后续解析把它
+ * 当块级 HTML 原样输出。渲染失败的图保留原围栏（显示源码）。文档里没有 mermaid
+ * 时原串返回，零开销。
+ *
+ * 扫描与解析器同一套围栏规则：任何围栏（含 ````markdown 这类嵌套围栏）都整块
+ * 跳过到自己的闭合标记——外层围栏夹着的 ```mermaid 是「展示围栏语法」的示例，
+ * 不是真图，不渲染。
+ */
+export async function preRenderMermaidBlocks(markdown: string): Promise<string> {
+  if (!/^```mermaid/m.test(markdown)) return markdown;
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const out: string[] = [];
+  let index = 0;
+  let changed = false;
+  while (index < lines.length) {
+    const line = lines[index] ?? "";
+    const fence = FENCE_LINE.exec(line);
+    if (fence === null) {
+      out.push(line);
+      index += 1;
+      continue;
+    }
+    const start = index;
+    const marker = fence[1] ?? "```";
+    const isMermaid = fence[2] === "mermaid";
+    index += 1;
+    const body: string[] = [];
+    while (index < lines.length && !(lines[index] ?? "").trimStart().startsWith(marker)) {
+      body.push(lines[index] ?? "");
+      index += 1;
+    }
+    // 未闭合围栏：保持原样（连同已收集的内容行一起回填），不做部分替换。
+    if (index >= lines.length) {
+      out.push(...lines.slice(start));
+      break;
+    }
+    index += 1;
+    if (!isMermaid) {
+      out.push(...lines.slice(start, index));
+      continue;
+    }
+    const svg = await renderMermaidSvg(body.join("\n"));
+    if (svg !== null) {
+      changed = true;
+      out.push(`<div class="mermaid-svg">`, svg, `</div>`);
+    } else {
+      out.push(...lines.slice(start, index));
+    }
+  }
+  return changed ? out.join("\n") : markdown;
+}
+
 /** 列表条目 → 嵌套 `<ul>/<ol>`（按 depth 建树后交给 paintList）。 */
 function renderListBlock(block: { ordered: boolean; items: MdListItem[] }): string {
   const roots: ListNode[] = [];
@@ -365,6 +478,10 @@ export function renderBlocksHtml(blocks: readonly MdBlock[]): string {
     if (block.kind === "code") {
       const cls = block.lang ? ` class="language-${escapeAttr(block.lang)}"` : "";
       out.push(`<pre><code${cls}>${escapeHtml(block.text)}</code></pre>`);
+      continue;
+    }
+    if (block.kind === "html") {
+      out.push(`<div class="html-block">\n${block.text}\n</div>`);
       continue;
     }
     if (block.kind === "quote") {
@@ -723,75 +840,6 @@ function loadUpstreamSlidesCss(): string {
   return upstreamSlidesCss;
 }
 
-/**
- * 衬线标题栈的中文回退：让中文落到文档正文字体，Latin 仍用主题 display 字体。
- *
- * 主题常把 `--slide-title-font` 写成「latin display 字体 + Noto Serif SC /
- * Songti SC / serif」。直接把 `var(--font-body)` 补在通用 `serif` 前并不够：
- * 只要系统装了 Noto Serif SC / Songti SC，中文仍会命中前面的中文衬线族。
- * 因此这里把 `var(--font-body)` 插到**第一个中文衬线族之前**，中文与文稿模式
- * （Noto Sans SC / PingFang / Microsoft YaHei）保持一致，Latin 仍由 display
- * 字体命中。中文衬线排在栈首的主题视为有意设计，保持原样。
- */
-function slideTitleCjkFallback(value: string): string {
-  const stack = value.trim();
-  if (!/,\s*serif\s*$/i.test(stack)) return value;
-  const families = splitFontFamilies(stack);
-  if (families.length < 2) return value;
-
-  const isBody = (family: string) => /^var\(\s*--font-body\b/i.test(family);
-  const bodyTokens = families.filter(isBody);
-  const rest = families.filter((family) => !isBody(family));
-  const cjkIndex = rest.findIndex(
-    (family, index) => index < rest.length - 1 && CJK_SERIF_FAMILY.test(unquoteFamily(family))
-  );
-
-  // 中文衬线排在首位：主题有意选择中文衬线作为 display 字体，不覆盖。
-  if (cjkIndex === 0) return value;
-
-  const insertAt = cjkIndex > 0 ? cjkIndex : rest.length - 1;
-  rest.splice(insertAt, 0, bodyTokens[0] ?? "var(--font-body, sans-serif)");
-  return rest.join(", ");
-}
-
-/** 中文衬线字族的识别（只用于决定 `var(--font-body)` 的插入位置）。 */
-const CJK_SERIF_FAMILY =
-  /(?:noto\s+serif|source\s+han\s+serif|songti|stsong|stfangsong|stzhongsong|simsun|宋体|mincho|cjk\s+serif|lxgw)/i;
-
-/** 按顶层逗号切分 font-family 列表，保留引号与 `var(...)` 内部的逗号。 */
-function splitFontFamilies(value: string): string[] {
-  const parts: string[] = [];
-  let buffer = "";
-  let quote = "";
-  let depth = 0;
-  for (const char of value) {
-    if (quote) {
-      buffer += char;
-      if (char === quote) quote = "";
-      continue;
-    }
-    if (char === '"' || char === "'") {
-      quote = char;
-      buffer += char;
-      continue;
-    }
-    if (char === "(") depth += 1;
-    if (char === ")" && depth > 0) depth -= 1;
-    if (char === "," && depth === 0) {
-      parts.push(buffer.trim());
-      buffer = "";
-      continue;
-    }
-    buffer += char;
-  }
-  if (buffer.trim()) parts.push(buffer.trim());
-  return parts;
-}
-
-function unquoteFamily(family: string): string {
-  return family.trim().replace(/^["']|["']$/g, "");
-}
-
 /** 把上游样式表的入口选择器映射到我们的舞台与页盒。
  *
  * 除了 `body.presenting` / `#editor` 这类结构替换，还要把 `vw` / `vh` 换成
@@ -801,16 +849,13 @@ function unquoteFamily(family: string): string {
  */
 function adaptSlidesCss(css: string): string {
   return css
-    // 默认标题字体跟随「文档模式的正文/标题字体」，主题显式写了 `--slide-title-font`
-    // 的仍然以主题为准（slides.css 先加载，主题后加载，同特异性后者覆盖）。
-    .replace(
-      /--slide-title-font:\s*var\(--slide-serif\);/g,
-      "--slide-title-font: var(--font-heading, var(--font-body, var(--slide-serif)));"
-    )
-    // 主题显式写的衬线标题栈再补一手中文回退，避免 Windows 落到宋体。
+    // DSH 预览/放映里，slide 页标题统一跟随「文档模式的标题字体」：
+    // var(--font-heading) → var(--font-body) → 上游衬线兜底。主题显式声明的
+    // --slide-title-font（display 字体）只在 CLI 导出与 ColaMD 应用放映生效，
+    // 这里对任何来源的声明（含 slides.css 预设与主题 :root）一律改写。
     .replace(
       /--slide-title-font\s*:\s*([^;{}]+);/g,
-      (_match, value: string) => `--slide-title-font: ${slideTitleCjkFallback(value)};`
+      "--slide-title-font: var(--font-heading, var(--font-body, var(--slide-serif)));"
     )
     .replace(/body\.slides-printing/g, ".ct-stage.printing")
     .replace(/body\.presenting/g, ".ct-stage.presenting")
@@ -868,6 +913,11 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
   padding-bottom: calc(var(--slide-foot-pad-y, 25.92px) + 1em) !important;
 }
 .ct-stage .cm-md-table-widget table { border-collapse: collapse; }
+/* 图形 widget：块级 HTML（内联 SVG）与预渲染的 mermaid，都是一张图占一行。 */
+.ct-stage .cm-md-html-widget,
+.ct-stage .mermaid-svg { line-height: 1; }
+.ct-stage .cm-md-html-widget svg,
+.ct-stage .mermaid-svg svg { max-width: 100%; height: auto; }
 .ct-stage.presenting {
   display: flex;
   align-items: center;
@@ -994,6 +1044,10 @@ function slidePageHtml(
       });
       continue;
     }
+    if (block.kind === "html") {
+      push(["cm-md-html-widget"], block.text);
+      continue;
+    }
     if (block.kind === "table") {
       const head = `<tr>${block.header.map((cell) => `<th>${slideInline(cell)}</th>`).join("")}</tr>`;
       const body = block.rows
@@ -1105,6 +1159,7 @@ function blockWeight(block: MdBlock): number {
   if (block.kind === "quote") return block.text.length + 30;
   if (block.kind === "code") return block.text.split("\n").length * 34 + 40;
   if (block.kind === "table") return (block.rows.length + 1) * 34 + 40;
+  if (block.kind === "html") return 320;
   if (block.kind === "divider") return 30;
   return block.items.reduce((sum, item) => sum + item.text.length + 20, 0) + 30;
 }
@@ -1358,6 +1413,10 @@ body {
   line-height: 1.62;
 }
 .colamd-document pre code { background: none; padding: 0; font-size: 0.86em; color: inherit; }
+.colamd-document .html-block { margin: 1.2em 0; }
+.colamd-document .mermaid-svg { text-align: center; margin: 1.4em 0; }
+.colamd-document .html-block svg,
+.colamd-document .mermaid-svg svg { max-width: 100%; height: auto; }
 .colamd-document blockquote {
   margin: 1.4em 0;
   padding: 0.35em 1.1em;

@@ -26,6 +26,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { loadThemeCatalog, themesDirFrom, type ThemeEntry } from "./dsh-theme-catalog.js";
 import {
+  preRenderMermaidBlocks,
   renderPresentDocument,
   renderSlidesDocument,
   renderSlidesFragment,
@@ -428,10 +429,12 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 500, { ok: false, error: "no-theme", theme: id });
       return;
     }
+    // 先把 ```mermaid 预渲染成 SVG（块级 HTML），document / slides 两条路径都能画出图。
+    const markdown = await preRenderMermaidBlocks(payload.markdown);
     const fragment =
       payload.mode === "slides"
-        ? renderSlidesFragment(entry, css, payload.markdown, { title: entry.title })
-        : renderThemeFragment(entry, css, payload.markdown);
+        ? renderSlidesFragment(entry, css, markdown, { title: entry.title })
+        : renderThemeFragment(entry, css, markdown);
     sendJson(response, 200, {
       ok: true,
       theme: id,
@@ -594,7 +597,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       presentStore.delete(oldest.value);
     }
     presentStore.set(token, {
-      html: renderPresentDocument(entry, css, payload.markdown, { title, mode }),
+      html: renderPresentDocument(entry, css, await preRenderMermaidBlocks(payload.markdown), { title, mode }),
       at: now,
     });
     sendJson(response, 200, {
