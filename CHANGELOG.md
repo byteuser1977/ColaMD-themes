@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.8] - 2026-11-29
+
+### Fixed — 幻灯片标题中文真正跟随正文
+
+- **回退位置修正**（`src/dsh-preview.ts` 的 `slideTitleCjkFallback`）：0.8.7 把 `var(--font-body)` 插在末尾 `serif` 前，系统装有 Noto Serif SC / Songti SC 时中文仍然命中中文衬线；现在按顶层逗号解析字体栈，插到**第一个中文衬线族之前**，中文标题跟随文稿正文（Noto Sans SC / PingFang / 微软雅黑），Latin 仍用主题 display 字体；中文衬线排在栈首的主题保持原样
+- **`themes/pink-script-dark.css` / `pink-script.css`**：`--slide-title-font` 调整到同一位置，应用放映与 CLI 导出同步
+- **验证**：CDP `CSS.getPlatformFontsForNode` 实测两个主题的中文标题为 Noto Sans SC、英文标题为 DM Serif Display
+
+### Changed — 说明文件与版本号同步
+
+- README / README_CN、`docs/slide-theme-replication.md`、`themes/README.md`、skill 规范源与各 agent 副本、`theme-paradigm.md` 的 FS-09 统一为「插到第一个中文衬线族之前」
+- `mcp-server/package.json`、`mcp-server/package-lock.json`、`docs/promo.md`、`docs/tech-docs.slides.md` 统一到 `0.8.8`
+
 ## [0.8.7] - 2026-11-29
 
 ### Added — DSH 运行时资源防线
@@ -14,9 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed — 幻灯片标题中文字体回退
 
-- **DSH 渲染层**：`--slide-title-font` 以 `serif` 结尾时，把 `var(--font-body, sans-serif)` 插到第一个中文衬线族之前（`slideTitleCjkFallback`）；中文标题跟随文稿正文（无衬线），不再命中 Noto Serif SC / Songti SC / 宋体，Latin 仍用主题 display 字体
+- **DSH 渲染层**：`--slide-title-font` 以 `serif` 结尾时，在 `serif` 前插入 `var(--font-body, sans-serif)`（`slideTitleCjkFallback`）；Windows 上缺少 Noto Serif SC / Songti SC 时不再落到宋体，中文与文稿正文一致，Latin 仍用主题 display 字体
 - **页题兜底规则**（`DECK_CSS`）：`.ct-stage .cm-md-page-title { font-family: var(--slide-title-font, var(--font-body, sans-serif)); }`——slides.css 缺失或变量未落上时也不会退到浏览器默认宋体
-- **`themes/pink-script-dark.css` / `pink-script.css`**：`--slide-title-font` 在中文衬线族前补 `var(--font-body)`，参考实现与 DSH 策略对齐
+- **`themes/pink-script-dark.css`**：`--slide-title-font` 在 `serif` 前补 `var(--font-body)`，参考实现与 DSH 兜底策略对齐
 
 ### Changed — DSH 修正与版本号统一
 
