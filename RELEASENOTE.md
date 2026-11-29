@@ -1,6 +1,21 @@
 # Release Notes
 
 
+## Version 0.8.10 (2026-11-30) — Diagrams Render in DSH Preview; Titles Follow the Document Font 🎨
+
+### ✨ Added — mermaid diagrams and inline SVG render in the DSH preview
+- Documents with ` ```mermaid ` fences and inline SVG figures no longer show escaped source in the DSH document preview. Block-level HTML (`<div>` / `<svg>` starting lines, consumed until a blank line) is passed through unescaped in both document and slide modes.
+- Mermaid fences are rendered to SVG by **Pele** (`pele/lazy` — the same engine the ColaMD app uses, zero transitive dependencies) via a new pre-render pass wired into the `/render` (document + slides) and `/present` routes. Lazy-loaded (no cost for documents without mermaid), cached per source across paths (LRU, 64 entries), and failures keep the original fence. A ` ```mermaid ` sample inside a ```` ```markdown ```` nested fence is display syntax and is left untouched.
+
+### ♻️ Changed — slide titles follow the document font in the DSH preview
+- `adaptSlidesCss` rewrites every `--slide-title-font` declaration (including theme `:root` blocks) to `var(--font-heading, var(--font-body, var(--slide-serif)))`, so slide titles resolve through the same font chain as document titles. The 0.8.8 `var(--font-body)` CJK-fallback injection is removed — it kept Latin on the theme's display face (e.g. DM Serif Display in the pink-script themes) while CJK fell to the body font, a mix that never matched either surface.
+- Theme CSS files are untouched: CLI export and ColaMD app presenting keep each theme's own title font; only the DSH preview surface is unified.
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.10
+```
+
 ## Version 0.8.9 (2026-11-29) — Nested-Fence OOM Crash Fix 🚑
 
 ### 🐛 Fixed — no more heap out of memory on documents with nested fences
