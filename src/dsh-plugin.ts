@@ -495,7 +495,10 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const title =
       typeof payload.title === "string" && payload.title.trim() !== "" ? payload.title.trim() : entry.title;
     try {
-      const file = await exportDocument({ format, mode, markdown: payload.markdown, theme: entry, css, title });
+      // PDF 走页面同一条渲染链：先把 ```mermaid 预渲染成 SVG，导出才和预览一致。
+      // docx / pptx 不做这一步——它们按块模型排版，不认块级 HTML，转换反而会把 SVG 当正文。
+      const markdown = format === "pdf" ? await preRenderMermaidBlocks(payload.markdown) : payload.markdown;
+      const file = await exportDocument({ format, mode, markdown, theme: entry, css, title });
       sendBytes(response, 200, file.contentType, Buffer.from(file.bytes), file.filename);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
