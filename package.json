@@ -18,8 +18,11 @@
     "./package.json": "./package.json",
     "./dist/*": "./dist/*",
     "./themes/*": "./themes/*",
-    "./skills/*": "./skills/*"
+    "./skills/*": "./skills/*",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/icon.png"
   },
+  "icon": "./assets/icon.png",
   "bin": {
     "colamd-themes": "dist/cli.js",
     "cthemes": "dist/cli.js",
@@ -55,7 +58,9 @@
     "client",
     "themes",
     "skills",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "locale/*.json",
+    "assets/icon.png"
   ],
   "dsh": {
     "bundle": {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ColaMD themes",
+    "description": "Theme development and export for ColaMD: pick a Markdown theme from the composer, preview documents and slides in the sidebar, and export Markdown to styled HTML or PDF."
+  }
+}

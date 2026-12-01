@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ColaMD 主题",
+    "description": "ColaMD 主题开发与导出：在输入框选择 Markdown 主题，在侧边栏预览文稿与幻灯片效果，并把 Markdown 导出为带样式的 HTML 或 PDF。"
+  }
+}
