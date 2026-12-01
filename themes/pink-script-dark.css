@@ -35,8 +35,8 @@
      PinkScript Latin      —— 拉丁/数字，Inter → Barlow → Helvetica → Arial
      PinkScript Mono       —— 拉丁等宽，JetBrains Mono → Cascadia Mono → Consolas
      PinkScript Serif CJK  —— 中文/全角标点，思源宋体 → 宋体-简 → 中易宋体
-     PinkScript Title CJK  —— 中文标题，霞鹜文楷 → 楷体 → 思源宋体 → 宋体
-     （DSH 侧栏 shadow DOM 内 @font-face 别名族不生效，故楷体同时显式排进
+     PinkScript Title CJK  —— 中文标题，STSong → 霞鹜文楷 → 思源宋体 → 宋体
+     （DSH 侧栏 shadow DOM 内 @font-face 别名族不生效，故 STSong 同时显式排进
      --slide-title-font，三处一致命中 —— 见 1.5 注释）
    用 @font-face 而非 @import：导出时主题 CSS 会被拼进已有样式表，@import 位置
    非法会被丢弃 */
@@ -100,9 +100,9 @@
 }
 @font-face {
   font-family: "PinkScript Title CJK";
-  src: local("LXGW WenKai"), local("LXGW WenKai TC"), local("LXGW WenKai GB"),
-    local("KaiTi"), local("楷体"), local("Noto Serif SC"), local("Source Han Serif SC"),
-    local("Songti SC"), local("STSong"), local("SimSun"), local("宋体");
+ src: local("STSong"), local("LXGW WenKai"), local("LXGW WenKai TC"), local("LXGW WenKai GB"),
+    local("Noto Serif SC"), local("Source Han Serif SC"), local("Songti SC"),
+    local("STSong"), local("SimSun"), local("宋体");
   unicode-range: U+2E80-2EFF, U+3000-303F, U+31C0-31EF, U+3400-4DBF, U+4E00-9FFF,
     U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF;
 }
@@ -141,7 +141,7 @@
   --highlight-bg:      #4b172f;                /* pink 30% over surface */
 
   /* ── 1.3 Typography & Metrics（4 活变量） ── */
-  --font-body: "Inter", "PinkScript Latin", "Noto Sans SC", source-han-sans-sc,
+  --font-body: "Inter", "PinkScript Latin", "Noto Sans SC", source-han-sans-sc,"Songti SC", "STSong",
                "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "PinkScript Mono", ui-monospace,
                "Noto Sans SC", monospace;
@@ -169,12 +169,12 @@
   --slide-serif: "DM Serif Display", "PinkScript Serif CJK", "Noto Serif SC", "Songti SC", Georgia, serif;
   --slide-mono: "JetBrains Mono", "PinkScript Mono", "Noto Sans SC", ui-monospace, monospace;
   /* 标题 = broadside 同款声部（用户指定，m02139）：Latin = Barlow 700，
-     中文 = 霞鹜文楷 → 楷体（DSH shadow DOM 内别名族不生效，楷体显式进栈，
+     中文 = STSong（用户指定，m03115；DSH shadow DOM 内别名族不生效，STSong 显式进栈，
      shadow/导出/放映三处一致命中）。DM Serif Display 只保留给 --slide-serif
      （引文衬线声部）。 */
-  --slide-title-font: "Barlow", "PinkScript Latin", "PinkScript Title CJK", "LXGW WenKai",
-    "LXGW WenKai TC", "KaiTi", "楷体", "Noto Serif SC", "Source Han Serif SC", "Songti SC",
-    "STSong", "SimSun", Georgia, serif;
+  --slide-title-font: "Barlow", "PinkScript Latin", "PinkScript Title CJK", "STSong",
+    "LXGW WenKai", "LXGW WenKai TC", "Noto Serif SC", "Source Han Serif SC", "Songti SC",
+    "SimSun", Georgia, serif;
   --slide-title-weight: 700;                  /* broadside h2 700 */
   --slide-subhead-weight: 800;                /* broadside h1 800 */
   --slide-title-size: 5.1em;                  /* s-stats/s-matrix h2 132px ÷26 */
