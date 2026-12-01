@@ -849,14 +849,10 @@ function loadUpstreamSlidesCss(): string {
  */
 function adaptSlidesCss(css: string): string {
   return css
-    // DSH 预览/放映里，slide 页标题统一跟随「文档模式的标题字体」：
-    // var(--font-heading) → var(--font-body) → 上游衬线兜底。主题显式声明的
-    // --slide-title-font（display 字体）只在 CLI 导出与 ColaMD 应用放映生效，
-    // 这里对任何来源的声明（含 slides.css 预设与主题 :root）一律改写。
-    .replace(
-      /--slide-title-font\s*:\s*([^;{}]+);/g,
-      "--slide-title-font: var(--font-heading, var(--font-body, var(--slide-serif)));"
-    )
+    // 2026-11-30：侧边栏（DSH 预览/放映）的幻灯片标题**不再**被统一改写成
+    // var(--font-heading, var(--font-body, …))——那会让标题显示成文档正文字体
+    // （用户反馈「侧边栏幻灯片模式字体不对」）。主题与 slides.css 预设声明的
+    // --slide-title-font 原样保留，侧边栏与 CLI 导出、ColaMD 应用放映一致。
     .replace(/body\.slides-printing/g, ".ct-stage.printing")
     .replace(/body\.presenting/g, ".ct-stage.presenting")
     .replace(/#editor/g, ".cm-page")

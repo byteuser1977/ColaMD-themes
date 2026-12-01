@@ -5,9 +5,10 @@
  *   colors: ink-deep #060507 / ink-violet #0F0D11 / paper-blush #F5EDF1
  *           pink #ED3D8C / pink-deep #B81D67 / line-pink rgba(237,61,140,.32)
  *           hair-paper rgba(245,237,241,.14)
- *   fonts:  DM Serif Display（编辑体标题）/ Inter 300（正文）/ JetBrains Mono（元数据）
- *           —— latin webfont 已随主题镜像（见 :root 前的 @font-face），否则导出 shell
- *           无此字体，封面标题/正文/元数据字体族与放映不一致
+ *   fonts:  Inter 300（正文）/ JetBrains Mono（元数据）/ Barlow（标题声部）
+ *           DM Serif Display（引文衬线）
+ *           —— latin webfont 已随主题镜像（见下方 @font-face），否则导出 shell
+ *           无此字体，字体族与放映不一致
  * 与工具生成版（themes/pink-script.css，from-html 提取，奶油纸方向）并存互不覆盖。
  * 模板特有约定（已落实）：零圆角、1px 发丝线体系、粉色 kicker、
  *   标题 halo 光晕 text-shadow、标题内 em 切粉色、引用左轨 1px 粉线
@@ -24,13 +25,21 @@
  *   粉色身份由 accent / 边框 / kicker / 高亮 / Pele 承担，paradigm 全过。
  */
 
-/* 参考页 template.html 用 Google Fonts 加载 DM Serif Display / Inter / JetBrains Mono
-   （OFL）；这里镜像同一份 webfont（latin 子集），编辑器、放映与导出 shell 才会呈现
-   参考图字形 —— 导出 shell 不带任何 Google Fonts：放映环境有 DM Serif Display、
-   导出回落宋体，封面标题（及正文/元数据）字体族两边不一致（2026-11-28 报告，
-   broadside 同款修法）。离线/断网时自动回落主题字体栈。
-   用 @font-face 而非 @import：导出时主题 CSS 会被拼进已有样式表，@import 位置非法
-   会被丢弃 */
+/* ── 0. Fonts（参考 broadside.css 的双层定义规则，2026-12-01 精简）──
+   第一层 webfont 镜像：参考页 template.html 用 Google Fonts 加载 Inter /
+   JetBrains Mono / DM Serif Display / Barlow（OFL），这里镜像同一份 latin 子集 ——
+   导出 shell 不带任何 Google Fonts，不镜像则放映与导出字族两边不一致
+   （2026-11-28 报告）。离线/断网自动回落下面的别名族。IBM Plex Mono 镜像已删
+   （本主题等宽声部是 JetBrains Mono，broadside 的 Plex 镜像不适用）。
+   第二层别名族（unicode-range 拆拉丁与 CJK，local() 缺失时自动跳过）：
+     PinkScript Latin      —— 拉丁/数字，Inter → Barlow → Helvetica → Arial
+     PinkScript Mono       —— 拉丁等宽，JetBrains Mono → Cascadia Mono → Consolas
+     PinkScript Serif CJK  —— 中文/全角标点，思源宋体 → 宋体-简 → 中易宋体
+     PinkScript Title CJK  —— 中文标题，霞鹜文楷 → 楷体 → 思源宋体 → 宋体
+     （DSH 侧栏 shadow DOM 内 @font-face 别名族不生效，故楷体同时显式排进
+     --slide-title-font，三处一致命中 —— 见 1.5 注释）
+   用 @font-face 而非 @import：导出时主题 CSS 会被拼进已有样式表，@import 位置
+   非法会被丢弃 */
 @font-face {
   font-family: "DM Serif Display"; font-style: normal; font-weight: 400; font-display: swap;
   src: url("https://fonts.gstatic.com/s/dmserifdisplay/v17/-nFnOHM81r4j6k0gjAW3mujVU2B2G_Bx0g.woff2") format("woff2");
@@ -47,46 +56,55 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* ── 0. Webfont 镜像：主题栈引用的 Google Fonts（latin 子集，OFL）。
-   导出 shell 不带任何 Google Fonts —— 放映环境有该字体（应用加载/本地安装）
-   而导出没有时，字体会回落，字族两边不一致（2026-11-28 报告）。
-   随主题镜像后两侧同字体；离线/断网自动回落主题字体栈；CJK 由系统字体
-   两侧一致承担，不镜像。用 @font-face 而非 @import：导出时主题 CSS 会被拼进
-   已有样式表，@import 位置非法会被丢弃 */
 @font-face {
-  font-family: "IBM Plex Mono"; font-style: normal; font-weight: 100; font-display: swap;
-  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6pfjptAgt5VM-kVkqdyU8n3kwa1Xdg.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("https://fonts.gstatic.com/s/barlow/v13/7cHpv4kjgoGqM7E_DMs5.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 @font-face {
-  font-family: "IBM Plex Mono"; font-style: normal; font-weight: 200; font-display: swap;
-  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3uALwlBFgg.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("https://fonts.gstatic.com/s/barlow/v13/7cHqv4kjgoGqM7E3_-gs51os.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 @font-face {
-  font-family: "IBM Plex Mono"; font-style: normal; font-weight: 300; font-display: swap;
-  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3oQIwlBFgg.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("https://fonts.gstatic.com/s/barlow/v13/7cHqv4kjgoGqM7E3t-4s51os.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 @font-face {
-  font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap;
-  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1i8q1w.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-family: "Barlow"; font-style: normal; font-weight: 800; font-display: swap;
+  src: url("https://fonts.gstatic.com/s/barlow/v13/7cHqv4kjgoGqM7E3q-0s51os.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 @font-face {
-  font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap;
-  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJwlBFgg.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-family: "Barlow"; font-style: normal; font-weight: 900; font-display: swap;
+  src: url("https://fonts.gstatic.com/s/barlow/v13/7cHqv4kjgoGqM7E3j-ws51os.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 @font-face {
-  font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap;
-  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3vAOwlBFgg.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-family: "PinkScript Latin";
+  src: local("Inter"), local("Barlow"), local("Helvetica Neue"), local("Arial"), local("Segoe UI");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F, U+20A0-20CF;
 }
 @font-face {
-  font-family: "IBM Plex Mono"; font-style: normal; font-weight: 700; font-display: swap;
-  src: url("https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3pQPwlBFgg.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-family: "PinkScript Mono";
+  src: local("JetBrains Mono"), local("Cascadia Mono"), local("Consolas"), local("Menlo");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F, U+20A0-20CF;
+}
+@font-face {
+  font-family: "PinkScript Serif CJK";
+  src: local("Noto Serif SC"), local("Source Han Serif SC"), local("Songti SC"),
+    local("STSong"), local("SimSun"), local("宋体"), local("NSimSun");
+  unicode-range: U+2E80-2EFF, U+3000-303F, U+31C0-31EF, U+3400-4DBF, U+4E00-9FFF,
+    U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF;
+}
+@font-face {
+  font-family: "PinkScript Title CJK";
+  src: local("LXGW WenKai"), local("LXGW WenKai TC"), local("LXGW WenKai GB"),
+    local("KaiTi"), local("楷体"), local("Noto Serif SC"), local("Source Han Serif SC"),
+    local("Songti SC"), local("STSong"), local("SimSun"), local("宋体");
+  unicode-range: U+2E80-2EFF, U+3000-303F, U+31C0-31EF, U+3400-4DBF, U+4E00-9FFF,
+    U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF;
 }
 
 :root {
@@ -123,9 +141,9 @@
   --highlight-bg:      #4b172f;                /* pink 30% over surface */
 
   /* ── 1.3 Typography & Metrics（4 活变量） ── */
-  --font-body: "Inter", "Noto Sans SC", source-han-sans-sc, "PingFang SC",
-               "Microsoft YaHei", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace,
+  --font-body: "Inter", "PinkScript Latin", "Noto Sans SC", source-han-sans-sc,
+               "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "PinkScript Mono", ui-monospace,
                "Noto Sans SC", monospace;
   --editor-font-size: 16px;        /* 模板 body 16px */
   --editor-column-width: 840px;
@@ -148,18 +166,24 @@
        cover←P1  agenda←P2  kpi←P3(s-stats)  section←P4(s-section)
        figure←P5 steps←P6(s-process) timeline←P6(s-process 步骤条)
        matrix←P7 quote←P8(s-quote) closing←P9 */
-  --slide-serif: "DM Serif Display", "Noto Serif SC", "Songti SC", Georgia, serif;
-  --slide-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
-  --slide-title-font: "DM Serif Display", "Noto Serif SC", "Songti SC", Georgia, serif;
-  --slide-title-weight: 400;                  /* DM Serif Display 仅 400 */
-  --slide-subhead-weight: 400;
+  --slide-serif: "DM Serif Display", "PinkScript Serif CJK", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --slide-mono: "JetBrains Mono", "PinkScript Mono", "Noto Sans SC", ui-monospace, monospace;
+  /* 标题 = broadside 同款声部（用户指定，m02139）：Latin = Barlow 700，
+     中文 = 霞鹜文楷 → 楷体（DSH shadow DOM 内别名族不生效，楷体显式进栈，
+     shadow/导出/放映三处一致命中）。DM Serif Display 只保留给 --slide-serif
+     （引文衬线声部）。 */
+  --slide-title-font: "Barlow", "PinkScript Latin", "PinkScript Title CJK", "LXGW WenKai",
+    "LXGW WenKai TC", "KaiTi", "楷体", "Noto Serif SC", "Source Han Serif SC", "Songti SC",
+    "STSong", "SimSun", Georgia, serif;
+  --slide-title-weight: 700;                  /* broadside h2 700 */
+  --slide-subhead-weight: 800;                /* broadside h1 800 */
   --slide-title-size: 5.1em;                  /* s-stats/s-matrix h2 132px ÷26 */
   --slide-title-tracking: -0.01em;            /* 模板 .script 字距 */
   --slide-title-line-height: 1.05;            /* 模板 .script 行高 */
   --slide-cover-title-size: 10.8em;           /* s-cover title 280px ÷26 */
   --slide-cover-title-line-height: 1.02;
   --slide-cover-title-tracking: -0.015em;
-  --slide-section-title-size: 3.38em;         /* P4 s-section h2 88px ÷26 */
+  --slide-section-title-size: 5.1em;          /* 2026-12-01 与内容页/默认页页题同档（m02164：原 3.38em 88px 收一档致字号不一致） */
   --slide-closing-title-size: 5.4em;          /* s-cta h2 140px ÷26 */
   --slide-lead-size: 0.95em;                  /* 模板 Inter 300 描述 24-26px ÷26 */
   --slide-kicker-size: clamp(18px, 1.25vw, 24px);   /* 模板 kicker 22-28px @1920 */
@@ -528,10 +552,10 @@ body.slides-printing #editor .cm-content .cm-md-slide-closing.cm-md-li {
   padding-top: 0.8em;
 }
 
-/* 1.6.10 figure · The Curve：页题收一档（s-chart h2 90px ÷26） */
+/* 1.6.10 figure · The Curve：页题与内容页/默认页同档（2026-12-01 m02164：原 3.5em 90px 收一档致字号不一致） */
 body.presenting #editor[data-slide-layout='figure'] .cm-content .cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-title {
-  font-size: 3.5em;
+  font-size: var(--slide-title-size);
 }
 
 /* 1.6.11 matrix · 参照模板第 7 页 s-matrix（The Field）：
@@ -603,9 +627,8 @@ body.slides-printing .slide-foot {
 #editor .cm-content .cm-md-atxheading5,
 #editor .cm-content .cm-md-atxheading6 {
   color: var(--seed-ink);
-  font-family: "DM Serif Display", "Noto Serif SC", source-han-serif-sc,
-               "Songti SC", Georgia, serif;
-  font-weight: 400;                     /* DM Serif Display 只有 400 */
+  font-family: var(--slide-title-font);      /* 2026-12-01 与页题同声部（broadside 栈） */
+  font-weight: 700;                          /* broadside h2 700 */
   line-height: 1.1;
   letter-spacing: -0.01em;
 }
@@ -672,7 +695,7 @@ body.slides-printing .slide-foot {
 /* ── 2.3 Blockquote / Code Block（禁纵向 padding；blockquote 不写 background） ── */
 #editor .cm-content .cm-md-blockquote {
   color: var(--text-secondary);
-  font-family: "DM Serif Display", "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-family: var(--slide-serif);   /* 引文衬线声部 */
   font-size: 1.18em;                    /* 模板 serif-quote 声部 */
   line-height: 1.5;
   border-left: 1px solid var(--blockquote-border);   /* 模板：1px 粉色左轨，无更粗边 */
@@ -740,9 +763,8 @@ body.slides-printing .slide-foot {
 .colamd-document h5,
 .colamd-document h6 {
   color: var(--seed-ink);
-  font-family: "DM Serif Display", "Noto Serif SC", source-han-serif-sc,
-               "Songti SC", Georgia, serif;
-  font-weight: 400;
+  font-family: var(--slide-title-font);      /* 2026-12-01 与页题同声部（broadside 栈） */
+  font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.01em;
   margin: 1.6em 0 0.55em;
@@ -818,7 +840,7 @@ body.slides-printing .slide-foot {
 }
 .colamd-document blockquote {
   color: var(--text-secondary);
-  font-family: "DM Serif Display", "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-family: var(--slide-serif);   /* 引文衬线声部 */
   font-size: 1.18em;
   line-height: 1.5;
   background: var(--blockquote-bg);
