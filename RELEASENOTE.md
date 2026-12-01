@@ -1,6 +1,21 @@
 # Release Notes
 
 
+## Version 0.8.11 (2026-12-01) — Slide Titles Keep Their Theme Voice; pink-script-dark Font Cleanup 🔤
+
+### 🐛 Fixed — sidebar slide titles restore the theme's declared title font
+- The 0.8.10 preview rewrite forced slide titles through the document font chain (`var(--font-heading, var(--font-body, …))`), which erased each theme's display voice in the DSH sidebar. `adaptSlidesCss` now preserves the theme's declared `--slide-title-font` as-is — the sidebar matches CLI export and the ColaMD app's presenting view again.
+
+### 🎨 Changed — pink-script-dark fonts follow the broadside conventions
+- **Broadside-style title voice**: Latin titles on Barlow 700 (5-weight webfont mirror), CJK titles fall through LXGW WenKai → KaiTi → Noto Serif SC → Songti. KaiTi is written explicitly into `--slide-title-font` because the DSH sidebar is a shadow DOM where `@font-face local()` alias families don't resolve — so sidebar / export / presenting all land on the same face.
+- **Bilingual split via alias families** (broadside's `local()` + `unicode-range` pattern), renamed for this theme: `PinkScript Latin`, `PinkScript Mono`, `PinkScript Serif CJK`, `PinkScript Title CJK`.
+- **Redundancy removed**: 7 IBM Plex Mono webfont mirrors dropped (the mono voice is JetBrains Mono; the Plex mirror was a broadside leftover) and four overlapping comment blocks merged into one — `@font-face` blocks went from 19 to 12. Quote serif stacks are consolidated into `--slide-serif`. The theme still validates clean against the 2.8.2 contract.
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.11
+```
+
 ## Version 0.8.10 (2026-11-30) — Diagrams Render in DSH Preview; Titles Follow the Document Font 🎨
 
 ### ✨ Added — mermaid diagrams and inline SVG render in the DSH preview

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.11] - 2026-12-01
+
+### Fixed — DSH sidebar slide titles restore the theme's declared title font
+
+- `adaptSlidesCss` in `src/dsh-preview.ts` no longer rewrites theme `--slide-title-font` declarations to the document font chain. The 0.8.10 rewrite (which resolved slide titles through `var(--font-heading, var(--font-body, …))`) made sidebar slide titles lose each theme's display voice; the theme's declared `--slide-title-font` is now preserved as-is, consistent with CLI export and the ColaMD app's presenting view.
+
+### Changed — pink-script-dark fonts aligned with the broadside conventions
+
+- **Title voice is broadside-style**: Latin titles use Barlow 700 (webfont mirrored at 400/500/700/800/900, latin subset), CJK titles fall through LXGW WenKai → KaiTi → Noto Serif SC → Songti chain. KaiTi is written explicitly into `--slide-title-font` because the DSH sidebar is a shadow DOM where `@font-face local()` alias families do not resolve — KaiTi is the closest locally-installed equivalent of LXGW WenKai, so sidebar / export / presenting all hit the same face.
+- **Bilingual font split via alias families** (broadside's `local()` + `unicode-range` pattern), renamed to fit the theme: `PinkScript Latin` (Inter → Barlow → Helvetica → Arial), `PinkScript Mono` (JetBrains Mono → Cascadia Mono → Consolas), `PinkScript Serif CJK` (Noto Serif SC → Songti SC → SimSun), `PinkScript Title CJK` (LXGW WenKai → KaiTi → CJK serif chain). Alias families are skipped automatically when no local font matches.
+- **7 IBM Plex Mono webfont mirrors removed** — the theme's mono voice is JetBrains Mono; the Plex mirror was a broadside leftover. Quote serif stacks (editor + export blockquote) are consolidated into `--slide-serif`. `@font-face` blocks went from 19 to 12, and four overlapping comment blocks were merged into one.
+
 ## [0.8.10] - 2026-11-30
 
 ### Added — mermaid diagrams and inline SVG render in the DSH preview
