@@ -19,7 +19,10 @@
  *      中性灰 #666666 保 NT-01 文字色相轴）；
  *   ⑤ 圆角体系归零（模板 only 50% circle or 0）、blockquote 轨道 3px→1px 发丝线；
  *   ⑥ --editor-font-size 13.6→15px（生成版误取 0.85rem attribution 档，正文档
- *      实为 clamp(0.9rem,1.2vw,1.1rem)）。
+ *      实为 clamp(0.9rem,1.2vw,1.1rem)）；
+ *   ⑦ 2026-12-02 用户重映射（十页重新分配版式，见 1.5 对照表）：section 承接
+ *      P4+P10、timeline 改 P5 stats 簇、matrix 改 P6 描线卡、kpi 改 P9 头像网格，
+ *      P8 归 steps；two-col / closing 回到上游默认（closing 保留 P10 同形镜像）。
  * paradigm 备案（石纸身份，有意保留）：
  *   SL-01/SL-02 —— 砂石纸底/石面板刻意带暖调（S 18-27%）：模板五色石色板即
  *            身份（design.md "warm bone and stone neutrals only"），与
@@ -130,15 +133,17 @@
    换算锚点：放映基准字号 clamp(17px,1.35vw,26px)，1080p ≈ 26px/em；
    模板 px ÷ 26 = em；模板 clamp 一律取 1920×1080 实际落点：h2 48px、h1 72px、
    封面 h1 88px、正文 17.6px、小字 12px、数字 32px。字体体系：Playfair Display
-   400（仅 400）+ Inter（label 500 大写 .25em）。页面对照（2026-11-28 用户重映射）：
-     cover←P1  agenda←P2  quote←P3  figure←P7  two-col←P5  matrix←P9
-     steps←P8  timeline←P8  closing←P10
-   （P4 bar chart 与 P7 同为 figure 图表页；P6 three cards 的描线卡式被 P9
-     头像网格替代——matrix 圆圈内的字以罗马数字计数器承担（模板 P6 card-icon
-     的 I/II/III 身份），P9 的姓名首字母无行内挂点不可得；section/kpi 无对应
-     页——令牌取模板 h1 72px / stat-figure 32px 档。design.md 明言模板无 hero
-     大数字形态，故 kpi 走 32px 内联档。全十页同一石纸底——无整页换色页，不需
-     要 1.6.4 式背景层叠链；ghost/td 亦无同色隐患。）
+   400（仅 400）+ Inter（label 500 大写 .25em）。页面对照（2026-12-02 用户重映射）：
+     cover←P1  agenda←P2  quote←P3  section←P4+P10
+     timeline←P5  matrix←P6  figure←P7  steps←P8  kpi←P9
+   （P4 柱状图页与 P10 Thank You 页同走 section 声部：两页都是「label + 大标题 +
+     一句说明」的呼吸页，section 取 P10 的居中 72px 档（P4 的 h2 48px 并入同一
+     声部、右栏图表无行内挂点未复刻）；P5 双栏页的 stats 簇（1px 顶线 + 三项
+     32px 数字）→ timeline；P6 three cards 的描线卡式 → matrix；P8 横向 Phase
+     时间线（无节点、只有 1px 顶线）→ steps；P9 团队头像网格 → kpi。
+     two-col / closing 未被点名，保持上游默认；closing 保留 P10 同形镜像
+     （1.6.9），deck 若以 closing 收尾仍得模板外观。全十页同一石纸底——无整页
+     换色页，不需要 1.6.4 式背景层叠链；ghost/td 亦无同色隐患。）
    绝对定位装饰行式 DOM 无挂点——有意未复刻：geo 圆环+虚线弧（P1/P3）、
    geo-ring 同心环（P10）、竖向 hairline、horizontal-accent 20vw 墨线、
    右缘 nav-dot 列与左下 nav-arrow、图片占位框 X 斜线（P5）、圆形头像框
@@ -166,9 +171,9 @@
   --slide-page-top-pad: 40px;                 /* pad-y 4vh=43px − chrome 安全区 */
   --slide-cover-text-align: left;
   --slide-cover-lead-inline: auto;
-  --slide-section-title-size: 2.77em;         /* 模板无 section 页；取 h1 72px ÷26 档保持同族 */
-  --slide-kpi-number-size: 1.23em;            /* stat-figure 32px ÷26：design.md「无 hero 大数字，
-                                                 stats 呈 modest 内联档」，压掉上游 3.8em 杂志声部 */
+  --slide-section-title-size: 2.77em;         /* section←P10 h1 72px ÷26；P4 的 h2 48px 并入同一声部 */
+  --slide-kpi-number-size: 1.48em;            /* kpi←P9 姓名 h4 19.2px ÷13px 行基准（模板团队页无
+                                                 hero 大数字，只有 12vw 圆环 + 姓名，压掉上游 3.8em） */
   --slide-figure-max-h: 75vh;               /* P7 chart-wrapper flex:1 ≈78vh，留呼吸防整页 zoom */
 }
 
@@ -262,14 +267,45 @@ body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-atxheading2 {
   margin-bottom: 1em;
 }
 
-/* 1.6.2b section · 章节页：模板无对应页；尺寸走 --slide-section-title-size
-   （h1 72px ÷26 档）。上游 section 规则（无 id 权重）压不过 1.6.1，这里
-   双作用域重申令牌。 */
+/* 1.6.2b section · P4 + P10（2026-12-02 用户映射）：两页统一走 P10 大标题声部。
+   标题 Playfair 400 72px（P10 h1 clamp 上限 4.5rem；P4 的 h2 48px 并入同一 section
+   声部），下距 3vh 32.4px ÷72px = 0.45em；说明行 = P10 p 声部（Inter 14.4px taupe
+   大写 .2em，0.55em ÷26），max-width 40em。P4 左栏正文并入同一 lead 声部，右栏
+   bar chart 无行内挂点未复刻；P10 的 geo-ring 同心环、contact 行未复刻。
+   ⚠️ 纵向居中：平台 2.8.0 的纸面 spacer 只居中 cover/closing（上游 section 自
+   2026-11-27 起也是顶对齐），给 section 垫 !important 上距会违反契约、只给一侧
+   加又会与另一侧分裂（陷阱 §6-18）。故纵向不依赖容器 flex，用两侧同值的固定
+   上距 300px（纸面 1080px 设计空间，不随 vh 缩放；放映窗口接近 1080p 时同值）
+   近似模板的整页垂直居中——300px = 目标块顶 446px − 页顶安全区 117px（P10 内容
+   块约 220px、居中于 1080），只调位置不调字号，超长 section 页由平台整页 zoom
+   兜底。横向居中两侧一致。 */
+body.presenting #editor[data-slide-layout='section'] .cm-content {
+  text-align: center;                         /* P10 text-align center */
+}
 body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title {
   font-size: var(--slide-section-title-size);
-  line-height: 1.02;
-  max-width: 14em;
+  line-height: 1.1;
+  margin-top: 300px;                          /* 近似 P10 整页居中（两侧同值，见 1.6.2b 注释） */
+  margin-bottom: 0.45em;                      /* P10 h1 下距 3vh 32.4px ÷72px */
+  max-width: 18em;                            /* 上游 section 的 14em 窄栏会左偏 */
+  margin-left: auto;
+  margin-right: auto;
+  padding-bottom: 0;                          /* 压掉上游导出侧的 0.3em 垫底 */
+}
+body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-lead {
+  font-family: var(--font-body);
+  font-size: 0.55em;                          /* P10 p 14.4px ÷26 */
+  letter-spacing: 0.2em;                      /* 3px ÷14.4px */
+  text-transform: uppercase;
+  color: var(--seed-accent);
+  max-width: 40em;
+  margin-left: auto;
+  margin-right: auto;
+}
+body.slides-printing #editor .cm-content .cm-md-slide-section {
+  text-align: center;                         /* 导出无容器级对齐，行级补齐横向居中 */
 }
 
 /* 1.6.3 agenda · P2（session agenda）：行式条目 = 2vh 上下留白 + 1px 发丝底线；
@@ -396,8 +432,8 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote + .
    右缘——行级块流两侧同构）；header 下距 4vh 43.2px ÷17.6px = 2.45em；图表
    占满版心（压掉上游 70% 居中窄档），高度上限 --slide-figure-max-h 75vh；
    图表声部由 Pele 承接模板 chart 约定（ink 主系列、taupe 网格线、零圆角，
-   见 1.4）。P4 bar chart 同用此版式。整页垂直居中导出 spacer 不覆盖
-   （figure ∉ CENTERED_LAYOUTS），双作用域顶对齐备案。 */
+   见 1.4）。figure←P7 line chart；P4 bar chart 已归 section（图表无行内挂点）。
+   整页垂直居中导出 spacer 不覆盖（figure ∉ CENTERED_LAYOUTS），双作用域顶对齐备案。 */
 body.presenting #editor .cm-content .cm-md-slide-figure.cm-md-page-lead,
 body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-lead {
   max-width: 25vw;                            /* header 右侧说明 max-width 25vw */
@@ -418,19 +454,18 @@ body.slides-printing #editor .cm-content .cm-md-slide-figure .cm-md-image {
   padding: 0;
 }
 
-/* 1.6.6 matrix · P9（key contributors，2026-11-28 用户重映射）：头像网格——
-   去描线卡（P6 卡式被替代），列内文字居中；石面圆框 12vw 230.4px = ::before
-   7.2em（÷32px 字号）+ 1px taupe 环 + bg-secondary 石面，圈内字以罗马数字
-   计数器承担（P6 card-icon 的 I/II/III 身份；P9 姓名首字母无行内挂点不可得，
-   counter-reset 挂页首行 cm-md-page-start 防跨页累计）；姓名 Playfair 400
-   19.2px 墨色（h4 下距 0.5vh 5.4px ÷19.2px = 0.28em），角色 12.8px taupe
-   大写 .08em（1px ÷13px）。四列 21.7% 等分 + 4.35% 列距铺满版心（模板列宽
-   12vw 聚中排布需容器级 text-align，导出行级流式无容器——铺满式两侧同构；
-   3/5+ 项行导出靠左备案）；整页垂直居中导出 spacer 不覆盖（matrix ∉
-   CENTERED_LAYOUTS），双作用域顶对齐备案。 */
-body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-li,
-body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li {
-  counter-increment: matrix-item;
+/* 1.6.6 kpi · P9（key contributors，2026-12-02 用户映射）：团队头像网格——
+   列内文字居中；石面圆框 12vw 230.4px = ::before 7.2em（÷32px 圈字）+ 1px
+   taupe 环 + bg-secondary 石面，圈内字以罗马数字计数器承担（模板 initial 为
+   32px Playfair taupe；中文姓名首字母无行内挂点不可得，身份由圆环 + 序号承担，
+   counter-reset 挂页首行 cm-md-page-start 防跨页累计）；姓名 strong Playfair 400
+   19.2px 墨色（h4 下距 0.5vh 5.4px ÷19.2px = 0.28em），角色 12.8px taupe 大写
+   .08em（1px ÷13px）。四列 21.7% 等分 + 4.35% 列距铺满版心（模板 12vw 列宽聚中
+   排布需容器级居中，导出行级流式无容器——铺满式两侧同构；3/5+ 项折行靠左备案）；
+   整页垂直居中导出 spacer 不覆盖（kpi ∉ CENTERED_LAYOUTS），双作用域顶对齐备案。 */
+body.presenting #editor .cm-content .cm-md-slide-kpi.cm-md-li,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi.cm-md-li {
+  counter-increment: kpi-item;
   display: inline-block;
   width: 21.7%;                               /* 四列等分 + 4.35% 列距 @1920 */
   margin: 0 4.35% 1em 0;
@@ -447,18 +482,19 @@ body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li {
   text-transform: uppercase;
   list-style: none;
 }
-body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-li:nth-child(4n of .cm-md-slide-matrix.cm-md-li),
-body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li:nth-child(4n of .cm-md-slide-matrix.cm-md-li) {
+body.presenting #editor .cm-content .cm-md-slide-kpi.cm-md-li:nth-child(4n of .cm-md-slide-kpi.cm-md-li),
+body.slides-printing #editor .cm-content .cm-md-slide-kpi.cm-md-li:nth-child(4n of .cm-md-slide-kpi.cm-md-li) {
   margin-right: 0;                            /* 末列归零，四列精确铺满 */
 }
-/* 石面圆框：页首行复位计数器（指令行/首行均生成盒，放映导出同构） */
+/* 石面圆框：页首行复位计数器（指令行/首行均生成盒，放映导出同构）
+   kpi 头像序号 + matrix 卡首图标序号各自独立计数 */
 body.presenting #editor .cm-content .cm-md-page-start,
 body.slides-printing #editor .cm-content .cm-md-page-start {
-  counter-reset: matrix-item;
+  counter-reset: kpi-item matrix-item;
 }
-body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-li::before,
-body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li::before {
-  content: counter(matrix-item, upper-roman);
+body.presenting #editor .cm-content .cm-md-slide-kpi.cm-md-li::before,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi.cm-md-li::before {
+  content: counter(kpi-item, upper-roman);
   display: block;
   width: 7.2em;                               /* member-photo 12vw 230.4px ÷32px */
   height: 7.2em;
@@ -474,12 +510,14 @@ body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li::before {
   letter-spacing: 0;                          /* 圈内字退出列的字距声部 */
   text-align: center;
 }
-body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-listmark,
-body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-listmark {
+body.presenting #editor .cm-content .cm-md-slide-kpi .cm-md-listmark,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-listmark,
+body.presenting #editor .cm-content .cm-md-slide-kpi .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-li-bullet {
   display: none;                              /* 序号由圆框计数器承担 */
 }
-body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-strong,
-body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-strong {
+body.presenting #editor .cm-content .cm-md-slide-kpi .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-strong {
   display: block;
   font-family: var(--slide-title-font);
   font-size: 1.48em;                          /* 姓名 19.2px ÷26 ÷0.5 */
@@ -491,46 +529,123 @@ body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-strong {
   color: var(--text-color);
 }
 
-/* 1.6.7 timeline · P8（implementation phases）：横向四列 25% border-box 等分 +
-   1px 发丝顶线首尾相接成整条 timeline rule（design.md：无节点无标记，listmark 与
-   上游 ::before 节点一并隐藏；列间距走 padding-right 3vw，margin 间隙会断线）；
-   年份/日期并入 strong 行题文字（模板 year 12px taupe 大写声部无独立行内挂点）；
-   列题 Playfair 19.2px、文 13.6px */
+/* 1.6.7 timeline · P5（structural overview 的 stats 簇，2026-12-02 用户映射）：
+   模板 .stats 是 flex + gap 3vw + border-top 1px 的一组 stat-item——横贯整簇的
+   只有一条 1px taupe 发丝线。横向三列 33.33% border-box 等分、padding-right 3vw
+   做列距（margin 间隙会断线，顶线靠 padding 内距首尾相接）；stat 数字 Playfair
+   400 32px 墨色（h4 stat-figure 2rem ÷13px = 2.46em）、下距 0.5vh 5.4px ÷32px =
+   0.17em；标签 12.8px taupe 大写 1px 字距（span 声部）。stats 上距 4vh 43.2px
+   ÷13px = 3.32em 撑出与正文的呼吸。3 项精确铺满，4-6 项折行（每行各自成 rule）。 */
 body.presenting #editor .cm-content .cm-md-slide-timeline.cm-md-li,
 body.slides-printing #editor .cm-content .cm-md-slide-timeline.cm-md-li {
   display: inline-block;
   box-sizing: border-box;
-  width: 25%;                                 /* 四列等分，顶线相接成整条 rule */
-  margin: 0 0 1.4em 0;
+  width: 33.33%;                              /* 三列等分，顶线相接成整条 stats rule */
+  margin: 3.32em 0 0;                         /* stats 上距 4vh 43.2px ÷13px */
   vertical-align: top;
-  border-top: 1px solid var(--border-color);  /* timeline rule */
+  border-top: 1px solid var(--border-color);  /* stats border-top */
   border-bottom: none;
-  padding: 2.4em 3vw 0 0;                     /* 3vh 32.4px ÷26 ÷0.52 上距 + 3vw 列距 */
-  font-size: 0.52em;                          /* 说明 13.6px ÷26 */
-  color: var(--text-secondary);
+  padding: 2.49em 3vw 0 0;                    /* padding-top 3vh 32.4px ÷13px + 3vw 列距 */
+  font-size: 0.5em;                           /* 标签 12.8px ÷26 */
+  color: var(--seed-accent);
+  letter-spacing: 0.08em;                     /* 1px ÷13px */
+  text-transform: uppercase;
   background: transparent;
   box-shadow: none;
+  text-align: left;
 }
 body.presenting #editor .cm-content .cm-md-slide-timeline.cm-md-li::before,
 body.slides-printing #editor .cm-content .cm-md-slide-timeline.cm-md-li::before {
   content: none;                              /* 无节点标记 */
 }
 body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-listmark,
-body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-listmark {
-  display: none;
+body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-listmark,
+body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-li-bullet {
+  display: none;                              /* stat-item 无序号/项目符号 */
 }
 body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-strong,
 body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-strong {
   display: block;
-  margin: 1.1em 0 0.5em;                      /* h4 上距 2vh 21.6px ÷19.2px，下距 1vh */
+  margin: 0 0 0.17em;                         /* h4 下距 0.5vh 5.4px ÷32px */
   font-family: var(--slide-title-font);
-  font-size: 1.42em;                          /* 列题 19.2px ÷26 ÷0.52 */
+  font-size: 2.46em;                          /* stat-figure 32px ÷13px */
   font-weight: 400;
   line-height: 1.1;
+  letter-spacing: 0;                          /* 数字退出标签的字距/大写声部 */
+  text-transform: none;
   color: var(--text-color);
 }
 
-/* 1.6.7b steps · P8（implementation phases，2026-11-28 用户重映射）：与 timeline
+/* 1.6.8 matrix · P6（core competencies，2026-12-02 用户映射）：三张描线卡——
+   1px taupe 边、4vh 2vw 内距（43.2px / 38.4px，÷14.3px 卡文基准）、
+   rgba(255,255,255,.3) 石面薄涂、零圆角零阴影；卡首 40px 圆环图标（罗马数字
+   计数器承担模板 I/II/III 身份），下距 3vh 32.4px ÷16px = 2.03em；卡题 Playfair
+   400 20.8px 墨色、下距 2vh 21.6px ÷20.8px = 1.04em；卡文 14.4px 中灰。
+   三列 31.16% + 3.26% 列距（模板 gap 3vw ÷ 内容宽 1766.4px）——3 项精确铺满，
+   4-8 项折行；卡内文字齐左（模板 .card 无 text-align，居中只属 header）。 */
+body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-li,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li {
+  counter-increment: matrix-item;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 31.16%;                              /* 三列等分 + 3.26% 列距 @1920 */
+  margin: 0 3.26% 1.2em 0;
+  vertical-align: top;
+  text-align: left;
+  padding: 3.02em 2.69em;                     /* card-pad 4vh 43.2px / 2vw 38.4px ÷14.3 */
+  background: rgba(255, 255, 255, 0.3);       /* 模板 card 石面薄涂 */
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 0.55em;                          /* 卡文 14.4px ÷26 */
+  line-height: 1.6;
+  color: var(--text-secondary);
+  letter-spacing: 0;
+  text-transform: none;
+  list-style: none;
+}
+body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-li:nth-child(3n of .cm-md-slide-matrix.cm-md-li),
+body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li:nth-child(3n of .cm-md-slide-matrix.cm-md-li) {
+  margin-right: 0;                            /* 末列归零，三列精确铺满 */
+}
+body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-li::before,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li::before {
+  content: counter(matrix-item, upper-roman);
+  display: block;
+  width: 2.5em;                               /* card-icon 40px ÷16px 图标字 */
+  height: 2.5em;
+  line-height: 2.5em;                         /* 单字符垂直居中 */
+  margin-bottom: 2.03em;                      /* 下距 3vh 32.4px ÷16px */
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: transparent;
+  text-align: center;
+  font-family: var(--slide-title-font);
+  font-size: 1.12em;                          /* card-icon 1rem 16px ÷14.3 */
+  font-weight: 400;
+  color: var(--seed-accent);
+}
+body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-listmark,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-listmark,
+body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-li-bullet {
+  display: none;                              /* 序号由卡首圆环计数器承担 */
+}
+body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-strong {
+  display: block;
+  font-family: var(--slide-title-font);
+  font-size: 1.45em;                          /* 卡题 h3 20.8px ÷14.3 */
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0;
+  text-transform: none;
+  margin-bottom: 1.04em;                      /* h3 下距 2vh 21.6px ÷20.8px */
+  color: var(--text-color);
+}
+
+/* 1.6.9 steps · P8（implementation phases，2026-12-02 用户映射）：与 P5 timeline
    同构的横向四列——1px 发丝顶线相接、列间距 padding-right 3vw；有序序号 listmark
    转 P8 year 声部（12px taupe 大写 .17em 小标签，block 独占一行压在列题上方，
    模板 year 12px ÷13.6px = 0.88em、下距 1vh 10.8px ÷12px = 0.9em）；列题 Playfair
@@ -581,18 +696,17 @@ body.slides-printing #editor .cm-content .cm-md-slide-steps .cm-md-strong {
   color: var(--text-color);
 }
 
-/* 1.6.8 two-col · P5（structural overview）：双栏走上游默认；右栏统计簇
-   （stat-figure 32px Playfair 内联档 + 1px 发丝顶线）随行内 strong 声部走
-   上游默认（模板刻意无 hero 大数字）；左栏图片占位框（石面块 + X 斜线）
-   无挂点——未复刻。导出侧每行 inline-block 47.5%，隐藏指令行也会吃列位、
-   把首标题挤进右栏；已试「指令行还原整行块」，但会让平台分页在 table
-   widget 前截断（12 页 → 10 页），故未采用，记为已知缺口。 */
+/* 1.6.10 two-col · 未被 2026-12-02 用户映射点名（P5 已归 timeline）——保持上游
+   默认声部。模板的图片占位框（石面块 + 交叉 1px 斜线）无行内挂点，本就未复刻；
+   导出侧每行 inline-block 47.5%，隐藏指令行也会吃列位、把首标题挤进右栏；
+   已试「指令行还原整行块」，但会让平台分页在 table widget 前截断（12 页 → 10 页），
+   故未采用，记为已知缺口。 */
 
-/* 1.6.9 closing · P10（thank you）：整页居中（closing ∈ CENTERED_LAYOUTS，
-   导出 spacer 与放映 flex 双侧垂直居中）；h1 72px、下距 3vh 32.4px ÷72px =
-   0.45em；落款声部按模板 .slide-closing p 覆盖全部非清单段落（含 contact 行，
-   14.4px taupe 大写 .2em，段距 4vh 43.2px ÷14.3px = 3em）；清单行（若有）留
-   上游 ▸ 声部；geo-ring 同心环未复刻 */
+/* 1.6.11 closing · 未被用户映射点名（P10 已归 section）——保留 P10 同形镜像：
+   整页居中（closing ∈ CENTERED_LAYOUTS，导出 spacer 与放映 flex 双侧垂直居中）；
+   h1 72px、下距 3vh 32.4px ÷72px = 0.45em；落款声部按模板 .slide-closing p 覆盖
+   全部非清单段落（含 contact 行，14.4px taupe 大写 .2em，段距 4vh 43.2px ÷14.3px
+   = 3em）；清单行（若有）留上游 ▸ 声部；geo-ring 同心环未复刻。 */
 body.presenting #editor .cm-content .cm-md-slide-closing.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-closing.cm-md-page-title {
   font-size: var(--slide-closing-title-size);

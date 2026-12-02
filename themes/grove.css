@@ -19,13 +19,32 @@
  *            （暗绿底 4.9:1）；标题内 em 珊瑚斜体为 design.md 明文签名手法。
  *   其余范式项已沿画布色相轴（H≈127°）无感修正，不再备案：SL-02 panelAlt、
  *   SL-03 色相轴（面板/边框 ΔH ≤ 3°）、NT-03 边框饱和度。
- * 十二页 → 版式映射总表（换算式详载 SECTION 1.5 注释）：
- *   cover←P1(暗)  section←P2/P9(暗 chapter)  kpi←P5(暗 stats)
- *   quote←P7(暗)  closing←P12(暗 end)
- *   figure←P4(纸 split)  agenda←P6(纸 list)  two-col←P8(纸 compare)
- * 导出域（body.slides-printing）：打印 DOM 没有 data-slide-layout，彩色页改按
- *   行类复刻——每行整块上色 + page-start 行画 1080px 全幅画布（默认 deck 纸色
- *   var(--bg-color)，纸页各自覆盖）；每页自足，不再用 :has 给整份文档换色。
+ * 十二页 → 版式映射总表（用户指定映射；换算式详载 SECTION 1.5 注释）：
+ *   cover←P1(暗)   section←P2/P9(暗 chapter)   section←P10(纸 statement)
+ *   kpi←P5(暗 stats；P4 是图文 split 页，kpi 取 P5 的 stat 卡解剖)
+ *   agenda←P6(纸 list)   timeline←P6(纸 list)
+ *   steps←P5(暗 stats)   matrix←P5(暗 stats)   figure←P11(暗 chart)
+ *   two-col←P8(纸 compare)   quote←P7(暗)   closing←P12(暗 end)
+ *   默认页（无 slide 指令）←P10(纸 statement)
+ *   section 同时点名 P10：P2 与 P10 是同一 statement 骨架的暗/纸两版，同一版式
+ *   不能既是暗 chapter 又是纸 statement（互斥），故 section 取 P2 暗底声部，
+ *   P10 的纸底绿色声部由「默认页」承接（1.6.3 / 1.6.14）。
+ * 已知偏差（对齐过程中实测，均非契约违规）：
+ *   1. 导出 chrome 是 position:fixed 单实例，纸/暗页共用 → 只能取两侧都可读的
+ *      珊瑚档（暗 3.4:1 / 纸 3.5:1）；模板的 ghost 页码与页首发丝线由平台 chrome
+ *      自己画（.slide-chrome-left:after 已用 currentColor 拉线）；
+ *   2. PDF-05（deck 标题出现在 PDF 文本中）在本机对内置 light 主题同样报 SHOULD，
+ *      属平台既有；PDF-01~04 全过；
+ *   3. 平台打印分页在「短页」上会把下一页页头带进同一张纸（内置 light 主题复现
+ *      同样现象），非主题可控；
+ *   4. steps 序号码由平台 listmark 提供（「1.」带点），CSS 无法去点；
+ *   5. 本机无 Noto Serif SC，CJK 标题回退 SimSun（CDP 实测），有 Noto 的机器
+ *      自动优先。
+ * 导出域（body.slides-printing）：默认页与纸版式为 parchment 底、暗版式页各自
+ *   铺深林绿——打印 DOM 是整册一个流，`:has` 会跨页污染，所以按行类复刻：
+ *   每行整块上色 + page-start 行画 1080px 全幅画布（1.6.3）。
+ *   chrome/foot 是 position:fixed 单实例，纸/暗页共用，导出只能取两侧都可读的
+ *   珊瑚档（暗 3.4:1 / 纸 3.5:1，与 P1-P12 kicker 同色，CR-04 备案）。
  * 契约：ColaMD 2.7.13（:root 活变量；CM6 每行一 div；引用/代码块禁纵向 padding）
  *
  * 两条硬规矩：
@@ -125,23 +144,26 @@
    模板为 vw/vh 流式体系，取 1920×1080 实际落点：5.5vw=105.6px、3.2vw=61.4px、
    4.5vw=86.4px、8vw=153.6px、1.45vw=27.8px、max(1.4vw,17px)=26.9px、0.7vw=13.4px。
    字体体系：Playfair Display 400（唯一衬线，禁 bold）/ Jost 300 正文 /
-   JetBrains Mono 300 chrome。页面对照：
-     cover←P1(暗)  section←P2/P9(暗 chapter)  kpi←P5(暗 stats)
-     quote←P7(暗)  closing←P12(暗 end)
-     figure←P4(纸 split)  agenda←P6(纸 list)  two-col←P8(纸 compare)
-   （P3/P10 statement 与 section 同形不单列——P10 为纸页异底，以 section 放映
-     走暗底声部，未复刻；P11 chart 图表主体与 figure 同形但暗底，未单列；
-     timeline/steps/matrix 无对应页，保持上游默认。
+   JetBrains Mono 300 chrome。页面对照（用户指定）：
+     cover←P1(暗)   section←P2/P9(暗 chapter)   kpi←P4(纸 split)
+     agenda←P6(纸 list)   timeline←P6(纸 list)   steps/matrix←P5(暗 stats)
+     figure←P11(暗 chart)   two-col←P8(纸 compare)
+     quote←P7(暗)   closing←P12(暗 end)   默认页←P10(纸 statement)
+   （section 另点名 P10：与 P2 同骨架异底，互斥；P10 纸声部落在默认页 1.6.14。
+     kpi←P4 是纸底 split 页——卡片解剖取同系统 .grove-stat（珊瑚 serif 大数字
+     + mono 大写 label + 发丝底线），light 档在模板里本就成立（.light
+     .grove-stat / .light .grove-stat-label）。steps/matrix←P5 暗底 stats：
+     编号即 grove-stat-val 位，行题走 .h3 声部，说明压到 mono label 档。
      绝对定位装饰：grove-num 水印巨数字以上游 .slide-ghost 近似复刻（仅
-     cover/section/closing 显示，Playfair 400 18vw 6%，见 1.6.9）；grove-sidebar
+     cover/section/closing 显示，Playfair 400 18vw 6%，见 1.6.15）；grove-sidebar
      模板自身已 display:none 弃用，无需复刻；36px 珊瑚短横（kicker 与标题间的
      节拍线）、cover 底部 meta 条、nav-dots、data-anim 入场动画在行式 DOM 无挂点
-     ——未复刻；em-dash 弹头以珊瑚+mono 染色近似，字形未替换。
-     纸页（P4/P6/P8）整链换 parchment 见 1.6.4。 */
+     ——未复刻；em-dash 弹头以 ::before 珊瑚 mono「—」复刻（agenda/timeline）。
+     纸页（P4/P6/P8/P10）与默认页整链换 parchment，见 1.6.2） */
 :root {
   --slide-mono: "JetBrains Mono", "Noto Sans Mono CJK SC", monospace;
-  --slide-title-font: "Playfair Display", "Noto Serif SC", serif;
-  --slide-title-size: 2.36em;                 /* 内容页题 .h2 3.2vw=61.4px ÷26（P4/P5/P6/P8 同档） */
+  --slide-title-font: "Playfair Display", "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --slide-title-size: 2.36em;                 /* 内容页题 .h2 3.2vw=61.4px ÷26（P4/P5/P6/P8/P11 同档） */
   --slide-title-weight: 400;                  /* Playfair 禁 bold（生成版 700 已修） */
   --slide-subhead-weight: 400;                /* 模板无粗子题 */
   --slide-title-tracking: 0;                  /* 模板 h1/h2 无字距（display 才 -.01em） */
@@ -168,8 +190,6 @@
 /* ═══════════════ SECTION 1.6 — 版式页复刻（SLIDE-02：全部包裹在
    body.presenting / body.slides-printing 作用域） ═══════════════ */
 
-/* 1.6.1 页标题声部对齐：Playfair 400 奶油（编辑器文档式标题带 id 权重会漏进
-   放映，此处重断言），并压掉文档式 h1/h2 的 border-bottom */
 /* 1.6.0 正文基准放大：上游锚点 --slide-body-size = clamp(17px,1.35vw,26px)
    （纸面钉死 25.92px），正文只占版宽 1.35%，观感偏小。两个作用域直接声明
    .cm-content 字号（主题 CSS 追加在 slides.css 之后，同权重后到先赢），
@@ -178,8 +198,11 @@
 body.presenting #editor .cm-content,
 body.slides-printing #editor .cm-content {
   font-size: 28px;
+  line-height: 1.75;                          /* 模板 .body 1.75 */
 }
 
+/* 1.6.1 页题声部：Playfair 400（编辑器文档式标题带 id 权重会漏进放映，此处
+   重断言），默认纸页深林绿、暗版式页暖奶油（1.6.4 覆盖），压掉文档式下划线 */
 body.presenting #editor .cm-content .cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-page-title {
   font-family: var(--slide-title-font);
@@ -187,7 +210,7 @@ body.slides-printing #editor .cm-content .cm-md-page-title {
   font-weight: 400;                           /* Playfair 禁 bold */
   line-height: var(--slide-title-line-height);
   letter-spacing: var(--slide-title-tracking);
-  color: var(--text-color);
+  color: var(--bg-color);                     /* 默认页（P10 纸）页题 = 深林绿 */
   border-bottom: none;
   padding-bottom: 0;
   margin-bottom: 0.45em;
@@ -197,9 +220,250 @@ body.presenting #editor .cm-content .cm-md-page-title[data-slide-kicker]::before
 body.slides-printing #editor .cm-content .cm-md-page-title[data-slide-kicker]::before {
   color: var(--seed-accent);
 }
+/* 模板正文一律不缩进（editorial 版式；文档视图的 2em 只属于文章态） */
+body.presenting #editor .cm-content .cm-line,
+body.slides-printing #editor .cm-content .cm-line {
+  text-indent: 0;
+}
+/* 章节/声明/封面页的 kicker 下挂 36px 珊瑚节拍线（模板 .kicker 装饰）
+   ——伪元素里挂背景：padding-bottom 给出线位，36px×1px 画在左端 */
+body.presenting #editor .cm-content .cm-md-slide-cover.cm-md-page-title[data-slide-kicker]::before,
+body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-title[data-slide-kicker]::before,
+body.presenting #editor .cm-content .cm-md-page-default.cm-md-page-title[data-slide-kicker]::before,
+body.presenting #editor .cm-content .cm-md-slide-closing.cm-md-page-title[data-slide-kicker]::before,
+body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-page-title[data-slide-kicker]::before,
+body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title[data-slide-kicker]::before,
+body.slides-printing #editor .cm-content .cm-md-page-default.cm-md-page-title[data-slide-kicker]::before,
+body.slides-printing #editor .cm-content .cm-md-slide-closing.cm-md-page-title[data-slide-kicker]::before {
+  padding-bottom: 0.95em;
+  margin-bottom: 1.1em;
+  background: linear-gradient(var(--seed-accent), var(--seed-accent)) no-repeat left bottom / 36px 1px;
+}
+/* CM6 把标题正文包在语法高亮 span 里（生成类名随构建变化，不可依赖），那层
+   span 吃文档高亮的 700——模板单字重纪律：页题内文本一律 400 */
+body.presenting #editor .cm-content .cm-md-page-title span,
+body.slides-printing #editor .cm-content .cm-md-page-title span {
+  font-weight: 400;
+}
+/* 版式内的其余标题（two-col 栏题、默认页 h2/h3…）同样 Playfair 400：
+   grove 的标题体系没有粗体档（h3 也是 400 衬线） */
+body.presenting #editor .cm-content .cm-md-atxheading1,
+body.presenting #editor .cm-content .cm-md-atxheading2,
+body.presenting #editor .cm-content .cm-md-atxheading3,
+body.presenting #editor .cm-content .cm-md-atxheading4,
+body.slides-printing #editor .cm-content .cm-md-atxheading1,
+body.slides-printing #editor .cm-content .cm-md-atxheading2,
+body.slides-printing #editor .cm-content .cm-md-atxheading3,
+body.slides-printing #editor .cm-content .cm-md-atxheading4 {
+  font-family: var(--slide-title-font);
+  font-weight: 400;
+}
+body.presenting #editor .cm-content .cm-md-atxheading1 span,
+body.presenting #editor .cm-content .cm-md-atxheading2 span,
+body.presenting #editor .cm-content .cm-md-atxheading3 span,
+body.presenting #editor .cm-content .cm-md-atxheading4 span,
+body.slides-printing #editor .cm-content .cm-md-atxheading1 span,
+body.slides-printing #editor .cm-content .cm-md-atxheading2 span,
+body.slides-printing #editor .cm-content .cm-md-atxheading3 span,
+body.slides-printing #editor .cm-content .cm-md-atxheading4 span {
+  font-weight: 400;
+}
 
-/* 1.6.2 cover · P1（暗）：Playfair h1 105.6px 垂直居中左对齐（55% 宽）+
-   lead 27.8px（40% 宽）；36px 珊瑚短横与底部 meta 条无挂点（未复刻） */
+/* 1.6.2 页底总则（放映）：默认页（P10 纸 statement）与纸版式（agenda/timeline/
+   kpi/two-col）走 parchment；暗版式（cover/section/steps/matrix/figure/quote/
+   closing）整链覆盖回深林绿。换底必须上五层——只挂 body 会被平台给 #editor
+   画的暗底反盖（"纸页显成绿页"）。 */
+body.presenting,
+body.presenting #editor,
+body.presenting #editor .cm-editor,
+body.presenting #editor .cm-scroller,
+body.presenting #editor .cm-content {
+  background: #e8e4d6;                        /* --c-bg-light 暖羊皮纸 */
+}
+body.presenting:has(#editor[data-slide-layout='cover']),
+body.presenting:has(#editor[data-slide-layout='section']),
+body.presenting:has(#editor[data-slide-layout='steps']),
+body.presenting:has(#editor[data-slide-layout='matrix']),
+body.presenting:has(#editor[data-slide-layout='figure']),
+body.presenting:has(#editor[data-slide-layout='quote']),
+body.presenting:has(#editor[data-slide-layout='closing']) {
+  background: #192b1b;                        /* --c-bg 深林绿 */
+}
+body.presenting #editor[data-slide-layout='cover'],
+body.presenting #editor[data-slide-layout='section'],
+body.presenting #editor[data-slide-layout='steps'],
+body.presenting #editor[data-slide-layout='matrix'],
+body.presenting #editor[data-slide-layout='figure'],
+body.presenting #editor[data-slide-layout='quote'],
+body.presenting #editor[data-slide-layout='closing'],
+body.presenting #editor[data-slide-layout='cover'] .cm-editor,
+body.presenting #editor[data-slide-layout='section'] .cm-editor,
+body.presenting #editor[data-slide-layout='steps'] .cm-editor,
+body.presenting #editor[data-slide-layout='matrix'] .cm-editor,
+body.presenting #editor[data-slide-layout='figure'] .cm-editor,
+body.presenting #editor[data-slide-layout='quote'] .cm-editor,
+body.presenting #editor[data-slide-layout='closing'] .cm-editor,
+body.presenting #editor[data-slide-layout='cover'] .cm-scroller,
+body.presenting #editor[data-slide-layout='section'] .cm-scroller,
+body.presenting #editor[data-slide-layout='steps'] .cm-scroller,
+body.presenting #editor[data-slide-layout='matrix'] .cm-scroller,
+body.presenting #editor[data-slide-layout='figure'] .cm-scroller,
+body.presenting #editor[data-slide-layout='quote'] .cm-scroller,
+body.presenting #editor[data-slide-layout='closing'] .cm-scroller,
+body.presenting #editor[data-slide-layout='cover'] .cm-content,
+body.presenting #editor[data-slide-layout='section'] .cm-content,
+body.presenting #editor[data-slide-layout='steps'] .cm-content,
+body.presenting #editor[data-slide-layout='matrix'] .cm-content,
+body.presenting #editor[data-slide-layout='figure'] .cm-content,
+body.presenting #editor[data-slide-layout='quote'] .cm-content,
+body.presenting #editor[data-slide-layout='closing'] .cm-content {
+  background: #192b1b;
+}
+
+/* 1.6.3 导出域换底（整册一个 DOM，`:has` 会跨页污染 → 行级 + 整纸画布）：
+   默认行 = parchment、暗版式行 = 深林绿；每页 page-start 画 1080px 全幅画布，
+   页间距、页尾余量、页顶 spacer 全由它兜底。`::before` 已被平台居中 spacer
+   占用，画布必须用 `::after`；页首指令行 visibility:hidden，画布显式 visible。
+   出血量 = 纸面 pad-x 钉死值 115.2px（不是主题自己的 --slide-page-pad-x）。 */
+body.slides-printing #editor .cm-content > * {
+  position: relative;                         /* 后页行画在前页溢出画布之上 */
+}
+body.slides-printing #editor .cm-content {
+  background: transparent;                    /* 纸面交给行块与全幅画布 */
+}
+body.slides-printing #editor .cm-content .cm-line {
+  background: transparent;                    /* 行底交给每页整幅画布（1.6.3 画布） */
+  color: var(--bg-color);
+}
+/* 暗版式页里未打版式类的行（如 mermaid 块的空行）不能再吃纸色 → 整页画布已铺
+   深林绿，行保持透明即可；只有显式声明了透明底的卡片/引用需要补刷 */
+body.slides-printing #editor .cm-content .cm-md-slide-cover,
+body.slides-printing #editor .cm-content .cm-md-slide-section,
+body.slides-printing #editor .cm-content .cm-md-slide-steps,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix,
+body.slides-printing #editor .cm-content .cm-md-slide-figure,
+body.slides-printing #editor .cm-content .cm-md-slide-quote,
+body.slides-printing #editor .cm-content .cm-md-slide-closing {
+  background-color: transparent;              /* 行上不压纸色（画布已是深绿） */
+  color: var(--text-color);
+}
+body.slides-printing #editor .cm-content .cm-md-page-start {
+  position: relative;
+  isolation: isolate;                         /* 负层画布才压得过 #editor 纸底 */
+}
+body.slides-printing #editor .cm-content .cm-md-page-start::after {
+  content: '';
+  visibility: visible;
+  position: absolute;
+  top: 0;
+  left: -115.2px;                             /* 出血到版面边（--slide-page-pad-x） */
+  right: -1600px;                             /* 右侧多铺：整页 zoom 缩页后仍盖满纸宽 */
+  height: 1080px;                             /* 整张 16:9 画布 */
+  background: #e8e4d6;
+  z-index: -1;
+}
+body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-page-start::after,
+body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-start::after,
+body.slides-printing #editor .cm-content .cm-md-slide-steps.cm-md-page-start::after,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-page-start::after,
+body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-start::after,
+body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-start::after,
+body.slides-printing #editor .cm-content .cm-md-slide-closing.cm-md-page-start::after {
+  background: #192b1b;
+}
+/* 整页 zoom 缩页时画布随之缩小，页尾会露平台纸底 → 非末页把画布竖向多铺
+   720px（前一页多铺的部分由后一页画布遮住；末页不铺，否则会多印一张空纸） */
+body.slides-printing #editor .cm-content .cm-md-page-start:has(~ .cm-md-page-start)::after {
+  height: 1800px;
+}
+
+/* 1.6.4 正文声部：纸页 = 深林绿（模板 --c-fg-light，绿既是暗底又是纸面正文色），
+   暗版式页行级回奶油（行类在行 div 上，两侧同命中形式）。 */
+body.presenting #editor .cm-content,
+body.slides-printing #editor .cm-content {
+  color: var(--bg-color);                     /* 默认页 / 纸页正文 */
+}
+body.presenting #editor .cm-content .cm-md-slide-cover,
+body.presenting #editor .cm-content .cm-md-slide-section,
+body.presenting #editor .cm-content .cm-md-slide-steps,
+body.presenting #editor .cm-content .cm-md-slide-matrix,
+body.presenting #editor .cm-content .cm-md-slide-figure,
+body.presenting #editor .cm-content .cm-md-slide-quote,
+body.presenting #editor .cm-content .cm-md-slide-closing {
+  color: var(--text-color);
+}
+/* 暗版式页题 = 暖奶油（P1/P2/P5/P7/P11/P12）；纸版式页题走 1.6.1 绿 */
+body.presenting #editor .cm-content .cm-md-slide-cover.cm-md-page-title,
+body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-title,
+body.presenting #editor .cm-content .cm-md-slide-steps.cm-md-page-title,
+body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-page-title,
+body.presenting #editor .cm-content .cm-md-slide-figure.cm-md-page-title,
+body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-page-title,
+body.presenting #editor .cm-content .cm-md-slide-closing.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-slide-steps.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-slide-closing.cm-md-page-title {
+  color: var(--text-color);
+}
+/* 纸页强调声部：行题 = 同色全强度（模板正文不换色，珊瑚只做弹头/数字/引号）；
+   链接用深珊瑚档 #a8433c（parchment 4.7:1，CR-04 提亮档落纸面不够） */
+body.presenting #editor .cm-content .cm-md-page-default .cm-md-strong,
+body.presenting #editor .cm-content .cm-md-slide-agenda .cm-md-strong,
+body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-strong,
+body.presenting #editor .cm-content .cm-md-slide-kpi .cm-md-strong,
+body.presenting #editor .cm-content .cm-md-slide-two-col .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-page-default .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-two-col .cm-md-strong {
+  color: inherit;
+}
+body.presenting #editor .cm-content .cm-md-page-default .cm-md-link,
+body.presenting #editor .cm-content .cm-md-slide-agenda .cm-md-link,
+body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-link,
+body.presenting #editor .cm-content .cm-md-slide-kpi .cm-md-link,
+body.presenting #editor .cm-content .cm-md-slide-two-col .cm-md-link,
+body.slides-printing #editor .cm-content .cm-md-page-default .cm-md-link,
+body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-link,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-link,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-link,
+body.slides-printing #editor .cm-content .cm-md-slide-two-col .cm-md-link {
+  color: var(--seed-accent-dark);
+}
+/* 纸页导语压淡档：fg-light-2（green 58%）——奶油 60% 落纸面同色隐形 */
+body.presenting #editor .cm-content .cm-md-page-default.cm-md-page-lead,
+body.presenting #editor .cm-content .cm-md-slide-agenda.cm-md-page-lead,
+body.presenting #editor .cm-content .cm-md-slide-timeline.cm-md-page-lead,
+body.presenting #editor .cm-content .cm-md-slide-kpi.cm-md-page-lead,
+body.presenting #editor .cm-content .cm-md-slide-two-col.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-page-default.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-page-lead {
+  color: rgba(25, 43, 27, 0.58);
+}
+/* 纸页引用：奶油档落纸面隐形 → 绿 72%；左轨仍是珊瑚发丝线 */
+body.presenting #editor .cm-content .cm-md-page-default.cm-md-blockquote,
+body.presenting #editor .cm-content .cm-md-slide-agenda.cm-md-blockquote,
+body.presenting #editor .cm-content .cm-md-slide-timeline.cm-md-blockquote,
+body.presenting #editor .cm-content .cm-md-slide-kpi.cm-md-blockquote,
+body.presenting #editor .cm-content .cm-md-slide-two-col.cm-md-blockquote,
+body.slides-printing #editor .cm-content .cm-md-page-default.cm-md-blockquote,
+body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-blockquote,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline.cm-md-blockquote,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi.cm-md-blockquote,
+body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-blockquote {
+  color: rgba(25, 43, 27, 0.72);
+}
+
+/* 1.6.5 cover · P1（暗）：Playfair h1 105.6px 垂直居中左对齐（55% 宽）+
+   lead 27.8px 奶油 60%（40% 宽）；36px 珊瑚短横与底部 meta 条无挂点（未复刻） */
 body.presenting #editor .cm-content .cm-md-slide-cover.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-page-title {
   font-size: var(--slide-cover-title-size);
@@ -212,10 +476,13 @@ body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-page-lead {
   max-width: 40%;
 }
 
-/* 1.6.3 section · P2/P9（暗 chapter）：h1 105.6px（62% 宽）垂直居中 +
-   lead 27.8px（48% 宽）；chapter-num 字距 .2em（比通用 kicker .14em 宽） */
+/* 1.6.6 section · P2/P9（暗 chapter）：h1 105.6px（62% 宽）+ lead 27.8px
+   （48% 宽）；chapter-num 字距 .2em（比通用 kicker .14em 宽）。
+   模板每页 flex 垂直居中，纸面平台只对 cover/closing 出居中 spacer——section
+   两侧都按顶部排版（平台行为，不写单侧居中垫高）。 */
 body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title {
+  font-size: var(--slide-section-title-size);
   max-width: 62%;
   line-height: 1.1;
 }
@@ -228,223 +495,249 @@ body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title[d
   letter-spacing: 0.2em;                      /* .chapter-num .2em */
 }
 
-/* 1.6.4 纸页整链换 parchment（P4/P6/P8 原页面底色即 --c-bg-light #e8e4d6）：
-   放映域按五层链上色——只挂 body 会被平台给 #editor 画的暗绿底反盖
-   （"纸页显成绿页"）；打印域没有 data-slide-layout，改按行类复刻：每行整块
-   纸面 + page-start 行画 1080px 全幅画布（负层画布要压得过 #editor 纸底，
-   行上须 isolation:isolate 建层叠上下文，行内 position:relative 让正文落在
-   画布之上）。文字翻转用 var(--bg-color)——绿既是暗底又是纸面正文色
-   （模板表面反转手法）。 */
-body.presenting:has(#editor[data-slide-layout='figure']),
-body.presenting:has(#editor[data-slide-layout='agenda']),
-body.presenting:has(#editor[data-slide-layout='two-col']) {
-  background: #e8e4d6;                        /* --c-bg-light 暖羊皮纸 */
-}
-body.presenting #editor[data-slide-layout='figure'],
-body.presenting #editor[data-slide-layout='agenda'],
-body.presenting #editor[data-slide-layout='two-col'],
-body.presenting #editor[data-slide-layout='figure'] .cm-editor,
-body.presenting #editor[data-slide-layout='agenda'] .cm-editor,
-body.presenting #editor[data-slide-layout='two-col'] .cm-editor,
-body.presenting #editor[data-slide-layout='figure'] .cm-scroller,
-body.presenting #editor[data-slide-layout='agenda'] .cm-scroller,
-body.presenting #editor[data-slide-layout='two-col'] .cm-scroller,
-body.presenting #editor[data-slide-layout='figure'] .cm-content,
-body.presenting #editor[data-slide-layout='agenda'] .cm-content,
-body.presenting #editor[data-slide-layout='two-col'] .cm-content {
-  background: #e8e4d6;
-}
-/* 纸面正文声部（放映 + 打印共用）：深林绿 = --c-fg-light，含页题——标题上游是
-   奶油档，落纸面同色隐形，此行级重断言把它拉回绿 */
-body.presenting #editor .cm-content .cm-md-slide-figure,
-body.presenting #editor .cm-content .cm-md-slide-agenda,
-body.presenting #editor .cm-content .cm-md-slide-two-col,
-body.slides-printing #editor .cm-content .cm-md-slide-figure,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col {
-  color: var(--bg-color);
-}
-/* 打印域行序纪律：每行都提成定位元素，后一页的行才会画在上一页溢出的
-   全幅画布之上（画布高 1080px，页内容短时会越界盖住后页正文；印刷时分页
-   会裁掉越界部分，但连续流截图/预览会看到遮挡） */
-body.slides-printing #editor .cm-content > * {
-  position: relative;
-}
-/* 打印域每页一块整幅纸底画布（默认 deck 纸色 var(--bg-color)）：页面行块自身
-   透明，若不给画布，上一页溢出的彩色画布会透到本页（暗页被染成纸页）。彩色
-   版式在 1.6.4 之后各自覆盖 background（同权重后到先赢）。
-   画布要压得过 #editor 的 !important 纸底 → page-start 行建层叠上下文 */
-body.slides-printing #editor .cm-content .cm-md-page-start {
-  position: relative;
-  isolation: isolate;
-}
-body.slides-printing #editor .cm-content .cm-md-page-start::after {
-  content: '';
-  visibility: visible;
-  position: absolute;
-  top: 0;
-  left: -115.2px;                             /* 出血到版面边（--slide-page-pad-x） */
-  right: -115.2px;
-  height: 1080px;                             /* 整张 16:9 画布 */
-  background: var(--bg-color);                /* deck 纸色 */
-  z-index: -1;
-}
-/* 打印域 .cm-content 归透明：纸面交给行块与全幅画布 */
-body.slides-printing #editor .cm-content {
-  background: transparent;
-}
-body.slides-printing #editor .cm-content .cm-md-slide-figure,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col {
-  position: relative;                         /* 行块自身也压住画布 */
-  background-color: #e8e4d6;
-}
-body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-start,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-page-start,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-page-start {
-  position: relative;
-  isolation: isolate;                         /* 负层画布才压得过 #editor 纸底 */
-}
-body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-start::after,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-page-start::after,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-page-start::after {
-  content: '';
-  visibility: visible;
-  position: absolute;
-  top: 0;
-  left: -115.2px;                             /* 出血到版面边（--slide-page-pad-x） */
-  right: -115.2px;
-  height: 1080px;                             /* 整张 16:9 画布 */
-  background: #e8e4d6;
-  z-index: -1;
-}
-/* 纸面强调声部 = 模板 .accent 珊瑚（行题 / 清单弹头 / 链接）：上游 strong 是
-   奶油档（暗面正文色），落纸面同色隐形；弹头内层 span 由平台另发颜色，
-   须显式收归 inherit，否则珊瑚被平台的 muted 灰盖掉 */
-body.presenting #editor .cm-content .cm-md-slide-figure .cm-md-strong,
-body.presenting #editor .cm-content .cm-md-slide-agenda .cm-md-strong,
-body.presenting #editor .cm-content .cm-md-slide-two-col .cm-md-strong,
-body.slides-printing #editor .cm-content .cm-md-slide-figure .cm-md-strong,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-strong,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col .cm-md-strong,
-body.presenting #editor .cm-content .cm-md-slide-figure .cm-md-link,
-body.presenting #editor .cm-content .cm-md-slide-agenda .cm-md-link,
-body.presenting #editor .cm-content .cm-md-slide-two-col .cm-md-link,
-body.slides-printing #editor .cm-content .cm-md-slide-figure .cm-md-link,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-link,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col .cm-md-link {
-  color: var(--seed-accent);
-}
-body.presenting #editor .cm-content .cm-md-slide-figure .cm-md-listmark *,
-body.presenting #editor .cm-content .cm-md-slide-agenda .cm-md-listmark *,
-body.presenting #editor .cm-content .cm-md-slide-two-col .cm-md-listmark *,
-body.slides-printing #editor .cm-content .cm-md-slide-figure .cm-md-listmark *,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-listmark *,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col .cm-md-listmark * {
-  color: inherit;
-}
-/* 导语压淡档：fg-light-2（green 58%）——奶油 60% 落纸面同色隐形 */
-body.presenting #editor .cm-content .cm-md-slide-figure.cm-md-page-lead,
-body.presenting #editor .cm-content .cm-md-slide-agenda.cm-md-page-lead,
-body.presenting #editor .cm-content .cm-md-slide-two-col.cm-md-page-lead,
-body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-lead,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-page-lead,
-body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-page-lead {
-  color: rgba(25, 43, 27, 0.58);
-}
-/* 幽灵页码 = 奶油，落纸面同色隐形；纸页本无水印，整页隐藏（同 1.6.9 全局） */
-/* 表格：奶油 td 落纸面同色隐形 → 换绿；th 自带绿系底色不受影响，字回奶油。
-   导出域表格行不带版式类（只有 cm-md-page-N），无法按页上色 → 只做放映域 */
-body.presenting:has(#editor[data-slide-layout='figure']) .cm-md-table-widget td,
-body.presenting:has(#editor[data-slide-layout='agenda']) .cm-md-table-widget td,
-body.presenting:has(#editor[data-slide-layout='two-col']) .cm-md-table-widget td {
-  color: var(--bg-color);
-}
-body.presenting:has(#editor[data-slide-layout='figure']) .cm-md-table-widget th,
-body.presenting:has(#editor[data-slide-layout='agenda']) .cm-md-table-widget th,
-body.presenting:has(#editor[data-slide-layout='two-col']) .cm-md-table-widget th {
-  color: var(--text-color);
-}
-/* 纸页 chrome/foot：fg-light-2 绿淡出档，发丝线 currentColor 同步翻转。
-   导出域 chrome 是 position:fixed 单实例，无版式属性可挂 → 保留暗底档（已知缺口） */
-body.presenting:has(#editor[data-slide-layout='figure']) .slide-chrome,
-body.presenting:has(#editor[data-slide-layout='agenda']) .slide-chrome,
-body.presenting:has(#editor[data-slide-layout='two-col']) .slide-chrome,
-body.presenting:has(#editor[data-slide-layout='figure']) .slide-foot,
-body.presenting:has(#editor[data-slide-layout='agenda']) .slide-foot,
-body.presenting:has(#editor[data-slide-layout='two-col']) .slide-foot {
-  color: rgba(25, 43, 27, 0.58);
-}
-
-/* 1.6.5 agenda · P6（纸 list）：页题 61.4px；清单 = max(1.4vw,17px)=26.9px
-   Jost 300 + 珊瑚 mono 弹头，行距 gap 2.8vh——grove 清单无行线，压掉上游
-   agenda 的 border-top（**行题**珊瑚 = 模板 .accent 正文强调声部，上游默认） */
+/* 1.6.7 agenda / timeline · P6（纸 list）：清单 = max(1.4vw,17px)=26.9px Jost 300
+   （÷26 → 1.03em）+ 珊瑚 mono em-dash 弹头，行距 gap 2.8vh=30px；grove 清单
+   无行线、无时间轴脊线——压掉上游 agenda 的 border-top 与 timeline 的左脊/圆点 */
 body.presenting #editor .cm-content .cm-md-slide-agenda.cm-md-li,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-li {
-  font-size: 1.03em;                          /* 26.9px ÷26 */
-  border-top: none;
-  border-bottom: none;
-  padding-top: 0;
-  padding-bottom: 0;
-  margin: 0 0 1.1em;                          /* gap 2.8vh=30px ÷26.9px 行字号 */
+body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-li,
+body.presenting #editor .cm-content .cm-md-slide-timeline.cm-md-li,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline.cm-md-li {
+  font-size: 1.03em;
+  list-style: none;
+  border: none;
+  padding: 0;
+  margin: 0 0 0.25em;                         /* 模板 li 无行距，空气全由 lh 1.6 给 */
+  line-height: 1.6;
 }
+/* 序号/项目符号全部收掉，改 ::before 珊瑚 mono em-dash（模板 .bullet-list） */
 body.presenting #editor .cm-content .cm-md-slide-agenda .cm-md-listmark,
-body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-listmark {
+body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-listmark,
+body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-listmark,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-listmark,
+body.presenting #editor .cm-content .cm-md-slide-agenda .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-li-bullet,
+body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-li-bullet {
+  display: none;
+}
+body.presenting #editor .cm-content .cm-md-slide-agenda.cm-md-li::before,
+body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-li::before {
+  content: '—';
+  color: var(--seed-accent);
   font-family: var(--slide-mono);
+  margin-right: 0.7em;
+}
+/* timeline 的圆点是绝对定位伪元素——改回行内 em-dash（P6 清单声部） */
+body.presenting #editor .cm-content .cm-md-slide-timeline.cm-md-li::before,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline.cm-md-li::before {
+  content: '—';
+  position: static;
+  width: auto;
+  height: auto;
+  background: none;
+  border-radius: 0;
+  color: var(--seed-accent);
+  font-family: var(--slide-mono);
+  margin-right: 0.7em;
+}
+/* 日期 = mono 大写小字（chapter-num 声部），行内前置 */
+body.presenting #editor .cm-content .cm-md-slide-timeline .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-timeline .cm-md-strong {
+  display: inline;
+  font-family: var(--slide-mono);
+  font-size: 0.5em;
   font-weight: 400;
-  font-size: 1em;
-  color: var(--seed-accent);                  /* em-dash 弹头珊瑚（字形未替换） */
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--seed-accent);
+  margin-right: 0.5em;
 }
 
-/* 1.6.6 kpi · P5（暗 stats）：页题 61.4px；grove-stat 无卡壳——三列裸排 +
-   mono 大写 label 13.4px 基准 + 底部 cream 12% 发丝线 + 86.4px 珊瑚 serif
-   大数字（模板 stat 是唯一吃强调色的大字，CR-04 备案） */
+/* 1.6.8 kpi · P5（stats）：.grove-stat 卡片解剖原样——三列裸排、mono 大写
+   label 13.4px、86.4px 珊瑚 serif 大数字（模板 stat 是唯一吃强调色的大字，
+   CR-04 备案）、bottom 1px 发丝线（暗 cream 12% / 纸 green 14%），零圆角 */
 body.presenting #editor .cm-content .cm-md-slide-kpi.cm-md-li,
 body.slides-printing #editor .cm-content .cm-md-slide-kpi.cm-md-li {
-  width: 27.6%;                               /* 三列 1fr + gap 4.8vw @1920（含尾距均摊） */
-  margin: 0 5.7% 1.4em 0;
-  padding: 0 0 2.2em;                         /* .grove-stat padding-bottom 30px ÷13.4px 行字号 */
+  width: 27.6%;
+  margin: 0 5.7% 2.8vh 0;                     /* .grove-stat 列距 + 行距 gap-md */
+  padding: 0 0 30px;                          /* .grove-stat padding-bottom: gap-md */
   background: transparent;
   border: none;
-  border-bottom: 1px solid rgba(212, 207, 191, 0.12);   /* cream 发丝线（.grove-stat） */
+  border-bottom: 1px solid rgba(25, 43, 27, 0.14);  /* .light .grove-stat 边线 */
   border-radius: 0;
   box-shadow: none;
   font-family: var(--slide-mono);
-  font-size: 0.52em;                          /* .grove-stat-label 13.4px ÷26 */
+  font-size: 0.52em;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   line-height: 1.6;
+  color: rgba(25, 43, 27, 0.58);
+  vertical-align: top;
 }
 body.presenting #editor .cm-content .cm-md-slide-kpi .cm-md-strong,
 body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-strong {
-  font-size: var(--slide-kpi-number-size);    /* 86.4px ÷26 ÷0.52(li 基准) */
-  font-weight: 400;                           /* Playfair 禁 bold（上游 800 已修） */
+  display: block;
+  font-family: var(--slide-title-font);
+  font-size: var(--slide-kpi-number-size);
+  font-weight: 400;                           /* Playfair 400（CJK 单位不合成粗体） */
   line-height: 1;
   letter-spacing: -0.02em;
-  color: var(--seed-accent);                  /* .grove-stat-val 珊瑚 */
+  color: var(--seed-accent);
+  margin-bottom: 15px;                        /* 数字→label = .grove-stat gap-sm 1.4vh */
+}
+body.presenting #editor .cm-content .cm-md-slide-kpi .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-li-bullet {
+  display: none;
 }
 
-/* 1.6.7 quote · P7（暗）：8vw 珊瑚巨引号 + 61.4px Playfair 斜体奶油金句
-   （75% 宽）+ mono 珊瑚署名行；quote 页 chromeless（见 1.6.9 隐藏 chrome） */
+/* 1.6.9 steps / matrix · P5（暗 stats）：卡片解剖取 .grove-stat——编号站
+   grove-stat-val 位（Playfair 珊瑚大字），行题走 .h3 声部，说明压到 mono 大写
+   label 档，底部 cream 12% 发丝线；零圆角零卡壳 */
+body.presenting #editor .cm-content .cm-md-slide-steps.cm-md-li,
+body.slides-printing #editor .cm-content .cm-md-slide-steps.cm-md-li {
+  display: block;
+  position: relative;
+  width: 100%;
+  margin: 0 0 1.2em;
+  padding: 0 0 0.9em 2.9em;
+  border: none;
+  border-bottom: 1px solid rgba(212, 207, 191, 0.12);
+  font-size: 0.82em;
+  line-height: 1.65;
+  text-align: left;
+  color: rgba(212, 207, 191, 0.6);
+}
+body.presenting #editor .cm-content .cm-md-slide-steps .cm-md-listmark,
+body.slides-printing #editor .cm-content .cm-md-slide-steps .cm-md-listmark {
+  position: absolute;
+  left: 0;
+  top: -0.25em;
+  display: block;
+  font-family: var(--slide-title-font);
+  font-size: 3.7em;                           /* 序号码 ≈ grove-stat-val 86.4px 档 */
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--seed-accent);
+}
+body.presenting #editor .cm-content .cm-md-slide-steps .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-steps .cm-md-strong {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--slide-title-font);
+  font-size: 1.45em;                          /* .h3 2vw=38.4px ÷26 ÷0.82 */
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: normal;
+  color: var(--text-color);
+  margin-bottom: 0.2em;
+}
+body.presenting #editor .cm-content .cm-md-slide-matrix.cm-md-li,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix.cm-md-li {
+  display: inline-block;
+  width: 30%;
+  margin: 0 1.5% 1.6em 0;
+  padding: 0 0 1em;
+  border: none;
+  border-bottom: 1px solid rgba(212, 207, 191, 0.12);
+  border-radius: 0;
+  vertical-align: top;
+  font-size: 0.82em;
+  line-height: 1.6;
+  color: rgba(212, 207, 191, 0.6);
+}
+body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-strong,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-strong {
+  display: block;
+  font-family: var(--slide-title-font);
+  font-size: 1.6em;                           /* 37px——stat 大字档（CR-04 大字） */
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--seed-accent);
+  margin-bottom: 0.3em;
+}
+body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-listmark,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-listmark,
+body.presenting #editor .cm-content .cm-md-slide-matrix .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-li-bullet {
+  display: none;
+}
+
+/* 1.6.10 figure · P11（暗 chart）：h2 61.4px 奶油 + 图主体 70% 居中（上游）+
+   mono 资料来源；图表直接画在深林绿画布上，不要代码块托底 */
+body.presenting #editor .cm-content .cm-md-slide-figure.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-lead {
+  color: var(--text-secondary);
+  margin-bottom: 0.6em;
+}
+body.presenting #editor .cm-content .cm-md-slide-figure .cm-md-codeblock,
+body.slides-printing #editor .cm-content .cm-md-slide-figure .cm-md-codeblock {
+  background: transparent;
+}
+
+/* 1.6.11 two-col · P8（纸 compare）：栏题 = .compare .h3 2vw=38.4px（第二个 h2
+   起；页首 h2 仍是页题声部）；compare-label mono 眉标无挂点（未复刻）；
+   中缝 1px green 14% 发丝线（上游 column-rule）；清单 = 1.05vw=20.16px */
+body.presenting #editor .cm-content .cm-md-slide-two-col.cm-md-atxheading2:not(.cm-md-page-title),
+body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-atxheading2:not(.cm-md-page-title) {
+  font-size: 1.48em;                          /* 38.4px ÷26 */
+  font-weight: 400;
+}
+body.presenting #editor .cm-content .cm-md-slide-two-col.cm-md-li,
+body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-li {
+  font-size: 0.78em;                          /* .body 1.05vw=20.16px ÷26 */
+  color: rgba(25, 43, 27, 0.72);
+}
+body.presenting #editor[data-slide-layout='two-col'] .cm-content {
+  column-rule-color: rgba(25, 43, 27, 0.14);  /* --c-border-light */
+}
+
+/* 1.6.12 quote · P7（暗）：8vw 珊瑚巨引号 + 61.4px Playfair 斜体奶油金句
+   （75% 宽）+ mono 珊瑚署名行；quote 页 chromeless（见 1.6.15 隐藏 chrome） */
 body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-blockquote,
 body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote {
+  display: block;                             /* 平台判为 flex：巨引号会被挤成同排
+                                                 的行内项（挤没）——回 block 让它独占一段 */
   font-size: var(--slide-quote-size);         /* .quote-text 61.4px ÷26 */
+  font-style: italic;
   line-height: 1.35;
   color: var(--text-color);                   /* 模板金句 = fg 全色，非压淡 */
   max-width: 75%;
+  border-left: none;                          /* 巨引号页无左轨 */
+  padding-left: 0;
+  padding-right: 0;
 }
 /* 巨引号：模板 .quote-mark 是独立装饰元素，编辑器里没有槽位 → 用引用行自己的
    ::before 画。复合类 .cm-md-slide-quote.cm-md-blockquote 才命中（打印 DOM 里
    指令行与引用行之间夹着 block-space 行，`指令 + 引用`同辈选择器永不成立），
-   content 必须自己给——平台的巨引号规则用的正是那条失效的同辈选择器 */
+   content 必须自己给——平台的巨引号规则用的正是那条失效的同辈选择器。
+   em 相对引用行自身 66px：153.6px ÷ 66px = 2.33em（不是 ÷26 基准） */
 body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-blockquote::before,
 body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote::before {
   content: '\201C';
   display: block;
+  position: static;                           /* 编辑器引用栏的 ::before 是 absolute 定位
+                                                 （绘制在页外）——必须拉回文档流 */
+  height: auto;
   font-family: var(--slide-title-font);
-  font-size: 5.9em;                           /* .quote-mark 8vw=153.6px ÷26 */
-  line-height: 0.6;
+  font-size: 2.33em;                          /* .quote-mark 8vw=153.6px */
+  font-style: normal;
+  line-height: 0.62;
   color: var(--seed-accent);
+  background: transparent;                    /* 编辑器引用栏的 ::before 自带面板底色
+                                                 （落纸面/暗页都是一条横带）——清掉 */
+  margin-bottom: 0.46em;                      /* .quote-mark 下距 30.24px ÷66 */
+}
+/* 模板 P7 整页垂直居中（flex center）：编辑器没有页容器，居中只能让页首行让位。
+   平台用 `padding-top: var(--slide-page-top-pad) !important` 锁死页首行，
+   主题改不动 padding 本身，改在行上重设该令牌即可（属性值随元素解析） */
+body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-page-start,
+body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-start {
+  --slide-page-top-pad: 300px;
 }
 body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-blockquote + .cm-line,
 body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote + .cm-line {
@@ -457,22 +750,75 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote + .
   color: var(--seed-accent);                  /* 署名 name 珊瑚（CR-04 备案） */
 }
 
-/* 1.6.8 closing · P12（暗）：h1 105.6px 全色（压掉上游收束页整页压淡）；
-   P12 无行动清单——清单条目（▸ 珊瑚前缀）保持上游默认 */
+/* 1.6.13 closing · P12（暗）：h1 105.6px 全色（压掉上游收束页整页压淡）；
+   P12 无行动清单——清单条目（▸ 珊瑚前缀）保持上游默认，项目符号收掉 */
 body.presenting #editor .cm-content .cm-md-slide-closing.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-closing.cm-md-page-title {
   color: var(--text-color);
 }
+body.presenting #editor .cm-content .cm-md-slide-closing .cm-md-li-bullet,
+body.slides-printing #editor .cm-content .cm-md-slide-closing .cm-md-li-bullet {
+  display: none;
+}
 
-/* 1.6.9 chrome · grove 页框：mono 13.4px .12em 大写；cover/chapter/quote/end
+/* 1.6.14 默认页 · P10（纸 statement）：h1 min(4.5vw,7.5vh,88px)=88px（65% 宽）
+   深林绿；导语 52% 宽 + green 58%（1.6.4）；正文 .body 1.05vw=20.16px。
+   行级字号先写、页题后写（同权重后到先赢，页题不吃 0.78em） */
+body.presenting #editor .cm-content .cm-line.cm-md-page-default,
+body.slides-printing #editor .cm-content .cm-line.cm-md-page-default {
+  font-size: 0.78em;                          /* .body 1.05vw=20.16px ÷26 */
+  line-height: 1.75;
+}
+body.presenting #editor .cm-content .cm-md-page-default.cm-md-page-title,
+body.slides-printing #editor .cm-content .cm-md-page-default.cm-md-page-title {
+  font-size: 2.9em;                           /* 81px ÷28（模板 P10 h1 4.5vw） */
+  line-height: 1.15;
+  letter-spacing: 0;
+  max-width: 65%;
+  margin-bottom: 0.45em;
+  color: var(--bg-color);
+}
+body.presenting #editor .cm-content .cm-md-page-default.cm-md-page-lead,
+body.slides-printing #editor .cm-content .cm-md-page-default.cm-md-page-lead {
+  font-size: 1.07em;                          /* .lead 1.45vw=27.8px ÷26 */
+  max-width: 52%;
+}
+
+/* 1.6.15 chrome · grove 页框：mono 13.4px .12em 大写；cover/chapter/quote/end
    模板隐藏 chrome（closing 上游已淡出）；ghost = grove-num 水印近似——仅
-   cover/section/closing 显示，Playfair 400 18vw 6%（与 grove-num 同参） */
+   cover/section/closing 显示，Playfair 400 18vw 6%（与 grove-num 同参）。
+   放映按页底取色：纸页 green 58%（fg-light-2），暗页 cream 60%（fg-2）；
+   导出 chrome 是 fixed 单实例、纸/暗页共用 → 珊瑚档（CR-04 备案） */
 body.presenting .slide-chrome,
 body.slides-printing .slide-chrome,
 body.presenting .slide-foot,
 body.slides-printing .slide-foot {
   font-size: clamp(10px, 0.7vw, 14px);        /* .label 0.7vw=13.4px @1920 */
   letter-spacing: 0.12em;
+}
+body.presenting .slide-chrome,
+body.presenting .slide-foot {
+  color: rgba(25, 43, 27, 0.58);              /* 默认页 / 纸版式：fg-light-2 */
+}
+body.presenting:has(#editor[data-slide-layout='cover']) .slide-chrome,
+body.presenting:has(#editor[data-slide-layout='cover']) .slide-foot,
+body.presenting:has(#editor[data-slide-layout='section']) .slide-chrome,
+body.presenting:has(#editor[data-slide-layout='section']) .slide-foot,
+body.presenting:has(#editor[data-slide-layout='steps']) .slide-chrome,
+body.presenting:has(#editor[data-slide-layout='steps']) .slide-foot,
+body.presenting:has(#editor[data-slide-layout='matrix']) .slide-chrome,
+body.presenting:has(#editor[data-slide-layout='matrix']) .slide-foot,
+body.presenting:has(#editor[data-slide-layout='figure']) .slide-chrome,
+body.presenting:has(#editor[data-slide-layout='figure']) .slide-foot,
+body.presenting:has(#editor[data-slide-layout='quote']) .slide-chrome,
+body.presenting:has(#editor[data-slide-layout='quote']) .slide-foot,
+body.presenting:has(#editor[data-slide-layout='closing']) .slide-chrome,
+body.presenting:has(#editor[data-slide-layout='closing']) .slide-foot {
+  color: var(--text-secondary);               /* 暗版式页：fg-2 cream 60% */
+}
+body.slides-printing .slide-chrome,
+body.slides-printing .slide-foot {
+  color: var(--seed-accent);                  /* 暗 3.4:1 / 纸 3.5:1，两侧可读 */
 }
 body.presenting:has(#editor[data-slide-layout='cover']) .slide-chrome,
 body.presenting:has(#editor[data-slide-layout='cover']) .slide-foot,
@@ -494,16 +840,7 @@ body.presenting:has(#editor[data-slide-layout='closing']) .slide-ghost {
   opacity: 0.06;                              /* .grove-num 6% 近隐形 */
 }
 
-/* 1.6.10 two-col · P8（纸 compare）：栏题 = .compare .h3 2vw=41.6px（第二个
-   h2 起；页首 h2 仍是页题声部）；compare-label mono 眉标无挂点（未复刻）；
-   纸底/文字翻转见 1.6.4；中缝 1px 发丝线由上游 column-rule 承担 */
-body.presenting #editor .cm-content .cm-md-slide-two-col.cm-md-atxheading2:not(.cm-md-page-title),
-body.slides-printing #editor .cm-content .cm-md-slide-two-col.cm-md-atxheading2:not(.cm-md-page-title) {
-  font-size: 1.6em;                           /* 41.6px ÷26 */
-  font-weight: 400;
-}
-
-/* ── 1.6 收口 · 序号声部 ────────────────────────────────────────────────
+/* ── 1.6.16 收口 · 序号声部 ─────────────────────────────────────────────
    编辑器给序号外层 .cm-md-listmark 的 token span 单独上了色（平台把序号刷成
    裸 muted 色），主题把颜色写在 listmark 上会被该子 span 直接覆盖 —— 深底 /
    彩底页的 "1." "2." 因此消失。这里强制子元素继承 listmark 的颜色。 */
