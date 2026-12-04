@@ -34,6 +34,7 @@ import {
   renderThemePreviewDocument,
 } from "./dsh-preview.js";
 import { exportDocument } from "./dsh-export.js";
+import { inlineLocalImages } from "./dsh-assets.js";
 
 // Ambient shape of the host-provided skill service lives in
 // src/types/dsh-skill.d.ts — the package is never installed at build time.
@@ -411,7 +412,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const body = await readJsonBody(request, RENDER_BODY_LIMIT);
     const payload =
       typeof body === "object" && body !== null
-        ? (body as { markdown?: unknown; theme?: unknown; mode?: unknown })
+        ? (body as { markdown?: unknown; theme?: unknown; mode?: unknown; base?: unknown })
         : {};
     if (typeof payload.markdown !== "string") {
       sendJson(response, 400, { ok: false, error: "missing-markdown" });
@@ -431,10 +432,13 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     }
     // 先把 ```mermaid 预渲染成 SVG（块级 HTML），document / slides 两条路径都能画出图。
     const markdown = await preRenderMermaidBlocks(payload.markdown);
+    const base = typeof payload.base === "string" ? payload.base : undefined;
     const fragment =
       payload.mode === "slides"
         ? renderSlidesFragment(entry, css, markdown, { title: entry.title })
         : renderThemeFragment(entry, css, markdown);
+    // 相对图片路径按文档地址解析（与 ColaMD 应用一致），预览页不会 404。
+    const html = await inlineLocalImages(fragment.html, base);
     sendJson(response, 200, {
       ok: true,
       theme: id,
@@ -442,7 +446,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       tone: entry.tone,
       mode: payload.mode === "slides" ? "slides" : "document",
       css: fragment.css,
-      html: fragment.html,
+      html,
     });
   };
 
@@ -463,7 +467,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const body = await readJsonBody(request, RENDER_BODY_LIMIT);
     const payload =
       typeof body === "object" && body !== null
-        ? (body as { markdown?: unknown; theme?: unknown; format?: unknown; mode?: unknown; title?: unknown })
+        ? (body as { markdown?: unknown; theme?: unknown; format?: unknown; mode?: unknown; title?: unknown; base?: unknown })
         : {};
     if (typeof payload.markdown !== "string") {
       sendJson(response, 400, { ok: false, error: "missing-markdown" });
@@ -498,7 +502,8 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       // PDF 走页面同一条渲染链：先把 ```mermaid 预渲染成 SVG，导出才和预览一致。
       // docx / pptx 不做这一步——它们按块模型排版，不认块级 HTML，转换反而会把 SVG 当正文。
       const markdown = format === "pdf" ? await preRenderMermaidBlocks(payload.markdown) : payload.markdown;
-      const file = await exportDocument({ format, mode, markdown, theme: entry, css, title });
+      const base = typeof payload.base === "string" ? payload.base : undefined;
+      const file = await exportDocument({ format, mode, markdown, theme: entry, css, title, base });
       sendBytes(response, 200, file.contentType, Buffer.from(file.bytes), file.filename);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -563,7 +568,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const body = await readJsonBody(request, RENDER_BODY_LIMIT);
     const payload =
       typeof body === "object" && body !== null
-        ? (body as { markdown?: unknown; theme?: unknown; mode?: unknown; title?: unknown; token?: unknown })
+        ? (body as { markdown?: unknown; theme?: unknown; mode?: unknown; title?: unknown; token?: unknown; base?: unknown })
         : {};
     if (typeof payload.markdown !== "string" || payload.markdown.trim() === "") {
       sendJson(response, 400, { ok: false, error: "missing-markdown" });
@@ -600,7 +605,10 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       presentStore.delete(oldest.value);
     }
     presentStore.set(token, {
-      html: renderPresentDocument(entry, css, await preRenderMermaidBlocks(payload.markdown), { title, mode }),
+      html: await inlineLocalImages(
+        renderPresentDocument(entry, css, await preRenderMermaidBlocks(payload.markdown), { title, mode }),
+        typeof payload.base === "string" ? payload.base : undefined
+      ),
       at: now,
     });
     sendJson(response, 200, {

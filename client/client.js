@@ -252,7 +252,7 @@ window.__ModuleLoader__.load({
     /* ─────────────────────────── 渲染模式与导出 ─────────────────────────── */
 
     /** 最近一次加载的文档正文与模式：文档标题栏里的导出 / 全屏按钮要用。 */
-    let latestDoc = { markdown: '', title: '', mode: 'document' };
+    let latestDoc = { markdown: '', title: '', mode: 'document', base: '' };
 
     /** 复用的演示页 token：重渲染只刷新内容，链接地址保持不变。 */
     let presentToken = '';
@@ -277,6 +277,7 @@ window.__ModuleLoader__.load({
           theme: state.selected,
           mode,
           title: latestDoc.title || undefined,
+          base: latestDoc.base || undefined,
           // 复用同一个 token：链接地址稳定，重渲染只刷新宿主里的内容与有效期。
           token: presentToken || undefined,
         }),
@@ -421,6 +422,15 @@ window.__ModuleLoader__.load({
       return name.replace(/\.[A-Za-z0-9]+$/, '') || name;
     }
 
+    /**
+     * 文档地址：交给宿主解析相对图片路径（`![](assets/x.jpg)`）。
+     * 优先 `absolutePath`（本地文件），没有时退回 `resourceAddress`。
+     */
+    function documentBase(props) {
+      const address = props && (props.absolutePath || props.resourceAddress);
+      return typeof address === 'string' ? address : '';
+    }
+
     function setMode(mode) {
       store.patch({ mode: mode === 'slides' ? 'slides' : 'document' });
     }
@@ -458,6 +468,7 @@ window.__ModuleLoader__.load({
           markdown: markdown,
           theme: state.selected || undefined,
           title: latestDoc.title || undefined,
+          base: latestDoc.base || undefined,
         }),
       })
         .then((response) => {
@@ -1369,9 +1380,9 @@ window.__ModuleLoader__.load({
       const viewRef = React.useRef({ css: '', html: '', theme: '', mode: '' });
 
       React.useEffect(() => {
-        latestDoc = { markdown: text, title: documentTitle(props) };
+        latestDoc = { markdown: text, title: documentTitle(props), base: documentBase(props) };
         if (text) schedulePresent();
-      }, [text, props && props.resourceAddress]);
+      }, [text, props && props.resourceAddress, props && props.absolutePath]);
 
       // 宿主节点挂上 shadow root，样式和正文都在里面各占一层。
       React.useLayoutEffect(() => {
@@ -1401,7 +1412,12 @@ window.__ModuleLoader__.load({
           fetch(resolveApiUrl(API_BASE + '/render'), {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
-            body: JSON.stringify({ markdown: text, theme: theme, mode: mode }),
+            body: JSON.stringify({
+              markdown: text,
+              theme: theme,
+              mode: mode,
+              base: documentBase(props) || undefined,
+            }),
           })
             .then((response) => {
               if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -1433,7 +1449,12 @@ window.__ModuleLoader__.load({
               // 推迟一帧再量，并挂 ResizeObserver 跟随面板宽度变化。
               const host = hostRef.current;
               scheduleDeckScale(node, host);
-              latestDoc = { markdown: text, title: documentTitle(props) || data.title || '', mode: state.mode };
+              latestDoc = {
+                markdown: text,
+                title: documentTitle(props) || data.title || '',
+                mode: state.mode,
+                base: documentBase(props),
+              };
             })
             .catch((error) => {
               if (cancelled) return;

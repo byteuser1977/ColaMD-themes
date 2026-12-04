@@ -10,6 +10,7 @@ import type { MdBlock, Slide } from "./dsh-preview.js";
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
 import { buildDocx, buildPptx } from "./dsh-office.js";
 import type { DocBlock, OfficeMeta } from "./dsh-office.js";
+import { inlineLocalImages } from "./dsh-assets.js";
 
 /** 支持的导出格式。 */
 export type ExportFormat = "pdf" | "pptx" | "docx";
@@ -184,8 +185,10 @@ export async function exportDocument(input: {
   theme: ThemeEntry;
   css: string;
   title: string;
+  /** 文档地址：相对图片路径按它解析（与 ColaMD 应用一致）。 */
+  base?: string;
 }): Promise<ExportedFile> {
-  const { format, mode, markdown, theme, css, title } = input;
+  const { format, mode, markdown, theme, css, title, base: documentBase } = input;
   const base = safeFilename(title, theme.id);
 
   if (format === "docx") {
@@ -204,14 +207,16 @@ export async function exportDocument(input: {
 
   if (mode === "slides") {
     const html = renderSlidesDocument(theme, css, markdown, { title, print: true });
+    // 与预览共用相对图片解析：本地图片内联成 data URL，PDF 不再丢图。
+    const withAssets = await inlineLocalImages(html, documentBase);
     // 纸面在幻灯片文档里由 `@page { size: 1920px 1080px }` 声明，preferCSSPageSize
     // 会用它而不是调用参数，因此这里不再传宽高（旧的 1280×720 一直是死参数）。
-    const bytes = await printPdf(html, {});
+    const bytes = await printPdf(withAssets, {});
     return { bytes, filename: `${base}.slides.pdf`, contentType: PDF_CONTENT_TYPE };
   }
 
   // 注释（含 `<!-- slide: … -->` 指令）只在导出 PDF 时摘掉；屏幕预览保持原样。
   const html = renderThemePreviewDocument(theme, css, markdown, { title, print: true, stripComments: true });
-  const bytes = await printPdf(html, { format: "A4" });
+  const bytes = await printPdf(await inlineLocalImages(html, documentBase), { format: "A4" });
   return { bytes, filename: `${base}.pdf`, contentType: PDF_CONTENT_TYPE };
 }
