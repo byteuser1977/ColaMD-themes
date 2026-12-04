@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.12] - 2026-12-04
+
+### Fixed — local images resolve against the document in the DSH preview
+
+- **Relative image paths** (`src/dsh-assets.ts`, wired into `/render`, `/present` and `/export` in `src/dsh-plugin.ts`): `<img src="assets/…">` is resolved against the open document's address (`props.absolutePath` / `props.resourceAddress`, forwarded by `client/client.js`) and inlined as a data URL. Preview, fullscreen and PDF export now show local photos and whiteboard shots instead of a broken image in the shadow DOM.
+- Absolute paths, `file://` sources and `http(s)` document bases are supported; remote image URLs are left untouched. Local files are limited to 24 MiB and cached in-process by size + mtime.
+- **Slide `figure` layout** (`src/dsh-preview.ts`): image-only paragraphs — including an image used as the page lead — now carry the `cm-md-image` line class, so `figure` pages size the photo as the 70% centered block instead of its natural thumbnail size.
+
 ## [0.8.11] - 2026-12-01
 
 ### Fixed — DSH sidebar slide titles restore the theme's declared title font

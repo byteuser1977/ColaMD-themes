@@ -173,6 +173,7 @@ npm run build:skills -- dsh
 
 #### 界面功能
 
+- **相对图片** — `![](assets/白板.jpg)` 会在宿主侧按当前文档的地址（`props.absolutePath` / `props.resourceAddress`）解析：预览、全屏与 PDF 导出都把本地图片内联成 data URL，shadow DOM 里不再出现图片 404；远程图片保持原样，绝对路径与 `file://` 来源同样支持，单文件上限 24 MB
 - **选主题** — 输入框工具行的 **主题** 胶囊点开是全部主题的卡片网格，每张缩略图都用该主题自己的种子色绘制，深浅与色温一眼可辨；面板带搜索框与「全部 / 浅色 / 深色 / 暖调 / 冷调」分组，选卡即写入选择，侧边栏预览立刻重渲染
 - **侧边栏预览** — `colamd-themes-preview` 页签用 iframe 承载所选主题的示例文档，支持 ‹ › 逐主题切换、窄栏 / 宽栏与重新加载；选择变化时经 `v=` 时间戳强制刷新
 - **Markdown 就地渲染** — 右侧边栏打开 Markdown（`md` / `markdown` / `mdx`）时，渲染器下拉里可选「ColaMD 主题」（渲染器 id `@bytechain.cn/colamd-themes/document`，注册在 `documentPreviews`）。正文由宿主 `POST /render` 渲染成主题片段挂进 shadow root：`renderThemeFragment` 把主题的 `:root` 改成 `:host`、把独立文档的 `body` 层压平，主题样式既不外泄也不需要导出 HTML 或另开浏览器。文档标题栏的主题胶囊点开是与输入框同一套「搜索 + 分类分组」面板，选中后正文就地重渲染，并与托盘胶囊、侧边栏预览页签保持同步

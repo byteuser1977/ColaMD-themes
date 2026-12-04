@@ -1,6 +1,21 @@
 # Release Notes
 
 
+## Version 0.8.12 (2026-12-04) — Local Images Resolve Against the Document 🖼️
+
+### 🐛 Fixed — relative images in the DSH preview
+- `![](assets/whiteboard.jpg)` no longer 404s in the sidebar preview, fullscreen window or PDF export. A new `src/dsh-assets.ts` pass resolves relative `<img src>` against the open document's address (`props.absolutePath` / `props.resourceAddress`, forwarded by the client) and inlines the file as a data URL — the same "keep the path in Markdown, resolve at render time" approach as the ColaMD desktop app.
+- `/render`, `/present` and `/export` accept a `base` field, and the PDF export chain applies the same resolution before printing. Absolute paths, `file://` sources and `http(s)` document bases are supported; remote image URLs, `data:` and `blob:` are left untouched. Local files are capped at 24 MiB and cached in-process by size + mtime.
+- Image-only paragraphs (including a page lead that is just an image) now carry the `cm-md-image` class, so `figure` pages render the photo as the 70% centered block instead of its natural thumbnail size.
+
+### ♻️ Changed — documentation
+- README / README_CN document the relative-image behavior in the DSH plugin section.
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.12
+```
+
 ## Version 0.8.11 (2026-12-01) — Slide Titles Keep Their Theme Voice; pink-script-dark Font Cleanup 🔤
 
 ### 🐛 Fixed — sidebar slide titles restore the theme's declared title font
