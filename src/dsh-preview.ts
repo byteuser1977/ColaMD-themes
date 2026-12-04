@@ -463,6 +463,11 @@ function renderListBlock(block: { ordered: boolean; items: MdListItem[] }): stri
   return paintList(roots);
 }
 
+/** 图片独占一段：`![](…)`，允许可选的 title。 */
+function isImageParagraph(text: string): boolean {
+  return /^!\[[^\]]*\]\([^)\s]+(?:\s+"[^"]*")?\)$/.test(text.trim());
+}
+
 /** 块级 AST → HTML。 */
 export function renderBlocksHtml(blocks: readonly MdBlock[]): string {
   const out: string[] = [];
@@ -472,7 +477,8 @@ export function renderBlocksHtml(blocks: readonly MdBlock[]): string {
       continue;
     }
     if (block.kind === "paragraph") {
-      out.push(`<p>${renderInline(block.text)}</p>`);
+      const cls = isImageParagraph(block.text) ? ' class="cm-md-image"' : "";
+      out.push(`<p${cls}>${renderInline(block.text)}</p>`);
       continue;
     }
     if (block.kind === "code") {
@@ -1013,7 +1019,9 @@ function slidePageHtml(
     const scaleStyle = capScale === 1 ? "" : ` style="font-size: calc(var(--slide-title-size, 4.2em) * ${capScale})"`;
     push(["cm-md-page-title", "cm-md-atxheading1"], slideInline(slide.title), attr + scaleStyle);
   }
-  if (slide.lead !== "") push(["cm-md-page-lead"], slideInline(slide.lead));
+  if (slide.lead !== "") {
+    push(isImageParagraph(slide.lead) ? ["cm-md-page-lead", "cm-md-image"] : ["cm-md-page-lead"], slideInline(slide.lead));
+  }
 
   let ordered = 0;
   for (const block of slide.blocks) {
@@ -1022,7 +1030,7 @@ function slidePageHtml(
       continue;
     }
     if (block.kind === "paragraph") {
-      push([], slideInline(block.text));
+      push(isImageParagraph(block.text) ? ["cm-md-image"] : [], slideInline(block.text));
       continue;
     }
     if (block.kind === "divider") continue;
