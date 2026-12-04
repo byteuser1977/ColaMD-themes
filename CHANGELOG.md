@@ -5,12 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added — star prompt
+
+- **Star link in the preview toolbar** (`client/client.js`): a gold ★ sits at the right end of the `colamd-themes-preview` sidebar toolbar and opens the repository in a new tab. Localised (zh / en) via the new `starHint` string and labelled for assistive tech. The client bundle is shipped as-is (`dsh.client` in `package.json`, no build step), so this takes effect on the next plugin load.
+
+### Changed — documentation
+
+- README_CN's first screen was rebuilt to match README — four badges (stars / npm version / npm downloads / license), the one-line pitch, the four-image hero, the nav row and 快速开始 — and it now carries the 69-theme gallery. `scripts/sync-gallery-readme.mjs` became target-driven (`--file`, `TARGETS` table) so both READMEs sync from one fragment; its refresh path no longer writes bare LF into an otherwise-CRLF file.
+
 ## [0.8.13] - 2026-12-05
 
 ### Fixed — local relative images resolve from the resource address in the DSH preview
 
 - **Document base comes from the resource snapshot** (`client/client.js`): the sidebar document slot only receives `resourceAddress` (a `dsh-resource://file/…` address), never `absolutePath`. The old `documentBase()` fell through to the address and `/render` turned `./images/x.png` into an unloadable `dsh-resource://` URL. `documentBaseFromResource()` now calls `useResource(resourceAddress)` and forwards the real `absolutePath` (falling back to `documentBase()` when the snapshot has none), matching how the host's own markdown body resolves images.
 - **`dsh-resource://` file addresses resolve server-side** (`src/dsh-assets.ts`): `fileAddressPath()` decodes `dsh-resource://file/absolute/…` into a filesystem path so `localBaseDir()` can inline local images even when the client sends the raw address (session-scoped addresses stay unresolved and are left untouched rather than rewritten into a broken URL).
+
+### Added — star prompt
+
+- **One-line star prompt in CLI output and `--help`** (`src/utils/output.ts`, `src/cli.ts`): a successful command now prints one dim `★ Star it: https://github.com/byteuser1977/ColaMD-themes` line after its summary, and `colamd-themes --help` ends with the same line. It is suppressed by `COLAMD_NO_STAR=1`, by `--json`, and whenever stdout is not a TTY — piped and agent consumers still get exactly one summary line, so the documented output contract holds.
 
 ### Changed — documentation
 
