@@ -12,6 +12,23 @@ platform's own norms — **do not cross-post the same body verbatim**.
 | [zhihu.md](zhihu.md) | 知乎（回答体） | ZH |
 | [awesome-lists.md](awesome-lists.md) | awesome-list PRs | EN/ZH |
 
+## Do these on GitHub first
+
+Three repository settings drive most of the discovery and click-through, and none
+of them can be changed from a clone — they need the web UI:
+
+1. **Social preview** — upload [`assets/social-preview.png`](../../assets/social-preview.png)
+   (1280×640). GitHub does not generate one; without it the link renders as a
+   generic grey box on Hacker News, Reddit, V2EX and in every chat embed.
+   `Settings → General → Social preview`.
+2. **Topics** — these are how the repo surfaces in GitHub search, and the current
+   set is thin. `Settings → General → Topics`:
+   `colamd` `markdown` `markdown-theme` `css-theme` `themes` `css`
+   `markdown-to-pdf` `pdf-export` `slides` `presentation` `dsh`
+   `deepseek-harness` `ai-agent` `agent-skill` `mcp-server`
+3. **Description** — one line, shown in search results and link unfurls:
+   `69 Markdown themes that export to HTML, A4 PDF, 16:9 slides, DOCX and PPTX — as a CLI or a DSH plugin`
+
 ## Facts you may cite
 
 Verified against the npm registry API and this repository:
