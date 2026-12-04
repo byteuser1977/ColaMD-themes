@@ -52,6 +52,7 @@ window.__ModuleLoader__.load({
       narrow: '窄栏',
       wide: '宽栏',
       reload: '重新加载',
+      starHint: '在 GitHub 上给 ColaMD Themes 点个 Star',
       prev: '上一个主题',
       next: '下一个主题',
       current: '当前主题',
@@ -100,6 +101,7 @@ window.__ModuleLoader__.load({
       narrow: 'Narrow',
       wide: 'Wide',
       reload: 'Reload',
+      starHint: 'Star ColaMD Themes on GitHub',
       prev: 'Previous theme',
       next: 'Next theme',
       current: 'Current theme',
@@ -1131,7 +1133,19 @@ window.__ModuleLoader__.load({
           },
           '▭'
         ),
-        h('button', { type: 'button', className: 'ct-pv-btn', onClick: () => setStamp(Date.now()), title: t('reload') }, '⟳')
+        h('button', { type: 'button', className: 'ct-pv-btn', onClick: () => setStamp(Date.now()), title: t('reload') }, '⟳'),
+        h(
+          'a',
+          {
+            className: 'ct-pv-star',
+            href: 'https://github.com/byteuser1977/ColaMD-themes',
+            target: '_blank',
+            rel: 'noreferrer noopener',
+            title: t('starHint'),
+            'aria-label': t('starHint'),
+          },
+          '★'
+        )
       );
 
       let frame;
@@ -1655,6 +1669,8 @@ window.__ModuleLoader__.load({
 .ct-pv-btn { width: 22px; height: 22px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px; line-height: 1; color: var(--ct-ink); border: 1px solid var(--ct-line); background: transparent; }
 .ct-pv-btn:hover { background: color-mix(in srgb, var(--ct-ink) 10%, transparent); }
 .ct-pv-btn-on { background: color-mix(in srgb, var(--ct-ink) 16%, transparent); }
+.ct-pv-star { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 22px; height: 22px; border-radius: 6px; text-decoration: none; color: #d9a02a; border: 1px solid var(--ct-line); background: transparent; font-size: 11px; line-height: 1; }
+.ct-pv-star:hover { background: color-mix(in srgb, #d9a02a 16%, transparent); }
 .ct-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--ct-surface); }
 `;
 

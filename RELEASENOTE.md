@@ -9,6 +9,7 @@
 
 ### 📝 Changed — documentation
 - README / README_CN now link the project's official website: <https://colamd-themes.traesite.cn/>
+- A language switch (English | 中文) is added to the top of both README files.
 
 ### 📦 Install
 ```bash

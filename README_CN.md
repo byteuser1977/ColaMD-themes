@@ -1,5 +1,6 @@
 # ColaMD Themes
 
+
 [![GitHub stars](https://img.shields.io/github/stars/byteuser1977/ColaMD-themes?style=flat&logo=github)](https://github.com/byteuser1977/ColaMD-themes/stargazers)
 [![npm version](https://img.shields.io/npm/v/@bytechain.cn/colamd-themes?style=flat&logo=npm)](https://www.npmjs.com/package/@bytechain.cn/colamd-themes)
 [![npm downloads](https://img.shields.io/npm/dm/@bytechain.cn/colamd-themes?style=flat&logo=npm)](https://www.npmjs.com/package/@bytechain.cn/colamd-themes)
@@ -7,6 +8,7 @@
 [![DSH Skill](https://img.shields.io/badge/DSH%20Skill-supported-brightgreen?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJjdXJyZW50Q29sb3IiIGQ9Ik0xMiAyQzYuNDggMiAyIDYuNDggMiAxMnM0LjQ4IDEwIDEwIDEwIDEwLTQuNDggMTAtMTBTMTcuNTIgMiAxMiAyem0tMSAxN2gxMm0tMTItMmgxMm0tMTItMkgxMg=="/>](https://github.com/deepseek-ai/deepseek-harness)
 [![Awesome DSH](https://awesome.re/badge.svg)](https://github.com/Dominic789654/awesome-deepseek-harness)
 [![Awesome DSH Plugin](https://beancookie.github.io/awesome-dsh-plugin/badge.svg)](https://github.com/beancookie/awesome-dsh-plugin)
+<p align="right"><a href="README.md">English</a> | <a href="README_CN.md">中文</a></p>
 
 > **69 套主题** · Markdown → **HTML · A4 PDF · 16:9 幻灯片 PDF · DOCX · PPTX** · 可作 [DSH 插件](#dsh-插件-dsh-market) 或 CLI 使用
 

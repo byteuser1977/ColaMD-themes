@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed — documentation
 
 - README / README_CN now link the project's official website (<https://colamd-themes.traesite.cn/>) right after the intro paragraph.
+- README / README_CN now carry a language switch (English | 中文) at the top of both files.
 
 ## [0.8.12] - 2026-12-04
 
