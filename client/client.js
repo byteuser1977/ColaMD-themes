@@ -424,11 +424,32 @@ window.__ModuleLoader__.load({
 
     /**
      * 文档地址：交给宿主解析相对图片路径（`![](assets/x.jpg)`）。
-     * 优先 `absolutePath`（本地文件），没有时退回 `resourceAddress`。
+     *
+     * `resourceAddress` 是宿主的资源地址（`dsh-resource://file/…`），不是文件
+     * 系统路径；相对图片必须按**文档所在目录**解析，所以优先用宿主的
+     * `useResource` 把地址换成真实路径（见 `documentBaseFromResource`）。
+     * 拿不到时退回原地址，由 `/render` 自己尽力而为。
      */
     function documentBase(props) {
       const address = props && (props.absolutePath || props.resourceAddress);
       return typeof address === 'string' ? address : '';
+    }
+
+    /**
+     * 用宿主的资源模型把 `dsh-resource://file/…` 解析成文件系统绝对路径。
+     *
+     * 宿主把文件 tab 的内容地址交给 slot，值里带 `absolutePath`；这是唯一能
+     * 知道「文档在磁盘上的哪个目录」的途径。`useResource` 只在组件里可用，
+     * 且必须无条件调用（hooks 规则），所以地址为空时传空串——宿主的资源模型
+     * 对非资源地址返回 `none`，不会订阅任何东西。
+     */
+    function documentBaseFromResource(props) {
+      const resolve = props && props.useResource;
+      const address = (props && props.resourceAddress) || '';
+      const snapshot = typeof resolve === 'function' ? resolve(address) : null;
+      const value = snapshot && snapshot.value;
+      const resolved = value && typeof value.absolutePath === 'string' ? value.absolutePath : '';
+      return resolved || documentBase(props);
     }
 
     function setMode(mode) {
@@ -1375,14 +1396,16 @@ window.__ModuleLoader__.load({
       const mode = state.mode === 'slides' ? 'slides' : 'document';
       const content = props ? props.content : undefined;
       const text = content && content.kind === 'text' ? content.text : '';
+      // 文档在磁盘上的真实位置：相对图片靠它解析，导出 / 全屏也带着它。
+      const base = documentBaseFromResource(props);
       const hostRef = React.useRef(null);
       const shadowRef = React.useRef(null);
       const viewRef = React.useRef({ css: '', html: '', theme: '', mode: '' });
 
       React.useEffect(() => {
-        latestDoc = { markdown: text, title: documentTitle(props), base: documentBase(props) };
+        latestDoc = { markdown: text, title: documentTitle(props), base: base };
         if (text) schedulePresent();
-      }, [text, props && props.resourceAddress, props && props.absolutePath]);
+      }, [text, base, props && props.resourceAddress]);
 
       // 宿主节点挂上 shadow root，样式和正文都在里面各占一层。
       React.useLayoutEffect(() => {
@@ -1416,7 +1439,7 @@ window.__ModuleLoader__.load({
               markdown: text,
               theme: theme,
               mode: mode,
-              base: documentBase(props) || undefined,
+              base: base || undefined,
             }),
           })
             .then((response) => {
@@ -1453,7 +1476,7 @@ window.__ModuleLoader__.load({
                 markdown: text,
                 title: documentTitle(props) || data.title || '',
                 mode: state.mode,
-                base: documentBase(props),
+                base: base,
               };
             })
             .catch((error) => {
@@ -1467,7 +1490,7 @@ window.__ModuleLoader__.load({
           cancelled = true;
           clearTimeout(timer);
         };
-      }, [text, theme, mode]);
+      }, [text, theme, mode, base]);
 
       return h('div', {
         ref: hostRef,

@@ -37,6 +37,45 @@ function hasScheme(raw: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[a-z]:[\\/]/i.test(raw);
 }
 
+/** 逐段解码，坏转义保留原样。 */
+function decodeSegments(raw: string): string {
+  return raw
+    .split("/")
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
+
+/**
+ * 宿主的文件资源地址 → 本地绝对路径。
+ *
+ * DSH 用 `dsh-resource://file/absolute/<路径>` 与
+ * `dsh-resource://file/session/<会话>/<相对路径>` 两种作用域寻址文件；前者自带
+ * 完整路径，可以直接还原。`session` 作用域要会话工作区根才能还原，这里没有那份
+ * 上下文，返回 undefined，让调用方回退到别的基址。
+ */
+function fileAddressPath(raw: string): string | undefined {
+  if (!/^dsh-resource:\/\/file\//i.test(raw)) return undefined;
+  let pathname: string;
+  try {
+    pathname = new URL(raw).pathname;
+  } catch {
+    return undefined;
+  }
+  const absolute = /^\/absolute\/(.*)$/i.exec(pathname);
+  if (absolute === null) return undefined;
+  const decoded = decodeSegments(absolute[1]);
+  if (decoded === "") return undefined;
+  // 盘符路径（`C:/x`）原样交给 path；其余补回前导斜杠（UNC 的 `//server` 也走这里）。
+  const candidate = /^[a-z]:\//i.test(decoded) ? decoded : "/" + decoded;
+  return path.normalize(candidate);
+}
+
 /** 文档地址 → 本地目录；URL 或无法判定时返回 undefined。 */
 function localBaseDir(base: string): string | undefined {
   const raw = base.trim();
@@ -48,6 +87,8 @@ function localBaseDir(base: string): string | undefined {
       return undefined;
     }
   }
+  const fromAddress = fileAddressPath(raw);
+  if (fromAddress !== undefined) return path.dirname(fromAddress);
   // 其它协议（http / https / dsh / trae …）交给 URL 解析。
   if (hasScheme(raw)) return undefined;
   if (!path.isAbsolute(raw)) return undefined;
@@ -61,7 +102,11 @@ function urlBase(base: string): URL | undefined {
   try {
     const url = new URL(raw);
     // file: 已经在 localBaseDir 里转成本地目录，不再走 URL 分支。
-    return url.protocol === "file:" ? undefined : url;
+    if (url.protocol === "file:") return undefined;
+    // 宿主的资源地址不是浏览器能加载的 URL：session 作用域还原不了目录时，
+    // 宁可保留文档里的原路径，也不要拼出一个必然 404 的地址。
+    if (url.protocol === "dsh-resource:") return undefined;
+    return url;
   } catch {
     return undefined;
   }

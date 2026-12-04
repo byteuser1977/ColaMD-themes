@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed — local relative images resolve from the resource address in the DSH preview
+
+- **Document base comes from the resource snapshot** (`client/client.js`): the sidebar document slot only receives `resourceAddress` (a `dsh-resource://file/…` address), never `absolutePath`. The old `documentBase()` fell through to the address and `/render` turned `./images/x.png` into an unloadable `dsh-resource://` URL. `documentBaseFromResource()` now calls `useResource(resourceAddress)` and forwards the real `absolutePath` (falling back to `documentBase()` when the snapshot has none), matching how the host's own markdown body resolves images.
+- **`dsh-resource://` file addresses resolve server-side** (`src/dsh-assets.ts`): `fileAddressPath()` decodes `dsh-resource://file/absolute/…` into a filesystem path so `localBaseDir()` can inline local images even when the client sends the raw address (session-scoped addresses stay unresolved and are left untouched rather than rewritten into a broken URL).
+
 ## [0.8.12] - 2026-12-04
 
 ### Fixed — local images resolve against the document in the DSH preview
