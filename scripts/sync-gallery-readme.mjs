@@ -63,7 +63,13 @@ for (const [file, { heading, lede, anchor }] of targets) {
     continue;
   }
 
-  const section = [START, "", heading, "", lede, "", fragment, "", END].join("\n");
+  // Every file in this repo is CRLF on disk (core.autocrlf=true), so the
+  // spliced block must match — otherwise a refresh writes bare LF into an
+  // otherwise-CRLF file and leaves it mixed.
+  const nl = source.includes("\r\n") ? "\r\n" : "\n";
+  const section = [START, "", heading, "", lede, "", fragment, "", END]
+    .join("\n")
+    .replace(/\n/g, nl);
   let next;
 
   if (source.includes(START)) {
@@ -74,8 +80,7 @@ for (const [file, { heading, lede, anchor }] of targets) {
   } else {
     const at = source.indexOf(anchor);
     if (at < 0) throw new Error(`${file}: anchor "${anchor}" not found`);
-    const nl = source.includes("\r\n") ? "\r\n" : "\n";
-    const block = section.replace(/\n/g, nl) + nl + nl;
+    const block = section + nl + nl;
     next = source.slice(0, at) + block + source.slice(at);
     console.log(`[sync] ${file}: inserted gallery before "${anchor}"`);
   }
