@@ -1,6 +1,20 @@
 # Release Notes
 
 
+## Version 0.8.13 (2026-12-05) — Resource-Based Image Bases in the DSH Preview; Official Website 🔗
+
+### 🐛 Fixed — local relative images resolve from the resource address
+- The sidebar document slot only receives `resourceAddress` (a `dsh-resource://file/…` address), never `absolutePath`. The old `documentBase()` fell through to the address and `/render` turned `./images/x.png` into an unloadable `dsh-resource://` URL. `documentBaseFromResource()` (in `client/client.js`) now calls `useResource(resourceAddress)` and forwards the real `absolutePath` — falling back to `documentBase()` when the snapshot has none — matching how the host's own markdown body resolves images.
+- `dsh-resource://` file addresses also resolve server-side: `fileAddressPath()` in `src/dsh-assets.ts` decodes `dsh-resource://file/absolute/…` into a filesystem path so `localBaseDir()` can inline local images even when the client sends the raw address. Session-scoped addresses stay unresolved and are left untouched rather than rewritten into a broken URL.
+
+### 📝 Changed — documentation
+- README / README_CN now link the project's official website: <https://colamd-themes.traesite.cn/>
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.13
+```
+
 ## Version 0.8.12 (2026-12-04) — Local Images Resolve Against the Document 🖼️
 
 ### 🐛 Fixed — relative images in the DSH preview

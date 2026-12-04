@@ -1,10 +1,14 @@
 {
   "name": "@bytechain.cn/colamd-themes",
-  "version": "0.8.12",
+  "version": "0.8.13",
   "description": "Theme development & export tool for ColaMD — extract formatting, generate themes, and export Markdown to HTML/PDF",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/byteuser1977/ColaMD-themes.git"
+  },
+  "homepage": "https://github.com/byteuser1977/ColaMD-themes#readme",
+  "bugs": {
+    "url": "https://github.com/byteuser1977/ColaMD-themes/issues"
   },
   "license": "MIT",
   "type": "module",
@@ -51,7 +55,13 @@
     "html",
     "skill",
     "ai-agent",
-    "agent-skill"
+    "agent-skill",
+    "mcp-server",
+    "markdown-to-pdf",
+    "markdown-slides",
+    "theme-generator",
+    "pptx",
+    "docx"
   ],
   "files": [
     "dist",

@@ -1,7 +1,7 @@
 <!-- deck
 brand: ColaMD Themes
 title: ColaMD-themes 技术文档总结
-meta: 2026.11 · v0.8.12
+meta: 2026.12 · v0.8.13
 -->
 
 <!-- slide: cover
@@ -12,7 +12,7 @@ label: 技术文档总结
 
 ## 契约驱动的 Markdown → PDF · 幻灯片工具链
 
-基于 ColaMD 2.8.0 契约与 v0.8.12 工具链的技术文档精炼。
+基于 ColaMD 2.8.0 契约与 v0.8.13 工具链的技术文档精炼。
 
 ---
 

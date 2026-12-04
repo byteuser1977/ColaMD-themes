@@ -217,8 +217,14 @@ const program = new Command();
 
 program
   .name("colamd-themes")
-  .description("ColaMD Theme Development Tool — extract formatting and generate 2.7-contract CSS themes")
+  .description("ColaMD Theme Development Tool — extract formatting and generate 2.8.0-contract CSS themes")
   .version(getPackageVersion());
+
+// Shown on every `--help`; subcommands inherit it from the program.
+program.addHelpText(
+  "after",
+  () => `\n  ${chalk.dim("★ Star it: https://github.com/byteuser1977/ColaMD-themes")}\n`
+);
 
 // ── Shared extract options builder ──
 

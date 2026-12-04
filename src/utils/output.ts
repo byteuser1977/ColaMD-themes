@@ -9,6 +9,10 @@
  *   - `--verbose` → the summary plus detail lines
  *   - failures → only the failing items, never the passing ones
  *
+ * The one deliberate exception is a repository hint after a successful
+ * command: it is printed only when stdout is an interactive terminal, so
+ * `--json`, pipes, CI and MCP clients still see exactly the contract above.
+ *
  * Spinners animate only on an interactive stderr; in pipes, CI and JSON mode
  * they degrade to silent no-ops so logs stay clean.
  */
@@ -81,6 +85,20 @@ export interface CommandResult<T> {
   exitCode?: number;
 }
 
+/**
+ * Point back at the repository after a command actually paid off.
+ *
+ * The single-line contract above is what machine consumers rely on, so this is
+ * gated on `process.stdout.isTTY`: a human at a terminal sees one extra dim
+ * line, everything piped into a script or an agent sees none. `--json` never
+ * reaches here. `COLAMD_NO_STAR=1` opts out entirely.
+ */
+function printStarHint(): void {
+  if (process.env.COLAMD_NO_STAR) return;
+  if (!process.stdout.isTTY) return;
+  console.log(chalk.dim("  ★ Star it: https://github.com/byteuser1977/ColaMD-themes"));
+}
+
 /** Print a command result according to the output contract. */
 export function emit<T>(options: OutputOptions, result: CommandResult<T>): void {
   if (options.json) {
@@ -91,6 +109,7 @@ export function emit<T>(options: OutputOptions, result: CommandResult<T>): void 
     if (result.details && result.details.length > 0 && (result.ok ? options.verbose : true)) {
       for (const line of result.details) console.log(line);
     }
+    if (result.ok) printStarHint();
   }
   if (result.exitCode !== undefined) process.exitCode = result.exitCode;
   else if (!result.ok && !process.exitCode) process.exitCode = 1;

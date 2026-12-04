@@ -12,6 +12,8 @@
 
 A theme development & export toolkit for [ColaMD](https://github.com/cola-md/cola-md) — the Agent-native Markdown editor. Extract visual formatting from web pages, Word documents, and PDFs (optionally with PPT slide styling) into validated CSS theme files, then export any Markdown document with them.
 
+**Official website**: <https://colamd-themes.traesite.cn/>
+
 | | | | |
 |:--:|:--:|:--:|:--:|
 | <img src="assets/gallery/elegant.png" width="186" alt="elegant"><br><sub><code>elegant</code></sub> | <img src="assets/gallery/swiss-design.png" width="186" alt="swiss-design"><br><sub><code>swiss-design</code></sub> | <img src="assets/gallery/retro-zine.png" width="186" alt="retro-zine"><br><sub><code>retro-zine</code></sub> | <img src="assets/gallery/pink-script-dark.png" width="186" alt="pink-script-dark"><br><sub><code>pink-script-dark</code></sub> |

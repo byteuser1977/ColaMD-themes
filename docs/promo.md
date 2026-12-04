@@ -1,7 +1,7 @@
 # ColaMD Themes — 推荐文案 / Promo Copy
 
 > 用于 DSH 插件社区、awesome-dsh-plugin 讨论帖与社交平台的推荐内容。
-> 所有数字与 API 名均可在仓库中核对（版本 `0.8.12`）。
+> 所有数字与 API 名均可在仓库中核对（版本 `0.8.13`）。
 
 ---
 
@@ -193,7 +193,7 @@ description:
 | bruc3van/awesome-dsh-plugin-pro | 作者自荐要求仓库 star > 10 | 跳过（本仓库 1★） |
 | fendouai/awesome-deepseek-harness | `data/*.json` + 生成脚本 | 跳过（近期 PR #134–#144 全部未合并，维护者不活跃） |
 | weekend-project-space/awesome-deepseek-harness-top-500 | 单文件排名榜，只收 top 500 | 跳过（本仓库不在榜内，且只接受维护者自建排名） |
-| npm | `@bytechain.cn/colamd-themes@0.8.12` | 本次发布 |
+| npm | `@bytechain.cn/colamd-themes@0.8.13` | 本次发布 |
 
 ### 各渠道的提交差异（避免重复踩坑）
 
