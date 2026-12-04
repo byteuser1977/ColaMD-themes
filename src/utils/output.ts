@@ -93,7 +93,7 @@ export interface CommandResult<T> {
  * line, everything piped into a script or an agent sees none. `--json` never
  * reaches here. `COLAMD_NO_STAR=1` opts out entirely.
  */
-function printStarHint(): void {
+export function printStarHint(): void {
   if (process.env.COLAMD_NO_STAR) return;
   if (!process.stdout.isTTY) return;
   console.log(chalk.dim("  ★ Star it: https://github.com/byteuser1977/ColaMD-themes"));

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added — star prompt
 
 - **Star link in the preview toolbar** (`client/client.js`): a gold ★ sits at the right end of the `colamd-themes-preview` sidebar toolbar and opens the repository in a new tab. Localised (zh / en) via the new `starHint` string and labelled for assistive tech. The client bundle is shipped as-is (`dsh.client` in `package.json`, no build step), so this takes effect on the next plugin load.
+- **`list` prints the star prompt too** (`src/cli.ts`, `src/utils/output.ts`): `emit()` only covers commands that return a `CommandResult`, so `list` — which writes its listing straight to `console.log` — was the one browse command with no prompt. `printStarHint()` is now exported and called after the listing, behind the same gates.
 
 ### Changed — documentation
 
