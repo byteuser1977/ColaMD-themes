@@ -1,6 +1,6 @@
 # ColaMD Themes
 
-
+<p align="right"><a href="README.md">English</a> | <a href="README_CN.md">中文</a></p>
 
 [![GitHub stars](https://img.shields.io/github/stars/byteuser1977/ColaMD-themes?style=flat&logo=github)](https://github.com/byteuser1977/ColaMD-themes/stargazers)
 [![npm version](https://img.shields.io/npm/v/@bytechain.cn/colamd-themes?style=flat&logo=npm)](https://www.npmjs.com/package/@bytechain.cn/colamd-themes)
@@ -10,7 +10,6 @@
 [![Awesome DSH](https://img.shields.io/badge/Awesome-DSH-black)](https://github.com/Dominic789654/awesome-deepseek-harness)
 [![Awesome DSH Plugin](https://beancookie.github.io/awesome-dsh-plugin/badge.svg)](https://github.com/beancookie/awesome-dsh-plugin)
 
-<p align="right"><a href="README.md">English</a> | <a href="README_CN.md">中文</a></p>
 > **69 themes** · Markdown → **HTML · A4 PDF · 16:9 slide PDF · DOCX · PPTX** · works as a [DSH plugin](#dsh-plugin-dsh-market) or a CLI
 
 A theme development & export toolkit for [ColaMD](https://github.com/cola-md/cola-md) — the Agent-native Markdown editor. Extract visual formatting from web pages, Word documents, and PDFs (optionally with PPT slide styling) into validated CSS theme files, then export any Markdown document with them.

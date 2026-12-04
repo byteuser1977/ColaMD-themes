@@ -19,7 +19,7 @@ import { registerExportCommands } from "./export-cli.js";
 import { BUILTIN_THEMES, resolveTheme } from "./theme-store.js";
 import { getColamdCompat, formatColamdCompat } from "./compat.js";
 import { markdownToSlides, validateSlidesMarkdown } from "./slides-markdown.js";
-import { emit, startTask, formatFailures, formatWarnings, hasFailures } from "./utils/output.js";
+import { emit, startTask, formatFailures, formatWarnings, hasFailures, printStarHint } from "./utils/output.js";
 
 /**
  * Dynamically read version from package.json to avoid hardcoding.
@@ -566,6 +566,9 @@ program
     console.log(chalk.bold(`\nThemes in ${dirPath}/:`));
     for (const f of files) console.log(`  ${chalk.cyan("●")} ${chalk.white(f.replace(".css", ""))}`);
     console.log(`\n${files.length} theme(s) total.\n`);
+    // Browsing the catalogue is the other moment a human is looking at every
+    // theme at once — same gates as emit(), so piping stays clean.
+    printStarHint();
   });
 
 // ── validate ──
