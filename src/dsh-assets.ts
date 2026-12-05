@@ -55,9 +55,10 @@ function decodeSegments(raw: string): string {
  * 宿主的文件资源地址 → 本地绝对路径。
  *
  * DSH 用 `dsh-resource://file/absolute/<路径>` 与
- * `dsh-resource://file/session/<会话>/<相对路径>` 两种作用域寻址文件；前者自带
- * 完整路径，可以直接还原。`session` 作用域要会话工作区根才能还原，这里没有那份
- * 上下文，返回 undefined，让调用方回退到别的基址。
+ * `dsh-resource://file/session/<会话>/<路径>` 两种作用域寻址文件。前者自带完整
+ * 路径；后者在路径本身写成绝对路径时（工作区外的文件就是这种写法）同样能直接
+ * 还原。只有会话作用域下的**相对**路径需要工作区根，这里没有那份上下文，返回
+ * undefined，让调用方回退到别的基址。
  */
 function fileAddressPath(raw: string): string | undefined {
   if (!/^dsh-resource:\/\/file\//i.test(raw)) return undefined;
@@ -68,8 +69,17 @@ function fileAddressPath(raw: string): string | undefined {
     return undefined;
   }
   const absolute = /^\/absolute\/(.*)$/i.exec(pathname);
-  if (absolute === null) return undefined;
-  const decoded = decodeSegments(absolute[1]);
+  if (absolute !== null) return asLocalPath(decodeSegments(absolute[1]));
+  const session = /^\/session\/[^/]+\/(.*)$/i.exec(pathname);
+  if (session === null) return undefined;
+  const decoded = decodeSegments(session[1]);
+  // 会话作用域下只有绝对路径能脱离工作区根还原，相对路径交回调用方。
+  if (!/^[a-z]:\//i.test(decoded) && !decoded.startsWith("/")) return undefined;
+  return asLocalPath(decoded);
+}
+
+/** 解码后的地址路径 → 本地路径；空串视为无法还原。 */
+function asLocalPath(decoded: string): string | undefined {
   if (decoded === "") return undefined;
   // 盘符路径（`C:/x`）原样交给 path；其余补回前导斜杠（UNC 的 `//server` 也走这里）。
   const candidate = /^[a-z]:\//i.test(decoded) ? decoded : "/" + decoded;
