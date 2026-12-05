@@ -499,7 +499,7 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-start::af
   display: block;
   float: left;
   width: 22%;
-  font-family: var(--slide-title-font);
+  font-family: var(--slide-serif);
   font-size: 320px;                       /* 模板 320px，放映与纸面同尺寸 */
   line-height: 0.65;
   color: var(--seed-accent);
@@ -509,7 +509,7 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote {
   --blockquote-bg: transparent;           /* 模板 P8 无底衬：只留 1px 粉左轨 */
   margin-left: 26%;
   max-width: 68%;
-  font-family: var(--slide-title-font);
+  font-family: var(--slide-serif);
   font-size: var(--slide-quote-size);
   font-weight: 400;
   font-style: normal;
@@ -534,7 +534,7 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote:not(.cm-md-blockquot
   margin: 1.1em 0 0 26%;
   padding-top: 0.6em;
   border-top: 1px solid rgba(237, 61, 140, 0.55);
-  font-family: var(--slide-title-font);
+  font-family: var(--slide-serif);
   font-size: 1.85em;                      /* 48px ÷26 */
   color: var(--text-color);
 }

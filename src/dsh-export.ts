@@ -127,32 +127,21 @@ async function printPdf(html: string, options: { format?: string }): Promise<Uin
     if (typeof page.emulateMediaType === "function") await page.emulateMediaType("print");
     if (typeof page.evaluate === "function") {
       await page.evaluate(() => document.fonts && document.fonts.ready ? document.fonts.ready.then(() => undefined) : undefined);
-      // 逐页把字号按「纸面高度 / 内容高度」收敛（改字号会重排，打印时才量得准）；
-      // 不用 zoom（会改动 container-type: size 纸面的 cqw/cqh），也不用 transform
-      // （打印里只影响绘制、压不住溢出）。
+      // 与上游导出同一条路线：页面装不下时对内容整体 zoom，字体与 px 元素一起缩。
+      // scrollHeight 与 zoom 无关，一次算出比例即可，避免循环里越缩越小。
       await page.evaluate(() => {
         const papers = Array.from(document.querySelectorAll<HTMLElement>(".cm-page"));
         for (const paper of papers) {
           const content = paper.querySelector<HTMLElement>(".cm-content");
           if (!content) continue;
-          content.style.fontSize = "";
-          const base = parseFloat(getComputedStyle(content).fontSize) || 0;
-          if (!base) continue;
-          const floor = base * 0.5;
-          for (let i = 0; i < 8; i += 1) {
-            const room = paper.clientHeight;
-            const need = content.scrollHeight;
-            if (!room || need <= room + 1) break;
-            const current = parseFloat(getComputedStyle(content).fontSize) || base;
-            const next = current * (room / need) * 0.98;
-            if (next < floor) {
-              content.style.fontSize = `${floor.toFixed(2)}px`;
-              break;
-            }
-            content.style.fontSize = `${next.toFixed(2)}px`;
-          }
+          content.style.zoom = "";
+          const room = paper.clientHeight;
+          const need = content.scrollHeight;
+          if (!room || !need || need <= room + 1) continue;
+          content.style.zoom = Math.max(0.2, (room / need) * 0.995).toFixed(4);
         }
-      });      await new Promise((resolve) => setTimeout(resolve, 80));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 80));
     }
     const buffer = await page.pdf({
       format: options.format,

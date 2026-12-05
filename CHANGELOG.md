@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — DSH slide preview/export aligned with the ColaMD-extend reference
+
+- **Paper model** (`src/dsh-preview.ts`): the paged preview and PDF export now pin the eight viewport-derived `--slide-*` tokens to the 1920×1080 design space (115.2 / 24 / 34.56 / 30 / 25.92 / 777.6 / 712.8 / 13.824 px) and take the base type size from the theme's `--editor-font-size` (16px in pink-script-dark) instead of forcing `--slide-body-size`. Fullscreen presenting uses the same type scale, so the theme's 28px override no longer makes the presenting view one step larger than the paper.
+- **Print scope**: printing no longer carries the `presenting` class, so presenting-only rules (cover subtitle casing, flex centering) stay out of the paper. Cover/closing are centered on paper with a flex column; section and ordinary pages stay top-aligned.
+- **Upstream DOM semantics**: a hidden `cm-md-slide-directive` row now carries `cm-md-page-start`, restoring the `directive + blockquote::before` quote mark and the per-page `steps` counter reset. Undeclared pages emit `cm-md-page-default` instead of the non-existent `cm-md-slide-default`, and the injected `>` quotemark is gone.
+- **No title clamping, no re-pagination**: the length-based title `capScale` was removed, and slide pages map 1:1 to `---`; an overflowing page is scaled with a whole-content `zoom` (also in `printPdf`, `src/dsh-export.ts`) rather than a font-size loop or extra continuation pages.
+- **No renderer chrome**: the slide renderer no longer emits a header or footer. Deck-level `logo / brand / title / meta` remain parsed metadata only, and fullscreen no longer shows the injected brand bar or page-number footer.
+
+### Fixed — pink-script-dark quote voice uses the serif family
+
+- The quote mark, blockquote and attribution in `themes/pink-script-dark.css` now use `--slide-serif` (DM Serif Display + serif CJK) instead of `--slide-title-font`, matching the theme's own token note (DM Serif Display is reserved for the quote voice) and the reference deck's curly quote mark.
+
 ### Added — star prompt
 
 - **Star link in the preview toolbar** (`client/client.js`): a gold ★ sits at the right end of the `colamd-themes-preview` sidebar toolbar and opens the repository in a new tab. Localised (zh / en) via the new `starHint` string and labelled for assistive tech. The client bundle is shipped as-is (`dsh.client` in `package.json`, no build step), so this takes effect on the next plugin load.

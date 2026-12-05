@@ -145,6 +145,10 @@
    chrome-pad-y / chrome-logo-h / foot-pad-y / img-max-h / figure-max-h）的覆盖
    只在放映生效，纸面恒为上游钉死的值（如 pad-x=115.2px、kicker=13.824px @1920，
    平台在 `body.slides-printing` 上以同名变量覆盖，后到先赢）。
+   > **DSH 侧边栏预览 / 全屏** 走独立纸面模型：正文基准取主题
+   > `--editor-font-size`（pink-script-dark 为 16px），8 个视口派生令牌按
+   > 1920×1080 钉成 px，页数与 `---` 1:1，超长页整页 `zoom`；渲染层不再注入
+   > chrome/页脚。主题作者以平台导出为准时，仍按本节 25.92/28px 与 chrome 规则。
 16. **导出换底页 = 行级底色 + page-start 整纸画布**（§6-1 的导出侧修法）：
    导出纸面里版式类铺在该页**每一行**上（含指令行/空行），逐页上底只能落在行上：
    ① 每行 `background: <底色>`；② 页首行（`.cm-md-slide-x.cm-md-page-start`）
