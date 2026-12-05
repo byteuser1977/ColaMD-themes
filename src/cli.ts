@@ -765,5 +765,9 @@ function printSummary(style: ThemeStyle): void {
   }
 }
 
-export function main(): void { program.parse(); }
+export function main(): void {
+  // Explicit from:'node': commander auto-detects process.versions.electron
+  // (DSH hosts node inside Electron) and would slice(1), breaking subcommands.
+  program.parse(process.argv, { from: "node" });
+}
 main();

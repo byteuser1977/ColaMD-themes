@@ -30,13 +30,75 @@ function escapeAttr(value: string): string {
   return value.replace(/[&<>"]/g, (ch) => (ch === '"' ? "&quot;" : ESCAPE_MAP[ch] ?? ch));
 }
 
-/** 行内语法：代码 span、图片、链接、粗体、斜体、删除线、高亮。 */
+/** 允许作为行内 HTML 透传的标签（浏览器默认样式即可，无需额外 CSS）。 */
+const INLINE_HTML_TAGS = new Set([
+  "img", "br", "sub", "sup", "code", "kbd", "b", "i", "strong", "em", "s", "del", "u", "small", "mark", "span", "a",
+]);
+/** 每个标签允许的属性；其余属性一律丢弃（避免 style/on* 注入）。 */
+const INLINE_HTML_ATTRS: Record<string, ReadonlySet<string>> = {
+  img: new Set(["src", "alt", "title", "width", "height"]),
+  a: new Set(["href", "title"]),
+};
+/** HTML 空元素，不能写闭合标签。 */
+const INLINE_HTML_VOID = new Set(["img", "br"]);
+/** 未列出的标签不保留任何属性。 */
+const NO_ATTRS: ReadonlySet<string> = new Set();
+
+function unescapeHtmlEntity(value: string): string {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/** 只放行 http(s) / data:image / 相对路径等常规地址，挡掉脚本伪协议。 */
+function safeUrl(value: string): boolean {
+  const trimmed = value.trim().toLowerCase();
+  return !/^(?:javascript|vbscript|data:text\/html|data:application\/xhtml)/.test(trimmed);
+}
+
+/**
+ * 已转义的行内 HTML 标签 → 清洗后的真实标签。
+ *
+ * README 的一屏主题图、画廊与徽章都靠 `<img>` / `<br>` / `<sub>` 排版；
+ * 只处理白名单标签与白名单属性，未知标签保持转义后的原文，和 extend 的
+ * 块级 HTML 透传保持同一策略。
+ */
+function inlineHtmlTag(closing: boolean, name: string, rawAttrs: string): string | undefined {
+  if (!INLINE_HTML_TAGS.has(name)) return undefined;
+  if (closing) return INLINE_HTML_VOID.has(name) ? "" : `</${name}>`;
+
+  const attrs = unescapeHtmlEntity(rawAttrs.replace(/\/\s*$/, ""));
+  const allowed = INLINE_HTML_ATTRS[name] ?? NO_ATTRS;
+  const parts: string[] = [];
+  const re = /([a-zA-Z][a-zA-Z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+  for (const match of attrs.matchAll(re)) {
+    const key = match[1].toLowerCase();
+    if (allowed !== undefined && !allowed.has(key)) continue;
+    const value = match[2] ?? match[3] ?? match[4] ?? "";
+    if ((key === "src" || key === "href") && !safeUrl(value)) continue;
+    parts.push(`${key}="${escapeAttr(value)}"`);
+  }
+  return `<${name}${parts.length > 0 ? " " + parts.join(" ") : ""}>`;
+}
+
+/** 行内语法：代码 span、行内 HTML、图片、链接、粗体、斜体、删除线、高亮。 */
 function renderInline(text: string): string {
   const codes: string[] = [];
+  const tags: string[] = [];
   let out = escapeHtml(text);
   out = out.replace(/`([^`]+)`/g, (_all, code: string) => {
     codes.push(code);
     return `\u0000${codes.length - 1}\u0000`;
+  });
+  // 代码 span 摘掉之后再处理标签，避免把 ```<img>``` 这样的示例变成真图。
+  out = out.replace(/&lt;(\/?)([a-zA-Z][a-zA-Z0-9-]*)([\s\S]*?)&gt;/g, (all, slash: string, name: string, attrs: string) => {
+    const tag = inlineHtmlTag(slash === "/", name.toLowerCase(), attrs);
+    if (tag === undefined) return all;
+    tags.push(tag);
+    return `\u0001${tags.length - 1}\u0001`;
   });
   out = out.replace(
     /!\[([^\]]*)\]\(([^)\s]+?)(?:\s+"([^"]*)")?\)/g,
@@ -58,6 +120,7 @@ function renderInline(text: string): string {
   out = out.replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>");
   out = out.replace(/==(?=\S)([\s\S]*?\S)==/g, "<mark>$1</mark>");
   out = out.replace(/\u0000(\d+)\u0000/g, (_all, index: string) => `<code>${codes[Number(index)] ?? ""}</code>`);
+  out = out.replace(/\u0001(\d+)\u0001/g, (_all, index: string) => tags[Number(index)] ?? "");
   return out;
 }
 

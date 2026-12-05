@@ -19,8 +19,18 @@ export type DocBlock =
   | { kind: "list"; ordered: boolean; items: string[] }
   | { kind: "code"; text: string; lang?: string }
   | { kind: "quote"; text: string }
-  | { kind: "table"; header: string[]; rows: string[][] }
-  | { kind: "divider" };
+  | { kind: "table"; header: string[]; rows: string[][]; headerImages?: (OfficeImage | undefined)[]; rowImages?: (OfficeImage | undefined)[][] }
+  | { kind: "divider" }
+  | ({ kind: "image"; alt?: string } & OfficeImage);
+
+/** 可直接嵌入 Office 包体的位图。 */
+export interface OfficeImage {
+  data: Uint8Array;
+  mime: "image/png" | "image/jpeg" | "image/gif";
+  ext: "png" | "jpeg" | "gif";
+  width: number;
+  height: number;
+}
 
 /** 版式与字体覆盖项；缺省值见各 builder。 */
 export interface OfficeMeta {
@@ -74,10 +84,16 @@ function font(value: string | undefined, fallback: string): string {
   return name === "" ? fallback : name;
 }
 
-/** 把若干「路径 → 文本」条目打包成 zip。 */
-function pack(files: ReadonlyArray<readonly [string, string]>): Uint8Array {
+/** 把若干「路径 → 文本/二进制」条目打包成 zip。 */
+function pack(files: ReadonlyArray<readonly [string, string | Uint8Array]>): Uint8Array {
   const encoder = new TextEncoder();
-  return zipStore(files.map(([path, text]) => ({ path, data: encoder.encode(text), date: FIXED_DATE })));
+  return zipStore(
+    files.map(([path, content]) => ({
+      path,
+      data: typeof content === "string" ? encoder.encode(content) : content,
+      date: FIXED_DATE,
+    }))
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -100,6 +116,44 @@ function wLines(text: string, rPr = ""): string {
 
 function wParagraph(inner: string, pPr = ""): string {
   return `<w:p>${pPr === "" ? "" : `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
+}
+
+interface DocxImageRef {
+  rid: string;
+  target: string;
+  name: string;
+  id: number;
+  cx: number;
+  cy: number;
+}
+
+/** 1px = 9525 EMU（96dpi）；标题页宽外再限制高度，避免一张图挤满整页。 */
+function imageExtent(width: number, height: number, maxWidth = 6_000_000): { cx: number; cy: number } {
+  const maxHeight = 7_000_000;
+  let cx = Math.max(1, width * 9525);
+  let cy = Math.max(1, height * 9525);
+  const scale = Math.min(1, maxWidth / cx, maxHeight / cy);
+  cx = Math.round(cx * scale);
+  cy = Math.round(cy * scale);
+  return { cx, cy };
+}
+
+/** 一张居中的内联图片。 */
+function docxImageParagraph(ref: DocxImageRef): string {
+  const name = esc(ref.name);
+  return (
+    `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>` +
+    `<wp:inline distT="0" distB="0" distL="0" distR="0">` +
+    `<wp:extent cx="${ref.cx}" cy="${ref.cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>` +
+    `<wp:docPr id="${ref.id}" name="Picture ${ref.id}"/>` +
+    `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<pic:pic><pic:nvPicPr><pic:cNvPr id="${ref.id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${ref.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${ref.cx}" cy="${ref.cy}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+    `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+  );
 }
 
 const wFonts = (name: string): string =>
@@ -136,27 +190,40 @@ function docxStyles(meta: OfficeMeta): string {
 }
 
 /** 单元格宽度按列数均分；表头行重复、加粗、浅灰底。 */
-function tableXml(header: readonly string[], rows: readonly string[][]): string {
+function tableXml(
+  header: readonly string[],
+  rows: readonly string[][],
+  headerImages: readonly (DocxImageRef | undefined)[] = [],
+  rowImages: readonly (readonly (DocxImageRef | undefined)[])[] = []
+): string {
   let cols = header.length;
   for (const row of rows) cols = Math.max(cols, row.length);
   if (cols === 0) return "";
   const width = Math.floor(CONTENT_WIDTH_TWIPS / cols);
   const grid = `<w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(cols)}</w:tblGrid>`;
-  const cell = (text: string, isHeader: boolean): string =>
-    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${isHeader ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ""}</w:tcPr>${wParagraph(wRun(text, isHeader ? "<w:b/><w:bCs/>" : ""), '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>')}</w:tc>`;
-  const row = (cells: readonly string[], isHeader: boolean): string =>
-    `<w:tr>${isHeader ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${cells.map((text) => cell(text, isHeader)).join("")}</w:tr>`;
-  const headerRow = header.length === 0 ? "" : row(header, true);
+  const cell = (text: string, isHeader: boolean, image: DocxImageRef | undefined): string => {
+    const inner = image !== undefined
+      ? docxImageParagraph(image)
+      : wParagraph(wRun(text, isHeader ? "<w:b/><w:bCs/>" : ""), '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>');
+    return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${isHeader ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ""}</w:tcPr>${inner}</w:tc>`;
+  };
+  const row = (cells: readonly string[], isHeader: boolean, images: readonly (DocxImageRef | undefined)[]): string =>
+    `<w:tr>${isHeader ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${cells.map((text, i) => cell(text, isHeader, images[i])).join("")}</w:tr>`;
+  const headerRow = header.length === 0 ? "" : row(header, true, headerImages);
   const bodyRows = rows
-    .map((cells) => {
+    .map((cells, rowIndex) => {
       const padded = Array.from({ length: cols }, (_, i) => cells[i] ?? "");
-      return row(padded, false);
+      return row(padded, false, rowImages[rowIndex] ?? []);
     })
     .join("");
   return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:left w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:right w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/></w:tblBorders><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>${grid}${headerRow}${bodyRows}</w:tbl>`;
 }
 
-function docxDocument(blocks: readonly DocBlock[]): string {
+function docxDocument(
+  blocks: readonly DocBlock[],
+  images: ReadonlyMap<DocBlock, DocxImageRef>,
+  tables: ReadonlyMap<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>
+): string {
   const body: string[] = [];
   let lastWasTable = false;
   for (const block of blocks) {
@@ -190,7 +257,8 @@ function docxDocument(blocks: readonly DocBlock[]): string {
         break;
       }
       case "table": {
-        const table = tableXml(block.header, block.rows);
+        const refs = tables.get(block);
+        const table = tableXml(block.header, block.rows, refs?.header, refs?.rows);
         if (table !== "") {
           body.push(table);
           lastWasTable = true;
@@ -201,11 +269,17 @@ function docxDocument(blocks: readonly DocBlock[]): string {
         body.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="BFBFBF"/></w:pBdr><w:spacing w:before="120" w:after="120"/></w:pPr></w:p>');
         break;
       }
+      case "image": {
+        const ref = images.get(block);
+        if (ref !== undefined) body.push(docxImageParagraph(ref));
+        else body.push(wParagraph(wLines(block.alt !== undefined && block.alt !== "" ? `[${block.alt}]` : "[image]")));
+        break;
+      }
     }
   }
   if (lastWasTable) body.push("<w:p/>"); // Word 不希望 body 直接以表格收尾
   const sectPr = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:space="720"/><w:docGrid w:linePitch="312"/></w:sectPr>';
-  return `${XML_DECL}<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}"><w:body>${body.join("")}${sectPr}</w:body></w:document>`;
+  return `${XML_DECL}<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${A_NS}" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body.join("")}${sectPr}</w:body></w:document>`;
 }
 
 function coreXml(title: string): string {
@@ -227,18 +301,52 @@ function appXml(kind: "docx" | "pptx", slides = 0): string {
 export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta }): Uint8Array {
   const meta = input.meta ?? {};
   const title = meta.title ?? "ColaMD Document";
-  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
+
+  const refs = new Map<DocBlock, DocxImageRef>();
+  const tableRefs = new Map<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>();
+  const media: Array<readonly [string, Uint8Array]> = [];
+  const imageRels: string[] = [];
+  const mimeByExt = new Map<string, string>();
+  let seq = 0;
+  const addImage = (image: OfficeImage, maxWidth: number): DocxImageRef => {
+    seq += 1;
+    const target = `media/image${seq}.${image.ext}`;
+    const rid = `rId${seq + 2}`; // rId1 styles / rId2 numbering
+    const { cx, cy } = imageExtent(image.width, image.height, maxWidth);
+    const ref = { rid, target, name: `image${seq}.${image.ext}`, id: seq, cx, cy };
+    media.push([`word/${target}`, image.data]);
+    imageRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${target}"/>`);
+    mimeByExt.set(image.ext, image.mime);
+    return ref;
+  };
+  for (const block of input.blocks) {
+    if (block.kind === "image") {
+      refs.set(block, addImage(block, 6_000_000));
+    } else if (block.kind === "table" && (block.headerImages !== undefined || block.rowImages !== undefined)) {
+      const cols = Math.max(block.header.length, ...block.rows.map((row) => row.length), 1);
+      // 单元格左右内边距各 108 twips，图片按均分列宽再留出这部分。
+      const maxWidth = Math.max(450_000, Math.floor((CONTENT_WIDTH_TWIPS / cols) * 635) - 137_160);
+      tableRefs.set(block, {
+        header: (block.headerImages ?? []).map((image) => (image === undefined ? undefined : addImage(image, maxWidth))),
+        rows: (block.rowImages ?? []).map((row) => row.map((image) => (image === undefined ? undefined : addImage(image, maxWidth)))),
+      });
+    }
+  }
+  const imageDefaults = [...mimeByExt].map(([ext, mime]) => `<Default Extension="${ext}" ContentType="${mime}"/>`).join("");
+
+  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
   const rootRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
-  const documentRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>`;
+  const documentRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${imageRels.join("")}</Relationships>`;
   return pack([
     ["[Content_Types].xml", contentTypes],
     ["_rels/.rels", rootRels],
     ["docProps/core.xml", coreXml(title)],
     ["docProps/app.xml", appXml("docx")],
-    ["word/document.xml", docxDocument(input.blocks)],
+    ["word/document.xml", docxDocument(input.blocks, refs, tableRefs)],
     ["word/_rels/document.xml.rels", documentRels],
     ["word/styles.xml", docxStyles(meta)],
     ["word/numbering.xml", numberingXml()],
+    ...media,
   ]);
 }
 
@@ -258,6 +366,31 @@ const TITLE_BOX: Box = { x: 838200, y: 457200, cx: 10515600, cy: 914400 };
 const KICKER_BOX: Box = { x: 838200, y: 274320, cx: 10515600, cy: 274320 };
 const BODY_BOX: Box = { x: 838200, y: 1600200, cx: 10515600, cy: 4572000 };
 const CODE_BOX: Box = { x: 838200, y: 5486400, cx: 10515600, cy: 1005840 };
+/** 纯图页占满标题以下；图文同页时图片占上方约三分之二，下方留给说明文字/代码。 */
+const IMAGE_BOX_FULL: Box = { x: 838200, y: 1500000, cx: 10515600, cy: 4700000 };
+const IMAGE_BOX_TEXT: Box = { x: 838200, y: 1500000, cx: 10515600, cy: 3000000 };
+const CAPTION_BOX: Box = { x: 838200, y: 4550000, cx: 10515600, cy: 800000 };
+
+interface PptxImageRef {
+  rid: string;
+  name: string;
+  width: number;
+  height: number;
+}
+
+/** 等比放进盒子并居中。 */
+function fitImage(width: number, height: number, area: Box): Box {
+  const scale = Math.min(area.cx / Math.max(1, width), area.cy / Math.max(1, height));
+  const cx = Math.max(1, Math.round(width * scale));
+  const cy = Math.max(1, Math.round(height * scale));
+  return { x: area.x + Math.round((area.cx - cx) / 2), y: area.y + Math.round((area.cy - cy) / 2), cx, cy };
+}
+
+/** 一张图片（p:pic），`r:embed` 指向本页 rels 里的媒体关系。 */
+function pictureXml(id: number, image: PptxImageRef, box: Box): string {
+  const name = esc(image.name);
+  return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${name}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${image.rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${box.x}" y="${box.y}"/><a:ext cx="${box.cx}" cy="${box.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+}
 
 interface RunStyle {
   size: number;
@@ -311,7 +444,11 @@ function slideLayoutXml(): string {
 }
 
 /** 一页幻灯片：标题 + 正文（段落/项目符号）+ 可选底部代码框。 */
-function slideXml(slide: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string }, meta: { accent: string; bodyFont: string; monoFont: string; ink: string }): string {
+function slideXml(
+  slide: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string },
+  meta: { accent: string; bodyFont: string; monoFont: string; ink: string },
+  images: PptxImageRef[] = [],
+): string {
   const shapes: string[] = [];
   let id = 2;
   if (slide.kicker !== undefined && slide.kicker !== "") {
@@ -320,16 +457,33 @@ function slideXml(slide: { kicker?: string; title?: string; paragraphs?: string[
   if (slide.title !== undefined && slide.title !== "") {
     shapes.push(textBox(id++, "Title", TITLE_BOX, `<a:p>${aRun(slide.title, { size: 3200, bold: true, color: meta.accent, fontFace: meta.bodyFont })}</a:p>`));
   }
-  const bodyParts: string[] = [];
-  for (const text of slide.paragraphs ?? []) {
-    bodyParts.push(aParagraph(text, { size: 1800, color: meta.ink, fontFace: meta.bodyFont }));
+  const hasText = (slide.paragraphs?.length ?? 0) + (slide.bullets?.length ?? 0) > 0;
+  const hasCode = slide.code !== undefined && slide.code !== "";
+  if (images.length > 0) {
+    const area = hasText || hasCode ? IMAGE_BOX_TEXT : IMAGE_BOX_FULL;
+    const slotHeight = Math.max(1, Math.floor(area.cy / images.length));
+    images.forEach((image, index) => {
+      const slot = { x: area.x, y: area.y + index * slotHeight, cx: area.cx, cy: slotHeight };
+      shapes.push(pictureXml(id++, image, fitImage(image.width, image.height, slot)));
+    });
+    if (hasText) {
+      const caption: string[] = [];
+      for (const text of slide.paragraphs ?? []) caption.push(aParagraph(text, { size: 1400, color: meta.ink, fontFace: meta.bodyFont }));
+      for (const text of slide.bullets ?? []) caption.push(aParagraph(text, { size: 1200, color: meta.ink, fontFace: meta.bodyFont }, true));
+      shapes.push(textBox(id++, "Caption", CAPTION_BOX, caption.join("")));
+    }
+  } else {
+    const bodyParts: string[] = [];
+    for (const text of slide.paragraphs ?? []) {
+      bodyParts.push(aParagraph(text, { size: 1800, color: meta.ink, fontFace: meta.bodyFont }));
+    }
+    for (const text of slide.bullets ?? []) {
+      bodyParts.push(aParagraph(text, { size: 1600, color: meta.ink, fontFace: meta.bodyFont }, true));
+    }
+    if (bodyParts.length > 0) shapes.push(textBox(id++, "Body", BODY_BOX, bodyParts.join("")));
   }
-  for (const text of slide.bullets ?? []) {
-    bodyParts.push(aParagraph(text, { size: 1600, color: meta.ink, fontFace: meta.bodyFont }, true));
-  }
-  if (bodyParts.length > 0) shapes.push(textBox(id++, "Body", BODY_BOX, bodyParts.join("")));
-  if (slide.code !== undefined && slide.code !== "") {
-    const codeParts = slide.code
+  if (hasCode) {
+    const codeParts = slide.code!
       .replace(/\r\n?/g, "\n")
       .replace(/\t/g, "    ")
       .split("\n")
@@ -347,7 +501,7 @@ function slideXml(slide: { kicker?: string; title?: string; paragraphs?: string[
  * 只改 `p:sldSz`，文本框坐标仍按默认 16:9 版式计算。
  */
 export function buildPptx(input: {
-  slides: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string }[];
+  slides: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string; images?: OfficeImage[] }[];
   meta?: OfficeMeta & { widthEmu?: number; heightEmu?: number };
 }): Uint8Array {
   const meta = input.meta ?? {};
@@ -360,7 +514,23 @@ export function buildPptx(input: {
   const slides = input.slides.length > 0 ? input.slides : [{}];
   const ink = "262626";
 
-  const slideRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`;
+  // 图片先统一编号：媒体文件全局唯一，每页 rels 从 rId2 起指向本页图片。
+  const media: Array<readonly [string, Uint8Array]> = [];
+  const mimeByExt = new Map<string, string>();
+  const slideImages: PptxImageRef[][] = [];
+  let mediaSeq = 0;
+  for (const slide of slides) {
+    const refs = (slide.images ?? []).map((image, index) => {
+      mediaSeq += 1;
+      const name = `image${mediaSeq}.${image.ext}`;
+      media.push([`ppt/media/${name}`, image.data]);
+      mimeByExt.set(image.ext, image.mime);
+      return { rid: `rId${index + 2}`, name, width: image.width, height: image.height };
+    });
+    slideImages.push(refs);
+  }
+  const imageDefaults = [...mimeByExt].map(([ext, mime]) => `<Default Extension="${ext}" ContentType="${mime}"/>`).join("");
+
   const masterRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`;
   const layoutRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>`;
 
@@ -370,10 +540,10 @@ export function buildPptx(input: {
   const presentation = `${XML_DECL}<p:presentation xmlns:a="${A_NS}" xmlns:r="${R_NS}" xmlns:p="${P_NS}" saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${slideIds}</p:sldIdLst><p:sldSz cx="${width}" cy="${height}" type="screen16x9"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:lvl1pPr><a:defRPr sz="1800"/></a:lvl1pPr></p:defaultTextStyle></p:presentation>`;
 
   const slideOverrides = slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join("");
-  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/>${slideOverrides}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
+  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/>${slideOverrides}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
   const rootRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
 
-  const files: Array<readonly [string, string]> = [
+  const files: Array<readonly [string, string | Uint8Array]> = [
     ["[Content_Types].xml", contentTypes],
     ["_rels/.rels", rootRels],
     ["docProps/core.xml", coreXml(title)],
@@ -388,8 +558,10 @@ export function buildPptx(input: {
     ["ppt/theme/theme1.xml", themeXml(accent, bodyFont)],
   ];
   slides.forEach((slide, i) => {
-    files.push([`ppt/slides/slide${i + 1}.xml`, slideXml(slide, { accent, bodyFont, monoFont, ink })]);
-    files.push([`ppt/slides/_rels/slide${i + 1}.xml.rels`, slideRels]);
+    const images = slideImages[i] ?? [];
+    const rels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${images.map((image) => `<Relationship Id="${image.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${image.name}"/>`).join("")}</Relationships>`;
+    files.push([`ppt/slides/slide${i + 1}.xml`, slideXml(slide, { accent, bodyFont, monoFont, ink }, images)]);
+    files.push([`ppt/slides/_rels/slide${i + 1}.xml.rels`, rels]);
   });
-  return pack(files);
+  return pack([...files, ...media]);
 }

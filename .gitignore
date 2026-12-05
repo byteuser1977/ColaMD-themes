@@ -17,7 +17,8 @@ logs/
 # 编辑器 / IDE
 .vscode/
 .idea/
-.trae/  
+.trae/ 
+.tmp-dashippt/ 
 *.swp
 
 # 操作系统

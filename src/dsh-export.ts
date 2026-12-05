@@ -9,8 +9,8 @@ import { parseBlocks, paginateDeck, splitDeck, renderSlidesDocument, renderTheme
 import type { MdBlock, Slide } from "./dsh-preview.js";
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
 import { buildDocx, buildPptx } from "./dsh-office.js";
-import type { DocBlock, OfficeMeta } from "./dsh-office.js";
-import { inlineLocalImages } from "./dsh-assets.js";
+import type { DocBlock, OfficeImage, OfficeMeta } from "./dsh-office.js";
+import { inlineLocalImages, loadImageAsset, parseImageMarkdown } from "./dsh-assets.js";
 
 /** 支持的导出格式。 */
 export type ExportFormat = "pdf" | "pptx" | "docx";
@@ -46,20 +46,83 @@ function officeMeta(entry: ThemeEntry, title: string): OfficeMeta {
 }
 
 /** 块级 AST → DOCX 块。 */
-export function toDocBlocks(blocks: readonly MdBlock[]): DocBlock[] {
+/** 块级 HTML 里的第一张 `<img>` 地址（README 的徽章/画廊常用）。 */
+function htmlImageSrc(text: string): string | undefined {
+  const match = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(text);
+  return match?.[1] ?? match?.[2] ?? match?.[3];
+}
+
+/** 图片加载失败时的占位文本，与 ColaMD 应用的 Word 导出保持一致。 */
+function imageFallback(alt: string): string {
+  return alt !== "" ? `[${alt}]` : "[image]";
+}
+
+/** 表格单元格里的图片：Markdown 图片或裸 `<img>` 都认。 */
+function cellImageSrc(cell: string): { src: string; alt: string } | null {
+  const markdown = parseImageMarkdown(cell);
+  if (markdown !== null) return markdown;
+  const src = htmlImageSrc(cell);
+  return src === undefined ? null : { src, alt: "" };
+}
+
+export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Promise<DocBlock[]> {
   const out: DocBlock[] = [];
   for (const block of blocks) {
     if (block.kind === "heading") out.push({ kind: "heading", level: block.level, text: plainInline(block.text) });
-    else if (block.kind === "paragraph") out.push({ kind: "paragraph", text: plainInline(block.text) });
-    else if (block.kind === "code") out.push({ kind: "code", text: block.text, lang: block.lang });
+    else if (block.kind === "paragraph") {
+      const image = parseImageMarkdown(block.text);
+      if (image === null) {
+        out.push({ kind: "paragraph", text: plainInline(block.text) });
+      } else {
+        const asset = await loadImageAsset(image.src, base);
+        out.push(asset === undefined ? { kind: "paragraph", text: imageFallback(image.alt) } : { kind: "image", ...asset, alt: image.alt });
+      }
+    } else if (block.kind === "html") {
+      const src = htmlImageSrc(block.text);
+      if (src !== undefined) {
+        const asset = await loadImageAsset(src, base);
+        if (asset !== undefined) out.push({ kind: "image", ...asset, alt: "" });
+      }
+    } else if (block.kind === "code") out.push({ kind: "code", text: block.text, lang: block.lang });
     else if (block.kind === "quote") out.push({ kind: "quote", text: plainInline(block.text) });
     else if (block.kind === "divider") out.push({ kind: "divider" });
     else if (block.kind === "table") {
-      out.push({
-        kind: "table",
-        header: block.header.map(plainInline),
-        rows: block.rows.map((row) => row.map(plainInline)),
-      });
+      let hasImage = false;
+      const header: string[] = [];
+      const headerImages: (OfficeImage | undefined)[] = [];
+      for (const cell of block.header) {
+        const image = cellImageSrc(cell);
+        if (image === null) {
+          header.push(plainInline(cell));
+          headerImages.push(undefined);
+          continue;
+        }
+        const asset = await loadImageAsset(image.src, base);
+        header.push(imageFallback(image.alt));
+        headerImages.push(asset);
+        if (asset !== undefined) hasImage = true;
+      }
+      const rows: string[][] = [];
+      const rowImages: (OfficeImage | undefined)[][] = [];
+      for (const row of block.rows) {
+        const texts: string[] = [];
+        const cellImages: (OfficeImage | undefined)[] = [];
+        for (const cell of row) {
+          const image = cellImageSrc(cell);
+          if (image === null) {
+            texts.push(plainInline(cell));
+            cellImages.push(undefined);
+            continue;
+          }
+          const asset = await loadImageAsset(image.src, base);
+          texts.push(imageFallback(image.alt));
+          cellImages.push(asset);
+          if (asset !== undefined) hasImage = true;
+        }
+        rows.push(texts);
+        rowImages.push(cellImages);
+      }
+      out.push({ kind: "table", header, rows, ...(hasImage ? { headerImages, rowImages } : {}) });
     } else if (block.kind === "list") {
       out.push({ kind: "list", ordered: block.ordered, items: block.items.map((item) => plainInline(item.text)) });
     }
@@ -67,16 +130,36 @@ export function toDocBlocks(blocks: readonly MdBlock[]): DocBlock[] {
   return out;
 }
 
-/** 幻灯片 → PPTX 页内容（kicker + 标题 + 导语/段落 + 列表 + 首个代码块）。 */
-export function toPptxSlides(slides: readonly Slide[]): { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string }[] {
-  return slides.map((slide) => {
+/** 幻灯片 → PPTX 页内容（kicker + 标题 + 导语/段落 + 列表 + 图片 + 首个代码块）。 */
+export async function toPptxSlides(
+  slides: readonly Slide[],
+  base?: string
+): Promise<{ kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string; images?: OfficeImage[] }[]> {
+  const out: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string; images?: OfficeImage[] }[] = [];
+  for (const slide of slides) {
     const paragraphs: string[] = [];
     const bullets: string[] = [];
+    const images: OfficeImage[] = [];
     let code: string | undefined;
-    if (slide.lead !== "") paragraphs.push(plainInline(slide.lead));
+    const addImage = async (src: string, alt: string): Promise<void> => {
+      const asset = await loadImageAsset(src, base);
+      if (asset === undefined) paragraphs.push(imageFallback(alt));
+      else images.push(asset);
+    };
+    if (slide.lead !== "") {
+      const image = parseImageMarkdown(slide.lead);
+      if (image === null) paragraphs.push(plainInline(slide.lead));
+      else await addImage(image.src, image.alt);
+    }
     for (const block of slide.blocks) {
-      if (block.kind === "paragraph") paragraphs.push(plainInline(block.text));
-      else if (block.kind === "quote") paragraphs.push(plainInline(block.text));
+      if (block.kind === "paragraph") {
+        const image = parseImageMarkdown(block.text);
+        if (image === null) paragraphs.push(plainInline(block.text));
+        else await addImage(image.src, image.alt);
+      } else if (block.kind === "html") {
+        const src = htmlImageSrc(block.text);
+        if (src !== undefined) await addImage(src, "");
+      } else if (block.kind === "quote") paragraphs.push(plainInline(block.text));
       else if (block.kind === "heading") paragraphs.push(plainInline(block.text));
       else if (block.kind === "list") {
         for (const item of block.items) {
@@ -85,18 +168,32 @@ export function toPptxSlides(slides: readonly Slide[]): { kicker?: string; title
         }
       } else if (block.kind === "code" && code === undefined) code = block.text;
       else if (block.kind === "table") {
-        for (const row of block.rows) bullets.push(row.map(plainInline).join(" · "));
+        for (const cell of block.header) {
+          const image = cellImageSrc(cell);
+          if (image !== null) await addImage(image.src, image.alt);
+        }
+        for (const row of block.rows) {
+          const texts: string[] = [];
+          for (const cell of row) {
+            const image = cellImageSrc(cell);
+            if (image === null) texts.push(plainInline(cell));
+            else await addImage(image.src, image.alt);
+          }
+          if (texts.length > 0) bullets.push(texts.join(" · "));
+        }
       }
     }
-    const page: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string } = {};
+    const page: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string; images?: OfficeImage[] } = {};
     const kicker = slide.kicker !== "" ? slide.kicker : slide.label;
     if (kicker !== "") page.kicker = plainInline(kicker);
     if (slide.title !== "") page.title = plainInline(slide.title);
     if (paragraphs.length > 0) page.paragraphs = paragraphs;
     if (bullets.length > 0) page.bullets = bullets;
     if (code !== undefined) page.code = code;
-    return page;
-  });
+    if (images.length > 0) page.images = images;
+    out.push(page);
+  }
+  return out;
 }
 
 /**
@@ -182,7 +279,7 @@ export async function exportDocument(input: {
 
   if (format === "docx") {
     // 与 PDF 一致：注释只在导出时摘掉，屏幕预览仍保留。
-    const blocks = toDocBlocks(parseBlocks(markdown, { stripComments: true }));
+    const blocks = await toDocBlocks(parseBlocks(markdown, { stripComments: true }), documentBase);
     const bytes = buildDocx({ blocks, meta: officeMeta(theme, title) });
     return { bytes, filename: `${base}.docx`, contentType: DOCX_CONTENT_TYPE };
   }
@@ -190,7 +287,7 @@ export async function exportDocument(input: {
   if (format === "pptx") {
     // 文稿模式在路由层已被拒绝（400 bad-format），这里统一按幻灯片分页。
     const slides = paginateDeck(splitDeck(markdown, title));
-    const bytes = buildPptx({ slides: toPptxSlides(slides), meta: officeMeta(theme, title) });
+    const bytes = buildPptx({ slides: await toPptxSlides(slides, documentBase), meta: officeMeta(theme, title) });
     return { bytes, filename: `${base}.pptx`, contentType: PPTX_CONTENT_TYPE };
   }
 

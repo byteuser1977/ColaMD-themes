@@ -136,21 +136,32 @@ function mimeFor(file: string): string {
   return MIME_BY_EXT[path.extname(file).toLowerCase()] ?? "application/octet-stream";
 }
 
+/** 去掉 URL 的查询串/片段：本地文件不认这两个，和浏览器 file:// 的解析一致。 */
+function stripQueryHash(value: string): string {
+  const cut = value.search(/[?#]/);
+  return cut === -1 ? value : value.slice(0, cut);
+}
+
+/** Markdown 图片地址允许写成 `<…>`（CommonMark 用来包住带空格的路径）。 */
+function cleanImageSrc(raw: string): string {
+  return raw.trim().replace(/^<|>$/g, "").trim();
+}
+
 async function localTarget(src: string, dir: string | undefined): Promise<string | undefined> {
-  if (/^file:/i.test(src)) {
+  const value = cleanImageSrc(src);
+  if (/^file:/i.test(value)) {
     try {
-      return fileURLToPath(src);
+      return fileURLToPath(value);
     } catch {
       return undefined;
     }
   }
-  const decoded = decodePath(src);
+  const decoded = decodePath(stripQueryHash(value)).replace(/\\/g, "/");
   if (path.isAbsolute(decoded)) return decoded;
   if (dir === undefined) return undefined;
-  const resolved = path.resolve(dir, decoded);
-  const rel = path.relative(dir, resolved);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return undefined;
-  return resolved;
+  // 与 ColaMD 应用一致：相对路径按文档目录解析，允许 `../` 指向文档目录之外；
+  // 文档里的原始路径不改写，只在渲染时换算。
+  return path.resolve(dir, decoded);
 }
 
 async function dataUrlFor(file: string): Promise<string | undefined> {
@@ -175,11 +186,11 @@ async function dataUrlFor(file: string): Promise<string | undefined> {
 
 /** 解析单个图片地址：远程保持原样，本地转 data URL。 */
 async function resolveImageSrc(src: string, dir: string | undefined, baseUrl: URL | undefined): Promise<string> {
-  const value = src.trim();
+  const value = cleanImageSrc(src);
   if (value === "" || value.startsWith("#")) return src;
-  if (/^(?:data:|blob:|https?:|\/\/)/i.test(value)) return src;
+  if (/^(?:data:|blob:|https?:|\/\/)/i.test(value)) return value;
   // 以 / 开头的站内绝对路径交给页面自己处理。
-  if (value.startsWith("/") && !value.startsWith("//")) return src;
+  if (value.startsWith("/") && !value.startsWith("//")) return value;
   if (baseUrl !== undefined) {
     try {
       return new URL(value, baseUrl).href;
@@ -220,4 +231,150 @@ export async function inlineLocalImages(html: string, base: string | undefined):
     cursor = (match.index ?? 0) + match[0].length;
   }
   return cursor === 0 ? html : result + html.slice(cursor);
+}
+
+/** 可嵌入 Word / PowerPoint 的图片：只接受三种 Office 通用位图。 */
+export interface ImageAsset {
+  data: Uint8Array;
+  mime: "image/png" | "image/jpeg" | "image/gif";
+  ext: "png" | "jpeg" | "gif";
+  width: number;
+  height: number;
+}
+
+/** `![alt](src)` / `![alt](<src> "title")`；解析不了返回 null。 */
+export function parseImageMarkdown(text: string): { alt: string; src: string } | null {
+  const match = /^!\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\s*\)$/.exec(text.trim());
+  if (match === null) return null;
+  return { alt: match[1], src: match[2] };
+}
+
+function be32(bytes: Uint8Array, offset: number): number {
+  return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
+}
+
+function le16(bytes: Uint8Array, offset: number): number {
+  return bytes[offset] | (bytes[offset + 1] << 8);
+}
+
+/** 扫 JPEG 的 SOF 段拿宽高（不依赖图像库）。 */
+function jpegSize(bytes: Uint8Array): { width: number; height: number } | undefined {
+  let index = 2;
+  while (index + 9 <= bytes.length) {
+    if (bytes[index] !== 0xff) {
+      index += 1;
+      continue;
+    }
+    let marker = bytes[index + 1];
+    while (marker === 0xff) {
+      index += 1;
+      marker = bytes[index + 1];
+    }
+    if (marker === 0xd8 || marker === 0xd9) {
+      index += 2;
+      continue;
+    }
+    const length = (bytes[index + 2] << 8) | bytes[index + 3];
+    if (length < 2) return undefined;
+    const sof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (sof) {
+      const height = (bytes[index + 5] << 8) | bytes[index + 6];
+      const width = (bytes[index + 7] << 8) | bytes[index + 8];
+      return width > 0 && height > 0 ? { width, height } : undefined;
+    }
+    index += 2 + length;
+  }
+  return undefined;
+}
+
+/** 魔数识别 PNG / JPEG / GIF，并读出像素宽高；其它格式返回 undefined。 */
+function imageInfo(bytes: Uint8Array): Omit<ImageAsset, "data"> | undefined {
+  if (bytes.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    const width = be32(bytes, 16);
+    const height = be32(bytes, 20);
+    if (width > 0 && height > 0) return { mime: "image/png", ext: "png", width, height };
+  }
+  if (bytes.length >= 10 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    const width = le16(bytes, 6);
+    const height = le16(bytes, 8);
+    if (width > 0 && height > 0) return { mime: "image/gif", ext: "gif", width, height };
+  }
+  if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    const size = jpegSize(bytes);
+    if (size !== undefined) return { mime: "image/jpeg", ext: "jpeg", ...size };
+  }
+  return undefined;
+}
+
+function dataBytes(value: string): Uint8Array | undefined {
+  const comma = value.indexOf(",");
+  if (comma < 0) return undefined;
+  const meta = value.slice(5, comma);
+  const payload = value.slice(comma + 1);
+  try {
+    if (/;base64/i.test(meta)) return new Uint8Array(Buffer.from(payload, "base64"));
+    return new Uint8Array(Buffer.from(decodeURIComponent(payload), "latin1"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** 远程图片：与 extend 的 Word 导出一致，带 UA 下载并限制体积。 */
+async function fetchRemote(url: string): Promise<Uint8Array | undefined> {
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": "ColaMD", Accept: "image/*,*/*;q=0.8" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) return undefined;
+    const declared = Number(response.headers.get("content-length") ?? "0");
+    if (declared > MAX_ASSET_BYTES) return undefined;
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_ASSET_BYTES) return undefined;
+    return buffer;
+  } catch {
+    return undefined;
+  }
+}
+
+async function bytesForImage(src: string, dir: string | undefined, baseUrl: URL | undefined): Promise<Uint8Array | undefined> {
+  const value = cleanImageSrc(src);
+  if (value === "" || value.startsWith("#")) return undefined;
+  if (/^data:/i.test(value)) return dataBytes(value);
+  if (/^blob:/i.test(value)) return undefined;
+  if (value.startsWith("//")) return fetchRemote(`https:${value}`);
+  if (/^https?:/i.test(value)) return fetchRemote(value);
+  if (baseUrl !== undefined) {
+    try {
+      return await fetchRemote(new URL(value, baseUrl).href);
+    } catch {
+      return undefined;
+    }
+  }
+  const target = await localTarget(value, dir);
+  if (target === undefined) return undefined;
+  try {
+    const info = await stat(target);
+    if (!info.isFile() || info.size === 0 || info.size > MAX_ASSET_BYTES) return undefined;
+    return new Uint8Array(await readFile(target));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 读取一张图片供 Office 导出嵌入。
+ *
+ * 本地相对路径按文档目录解析（允许 `../`），`file:` 转本地路径，`http(s)` 下载，
+ * `data:` 直接解码；只认 PNG / JPEG / GIF，其余（含 SVG）返回 undefined，
+ * 由调用方降级成 `[alt]` 文本——和 ColaMD 应用 Word 导出的策略一致。
+ */
+export async function loadImageAsset(src: string, base?: string): Promise<ImageAsset | undefined> {
+  const dir = base !== undefined && base.trim() !== "" ? localBaseDir(base) : undefined;
+  const baseUrl = dir === undefined && base !== undefined && base.trim() !== "" ? urlBase(base) : undefined;
+  const bytes = await bytesForImage(src, dir, baseUrl);
+  if (bytes === undefined) return undefined;
+  const info = imageInfo(bytes);
+  if (info === undefined) return undefined;
+  return { data: bytes, ...info };
 }
