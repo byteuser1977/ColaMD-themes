@@ -29,8 +29,8 @@ const mdParser = parser.configure(GFM);
 
 /** Upstream known layouts; unknown names degrade harmlessly but warn. */
 export const KNOWN_LAYOUTS: readonly string[] = Object.freeze([
-  "cover", "section", "agenda", "kpi", "timeline", "steps",
-  "matrix", "two-col", "figure", "quote", "closing",
+  "cover", "section", "chapter", "statement", "agenda", "kpi", "stat",
+  "timeline", "steps", "matrix", "two-col", "table", "figure", "quote", "closing",
 ]);
 
 export const PAGE_FIELD_KEYS = new Set(["kicker", "label", "chapter"]);
@@ -241,7 +241,7 @@ function checkLayoutContent(
     const strongs = items.map((it) => strongOf(it.raw)).filter(Boolean);
     const numeric = strongs.filter((s) => NUMERIC_START_RE.test(s)).length;
     if (numeric < Math.ceil(strongs.length / 2)) {
-      add(`kpi 的 \`**行标题**\` 应以数字/单位开头（当前 ${numeric}/${strongs.length} 项符合）`, "无数字时建议改用 matrix 版式");
+      add(`${layout} 的 \`**行标题**\` 应以数字/单位开头（当前 ${numeric}/${strongs.length} 项符合）`, "无数字时建议改用 matrix 版式");
     }
   }
   if (contract.requiresDate) {
@@ -437,6 +437,15 @@ export const LAYOUT_CONTRACT: Record<string, LayoutContract> = {
   figure: { requiresFigure: true },
   quote: { requiresQuote: true },
   closing: { items: { min: 2, max: 8 }, list: "unordered" },
+  // ── dashi-derived additions (richer page types for themes to style) ──
+  /** A lone markdown table (no image/mermaid on the page). */
+  table: { requiresFigure: true },
+  /** Title-only chapter divider opened by an h1. */
+  chapter: {},
+  /** Title-only statement/claim page opened by an h2. */
+  statement: {},
+  /** A single hero statistic: one unordered item with a numeric row title. */
+  stat: { items: { min: 1, max: 1 }, list: "unordered", requiresStrong: true, requiresNumeric: true },
 };
 
 /** Rough sheet capacity in text lines (chrome + padding already deducted). */
@@ -624,8 +633,15 @@ function inferLayout(page: Page, index: number, total: number): string | null {
   // 2. Quote: a blockquote is the main body (no lists).
   if (page.blocks.some((b) => b.kind === "blockquote") && lists.length === 0) return "quote";
 
-  // 3. Figure: image / mermaid / table dominates.
-  if (hasFigure(page)) return "figure";
+  // 3. Figure: image / mermaid dominates; a page whose only visual is a
+  // markdown table gets the dedicated `table` layout instead.
+  if (hasFigure(page)) {
+    const hasVisual = page.blocks.some(
+      (b) => b.kind === "mermaid" || /!\[[^\]]*\]\([^)]+\)/.test(b.text) || /<img\s/i.test(b.text),
+    );
+    if (!hasVisual) return "table";
+    return "figure";
+  }
 
   // 4. two-col: exactly two h2 halves.
   const h2s = headings.filter((b) => b.kind === "h2");
@@ -642,8 +658,11 @@ function inferLayout(page: Page, index: number, total: number): string | null {
       return "steps";
     }
 
-    // Unordered: timeline → kpi → closing → matrix → default.
+    // Unordered: stat → timeline → kpi → closing → matrix → default.
     const strongItems = items.filter((it) => it.strong);
+    if (items.length === 1 && strongItems.length === 1 && NUMERIC_START_RE.test(strongItems[0].strong)) {
+      return "stat";
+    }
     if (items.length >= 3 && items.length <= 6 && items.filter((it) => DATE_RE.test(it.raw)).length >= 2) {
       return "timeline";
     }
@@ -662,6 +681,13 @@ function inferLayout(page: Page, index: number, total: number): string | null {
     if (index === total - 1 && items.length >= 2 && items.length <= 8) return "closing";
     if (index === total - 1 && CLOSING_TITLE_RE.test(title)) return "closing";
     return null;
+  }
+
+  // 5b. Title-only pages: an h1 divider becomes a chapter page, a lone h2
+  // claim becomes a statement page (both previously fell through to default).
+  if (page.blocks.length === 1 && firstHeading) {
+    if (firstHeading.kind === "h1") return "chapter";
+    if (firstHeading.kind === "h2") return "statement";
   }
 
   // 6. Section: a lone title with a one-sentence statement.
@@ -776,11 +802,19 @@ function splitSentences(text: string, maxChars: number): string[] {
  * Adapt pages to their layout contract. Returns emission units where a single
  * source page may become several (continuation) pages.
  */
-function adaptPages(pages: Page[], layouts: Array<string | null>): EmittedPage[] {
+function adaptPages(pages: Page[], layouts: Array<string | null>, explicit: ReadonlySet<number> = new Set()): EmittedPage[] {
   const out: EmittedPage[] = [];
 
   pages.forEach((page, index) => {
     const layout = layouts[index];
+
+    // An explicit `<!-- slide: … -->` head is author intent: keep the page
+    // verbatim (SLIDES-07/08 report any contract/overflow mismatch instead of
+    // silently re-fitting content the author already chose a layout for).
+    if (explicit.has(index)) {
+      out.push({ page, layout, continuation: false });
+      return;
+    }
 
     // Oversized prose: split at sentence boundaries into proper pages
     // (never for the cover — a second cover page loses its first-page role).
@@ -850,6 +884,18 @@ function adaptPages(pages: Page[], layouts: Array<string | null>): EmittedPage[]
   return out;
 }
 
+/** Explicit layout of a page: its first `<!-- slide: name -->` head, if any. */
+const EXPLICIT_LAYOUT_RE = /<!--\s*slide\s*:\s*([a-z][a-z0-9-]*)\b[\s\S]*?-->/;
+
+function explicitLayout(page: Page): string | null {
+  for (const block of page.blocks) {
+    if (block.kind !== "html") continue;
+    const match = EXPLICIT_LAYOUT_RE.exec(block.text);
+    if (match !== null && LAYOUT_NAME_RE.test(match[1])) return match[1];
+  }
+  return null;
+}
+
 /**
  * Convert a plain Markdown document into slide-deck Markdown.
  * Returns the converted document (deck block + pages joined by `---`).
@@ -894,11 +940,18 @@ export function markdownToSlides(md: string, deck: DeckOptions = {}): string {
 
   // Each page is one emission unit: directive + body, joined by `---`.
   // Content adaptation may turn one source page into several continuation
-  // pages, so infer layouts on the source pages first, then adapt.
-  const layouts = pages.map((p, index) => inferLayout(p, index, pages.length));
+  // pages, so infer layouts on the source pages first, then adapt. An
+  // explicit `<!-- slide: … -->` head inside the page wins over inference
+  // (SLIDES-03 already blesses unknown slugs as a custom-CSS extension point).
+  const explicitNames = pages.map((p) => explicitLayout(p));
+  const layouts = pages.map((p, index) => explicitNames[index] ?? inferLayout(p, index, pages.length));
+  const explicitPages = new Set<number>();
+  explicitNames.forEach((name, i) => {
+    if (name !== null) explicitPages.add(i);
+  });
   const emitted: EmittedPage[] = deck.adapt === false
     ? pages.map((p, index) => ({ page: p, layout: layouts[index], continuation: false }))
-    : adaptPages(pages, layouts);
+    : adaptPages(pages, layouts, explicitPages);
 
   const pageStrings: string[] = [];
   let chapter = "";
