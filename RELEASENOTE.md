@@ -1,6 +1,22 @@
 # Release Notes
 
 
+## Version 0.8.14 (2026-12-05) — Inline HTML in Previews; Images in Word & PowerPoint 🖼️
+
+### ✨ Added — inline HTML in the DSH preview and PDF export
+- `renderInline` restores a whitelist of inline tags (`img`, `br`, `sub`, `sup`, `code`, `kbd`, `b`, `i`, `strong`, `em`, `s`, `del`, `u`, `small`, `mark`, `span`, `a`) with per-tag attribute allowlists. README hero and 69-theme gallery tables now render `<img …><br><sub><code>…` as real images in the sidebar preview and printed PDF instead of literal tags. `style`, `on*` handlers and script URLs are dropped; tags inside inline/fenced code stay escaped.
+
+### ✨ Added — images embed in Word (.docx) and PowerPoint (.pptx) exports
+- `loadImageAsset()` resolves `data:`, `http(s)`, `file:` and local relative sources (including `../` and `<…>` paths) against the document base and reads PNG / JPEG / GIF dimensions from headers; remote downloads use a ColaMD UA, 15 s timeout and 24 MB cap.
+- Word writes `word/media/*`, image relationships, content-type defaults and centred `wp:inline` drawings; table-cell images scale to the column width.
+- PowerPoint writes `ppt/media/*`, per-slide image relationships and `p:pic` shapes; image-only pages fill the body, mixed pages keep the image above captions/code.
+- `toDocBlocks()` / `toPptxSlides()` load images from Markdown image paragraphs, bare `<img>` HTML blocks and table cells, falling back to `[alt]` / `[image]` when a file cannot be read.
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.14
+```
+
 ## Version 0.8.13 (2026-12-05) — Resource-Based Image Bases in the DSH Preview; Official Website 🔗
 
 ### 🐛 Fixed — local relative images resolve from the resource address

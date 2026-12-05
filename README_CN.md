@@ -240,7 +240,8 @@ npm run build:skills -- dsh
 
 #### 界面功能
 
-- **相对图片** — `![](assets/白板.jpg)` 会在宿主侧按当前文档的地址（`props.absolutePath` / `props.resourceAddress`）解析：预览、全屏与 PDF 导出都把本地图片内联成 data URL，shadow DOM 里不再出现图片 404；远程图片保持原样，绝对路径与 `file://` 来源同样支持，单文件上限 24 MB
+- **相对图片** — `![](assets/白板.jpg)` 会在宿主侧按当前文档的地址（`props.absolutePath` / `props.resourceAddress`）解析：预览、全屏与 PDF 导出都把本地图片内联成 data URL，shadow DOM 里不再出现图片 404；相对路径支持 `../` 父目录、`<带空格路径>` 与 `?v=1#frag` 查询串，远程图片保持原样，绝对路径与 `file://` 来源同样支持，单文件上限 24 MB
+- **行内 HTML** — 预览与 PDF 会透传常用行内标签（`img` / `br` / `sub` / `sup` / `code` / `b` / `i` / `a` 等）并按标签白名单保留属性，所以 README 首屏与 69 套主题画廊那类 `<img …><br><sub><code>…` 表格不再显示成字面标签；`style`、`on*` 与脚本伪协议会被丢弃，代码里的标签仍保持转义
 - **选主题** — 输入框工具行的 **主题** 胶囊点开是全部主题的卡片网格，每张缩略图都用该主题自己的种子色绘制，深浅与色温一眼可辨；面板带搜索框与「全部 / 浅色 / 深色 / 暖调 / 冷调」分组，选卡即写入选择，侧边栏预览立刻重渲染
 - **侧边栏预览** — `colamd-themes-preview` 页签用 iframe 承载所选主题的示例文档，支持 ‹ › 逐主题切换、窄栏 / 宽栏与重新加载；选择变化时经 `v=` 时间戳强制刷新
 - **Markdown 就地渲染** — 右侧边栏打开 Markdown（`md` / `markdown` / `mdx`）时，渲染器下拉里可选「ColaMD 主题」（渲染器 id `@bytechain.cn/colamd-themes/document`，注册在 `documentPreviews`）。正文由宿主 `POST /render` 渲染成主题片段挂进 shadow root：`renderThemeFragment` 把主题的 `:root` 改成 `:host`、把独立文档的 `body` 层压平，主题样式既不外泄也不需要导出 HTML 或另开浏览器。文档标题栏的主题胶囊点开是与输入框同一套「搜索 + 分类分组」面板，选中后正文就地重渲染，并与托盘胶囊、侧边栏预览页签保持同步
@@ -248,7 +249,8 @@ npm run build:skills -- dsh
 - **导出** — 「导出」胶囊按当前模式给选项，并且一律打印「页面上那一版 CSS」，不做二次实现：
   - 幻灯片模式：**幻灯片 PDF（16:9）**——一页一张、纸面为 1920×1080 设计空间（PDF 1440×810pt），打印前在 print 媒体下重跑一次整页 `zoom` 自适应缩放；以及 **幻灯片 PPT（.pptx）**
   - 文稿模式：**文档 PDF（A4）** 与 **Word（.docx）**
-  - PPTX 由零依赖 OOXML 构造器写成显式文本框（kicker、accent 标题、正文、要点、可选代码框），可继续编辑，但只是**尽力还原**——PowerPoint 的文本框位置固定、不随页面缩放，`--slide-*` 令牌、分栏与 hairline 不会 1:1 重现，要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 只在 `mode=slides` 下接受（文稿模式返回 400 `bad-format`）
+  - **图片嵌入** — Word 与 PPTX 会把 Markdown 图片段落、裸 `<img>` HTML 块和表格单元格里的图片写进包内（本地相对路径、`../`、`<…>`、远程 URL、`data:` 均可，PNG / JPEG / GIF）：Word 生成 `word/media/*` 与 `wp:inline`，表格图片按列宽缩放；PPTX 生成 `ppt/media/*` 与 `p:pic`，纯图页占满正文区、图文页图片在上文字在下。读取失败或 SVG 等不支持格式降级为 `[alt]` / `[image]`
+  - PPTX 由零依赖 OOXML 构造器写成显式文本框（kicker、accent 标题、正文、要点、可选代码框）与图片，可继续编辑，但只是**尽力还原**——PowerPoint 的文本框位置固定、不随页面缩放，`--slide-*` 令牌、分栏与 hairline 不会 1:1 重现，要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 只在 `mode=slides` 下接受（文稿模式返回 400 `bad-format`）
   - PDF 由宿主侧 puppeteer 打印（切 print 媒体 + 等 `document.fonts.ready` + 页面零边距、逐页克隆 `15mm 14mm` 内边距、`--page-bg` 铺满整页）
 - **全屏演示** — 「全屏」胶囊（以及预览页签上的独立按钮）打开真正的独立窗口，不在侧边栏里挤。Electron 外壳只放行指向 `http://127.0.0.1|localhost` 的弹窗，因此演示页由宿主渲染并用一次性地址交付。幻灯片支持 `←/→`、空格翻页，`Home`/`End` 跳页，`F` 切全屏，左右半屏点击也能翻页；文稿模式是居中的 920px 单栏
 

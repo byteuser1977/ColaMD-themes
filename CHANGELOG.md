@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.14] - 2026-12-05
+
+### Added — inline HTML in the DSH preview and PDF export
+
+- **Inline HTML whitelist** (`src/dsh-preview.ts`): `renderInline` restores a whitelist of escaped inline tags — `img`, `br`, `sub`, `sup`, `code`, `kbd`, `b`, `i`, `strong`, `em`, `s`, `del`, `u`, `small`, `mark`, `span`, `a` — with per-tag attribute allowlists (`img`: `src` / `alt` / `title` / `width` / `height`; `a`: `href` / `title`). README hero and gallery tables (`<img …><br><sub><code>…`) now render as images instead of literal tags in the sidebar preview and the printed PDF. `style`, `on*` handlers and `javascript:` / `vbscript:` / `data:text/html` URLs are dropped; tags inside inline code and fenced code stay escaped.
+
+### Added — images embed in Word (.docx) and PowerPoint (.pptx) exports
+
+- **Shared image loader** (`src/dsh-assets.ts`): `loadImageAsset()` resolves `data:`, `http(s)`, `file:` and local relative sources against the document base, allows `../` (matching the ColaMD app), strips `<…>` wrappers and `?query#fragment` from local paths, and reads PNG / JPEG / GIF dimensions from their headers. Remote downloads use a ColaMD user agent, a 15 s timeout and a 24 MB cap; unsupported formats (SVG, …) return `undefined`.
+- **Word**: `buildDocx` now writes `word/media/imageN.ext`, image relationships, `Default` content types and `wp:inline` drawings. Standalone images are centred and scaled to the page box; **table-cell images** scale to the divided column width minus cell padding.
+- **PowerPoint**: `buildPptx` now writes `ppt/media/imageN.ext`, per-slide image relationships and `p:pic` shapes. Image-only pages fill the body area; mixed pages keep the image in the upper two-thirds with captions and code below; table-cell images are laid out as slide images.
+- **Conversion** (`src/dsh-export.ts`): `toDocBlocks()` / `toPptxSlides()` are async and load images from Markdown image paragraphs, bare `<img>` HTML blocks and table cells; failed loads fall back to `[alt]` / `[image]`.
+
+### Changed — documentation
+
+- README / README_CN document inline HTML rendering, the `../` / `<…>` / query-string image resolution rules and Word / PowerPoint image embedding.
+
 ## [0.8.13] - 2026-12-05
 
 ### Fixed — DSH slide preview/export aligned with the ColaMD-extend reference
