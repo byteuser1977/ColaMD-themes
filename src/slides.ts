@@ -1,6 +1,6 @@
 /**
  * PPT / Slides token layer — ColaMD-extend 2.7.13+ slide layout system
- * (token inventory as of 2.8.0).
+ * (token inventory as of 2.8.3).
  *
  * Upstream `slides.css` defines the `--slide-*` tokens on `:root` with
  * magazine-style defaults; built-in themes override them via `body.theme-*`
@@ -19,7 +19,7 @@
 import type { ThemeStyle } from "./models.js";
 
 /**
- * Every `--slide-*` token declared in upstream slides.css `:root` (2.8.0).
+ * Every `--slide-*` token declared in upstream slides.css `:root` (2.8.3).
  * The slide print layout pins the viewport-derived ones (--slide-page-pad-x,
  * --slide-body-size, --slide-kicker-size, --slide-chrome-pad-y,
  * --slide-chrome-logo-h, --slide-foot-pad-y, --slide-img-max-h,

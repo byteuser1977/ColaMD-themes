@@ -962,13 +962,14 @@ body.slides-printing .cm-md-slide-closing.cm-md-page-title {
 
 /* ════ 新增版式：chapter / statement / stat / table ════
  *
- * 四个版式按 dashi 的槽位抽象而来（chapter 章节隔页、statement 大字主张、
+ * 四种版式按 dashi 的槽位抽象而来（chapter 章节隔页、statement 大字主张、
  * stat 单条英雄数字、table 整页表格），画法全部走 --slide-* 令牌，主题在
- * 自己的层里再叠加拟态 / 色彩。命名与 KNOWN_LAYOUTS、LAYOUT_CONTRACT 同步。 */
+ * 自己的层里再叠加拟态 / 色彩。table 的选择器按本应用的就地编辑表格写：
+ * 表格外框是 BlockWrapper（.cm-md-table-widget），行与单元格是
+ * .cm-md-table-row / .cm-md-table-cell，DOM 里没有 <table> / <th> / <td>。 */
 
 /* chapter：h1-only 章节隔页。标题吃 section 的大标题档位；放映整页居中，
- * 导出保持流式页首（与 section 一致——导出没有容器级 flex，整页居中由主题
- * 的 px 内距接管）。 */
+ * 导出保持流式页首（导出没有容器级 flex，整页居中由主题的 px 内距接管）。 */
 body.presenting #editor[data-slide-layout="chapter"] .cm-content {
   display: flex;
   flex-direction: column;
@@ -1013,6 +1014,7 @@ body.slides-printing #editor .cm-content .cm-md-slide-stat.cm-md-li {
   border-top: 1px solid var(--border-color);
   text-align: center;
   text-indent: 0;
+  color: var(--text-secondary);
 }
 
 body.presenting #editor .cm-content .cm-md-slide-stat .cm-md-listmark,
@@ -1026,36 +1028,33 @@ body.slides-printing #editor .cm-content .cm-md-slide-stat .cm-md-strong {
   font-size: var(--slide-kpi-number-size, 3.8em);
   font-weight: 800;
   line-height: 1.05;
-  color: var(--link-color);
+  color: var(--pele-accent);
 }
 
-body.presenting #editor .cm-content .cm-md-slide-stat .cm-md-listitem,
-body.slides-printing #editor .cm-content .cm-md-slide-stat .cm-md-listitem {
-  color: var(--text-secondary);
-}
-
-/* table：表格即页面主体——比内容元素节里的通用表格放大一档、撑满版心，
- * 表头加同色浅底定标，偶数行淡底做斑马纹；列的配色留给主题。 */
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget table,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget table {
+/* table：表格即页面主体——撑满版心、表头定标、偶数行淡底做斑马纹。
+ * 放映按当前页版式选；导出没有「当前页容器」，用表格外框 :has() 判断
+ * 它里面包着 table 版式的行，避免同册里任一 table 页把其它表格一起放大。 */
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-widget,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) {
   width: 100%;
   font-size: 0.95em;
 }
 
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget th,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget th {
-  background: color-mix(in srgb, var(--link-color) 8%, transparent);
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-header .cm-md-table-cell,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-header .cm-md-table-cell {
+  background: var(--table-header-bg);
+  font-weight: 700;
   padding: 0.6em 0.9em;
 }
 
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget td,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget td {
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-row .cm-md-table-cell,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-row .cm-md-table-cell {
   padding: 0.6em 0.9em;
 }
 
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget tbody tr:nth-child(even) td,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget tbody tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--link-color) 4%, transparent);
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-row:nth-child(even) .cm-md-table-cell,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-row:nth-child(even) .cm-md-table-cell {
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
 }
 
 /* ════ 内容元素：列表 / 强调 / 代码 / 引用 / 表格 / 图片 ════
@@ -1176,7 +1175,6 @@ body.slides-printing .cm-md-slide-matrix.cm-md-li,
 body.slides-printing .cm-md-slide-timeline.cm-md-li,
 body.slides-printing .cm-md-slide-steps.cm-md-li,
 body.slides-printing .cm-md-slide-stat.cm-md-li,
-body.slides-printing .cm-md-slide-table tr,
 body.slides-printing .cm-md-slide-two-col:not(.cm-md-page-start) {
   break-inside: avoid;
 }

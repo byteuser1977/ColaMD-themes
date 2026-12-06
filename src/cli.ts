@@ -217,7 +217,7 @@ const program = new Command();
 
 program
   .name("colamd-themes")
-  .description("ColaMD Theme Development Tool — extract formatting and generate 2.8.0-contract CSS themes")
+  .description("ColaMD Theme Development Tool — extract formatting and generate 2.8.3-contract CSS themes")
   .version(getPackageVersion());
 
 // Shown on every `--help`; subcommands inherit it from the program.
@@ -268,7 +268,7 @@ async function runExtraction(
       style.colorSystemId = cs.id;
     }
     if (options.autoMatch) style.colorSystemId = "";
-    spinner.setText("Generating CSS (2.8.0 contract)...");
+    spinner.setText("Generating CSS (2.8.3 contract)...");
     const outputPath = writeThemeFile(style, options.output || options.themesDir);
     spinner.succeed(chalk.green(`Theme "${style.name}" generated: ${outputPath}`));
     printSummary(style);
@@ -453,7 +453,7 @@ program
           summary: "当前 @bytechain.cn/colamd 不支持幻灯片 PDF 导出",
           details: [
             `  ${formatColamdCompat(compat)}`,
-            `  修复: npm install @bytechain.cn/colamd@^${compat.version ?? "2.8.0"}（需 lib 暴露 enterSlidesPrintLayout/exitSlidesPrintLayout）`,
+            `  修复: npm install @bytechain.cn/colamd@^${compat.version ?? "2.8.3"}（需 lib 暴露 enterSlidesPrintLayout/exitSlidesPrintLayout）`,
           ],
           data: { ok: false, markdown: mdPath, error: "slides-export-unsupported", compat: formatColamdCompat(compat) },
           exitCode: 1,
@@ -574,7 +574,7 @@ program
 // ── validate ──
 program
   .command("validate")
-  .description("Validate a theme CSS (2.8.0 contract + slide tokens) or slides markdown (directive + content contract)")
+  .description("Validate a theme CSS (2.8.3 contract + slide tokens) or slides markdown (directive + content contract)")
   .argument("<file>", "Path to a .css theme file or a .md slides file")
   .option("--json", "Print a one-line JSON result")
   .option("--verbose", "Print the full validation report")
@@ -627,7 +627,7 @@ program
     const compatLine = formatColamdCompat(compat);
 
     if (options.verbose && !options.json) {
-      console.log(chalk.bold("CSS contract (ColaMD 2.8.0):"));
+      console.log(chalk.bold("CSS contract (ColaMD 2.8.3):"));
       console.log(cssIssues.filter((i) => !waivers.has(i.ruleId)).length === 0 ? chalk.green("  ✔ :root 根块与选择器契约通过") : summarizeIssues(cssIssues.filter((i) => !waivers.has(i.ruleId))));
       console.log(compat.status === "exact" ? chalk.dim(`  平台兼容: ${compatLine}`) : chalk.yellow(`  平台兼容: ${compatLine}`));
       if (waived.length > 0) console.log(chalk.dim(`  已备案豁免: ${waived.join(", ")}（文件头 colamd-allow）`));

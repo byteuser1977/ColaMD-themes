@@ -5,7 +5,7 @@
 > §6-15~19 的导出一致性规则来自 2.8.0 升级后 pink-script-dark（字号/颜色/位置
 > 不一致）与 broadside（换底页跨页污染）的复盘。
 > 适用：对 `beautiful-html-templates/templates/<slug>/template.html` 类多页 PPT 模板，
-> 把每页视觉严格还原进 ColaMD 2.8.0 主题 CSS（幻灯片版式）。2.8.0 起放映与导出
+> 把每页视觉严格还原进 ColaMD 2.8.3 主题 CSS（幻灯片版式）。2.8.0 起放映与导出
 > 同标度（1920×1080 设计空间），**导出一致性规则**集中在 §6-1、§6-15~21
 > （同标度 / 换底页画布 / 配色行级化 / 两侧同构 / fixed chrome / webfont 镜像与
 > 正文基准 / 页题选择器权重）。
@@ -41,9 +41,10 @@
 
 - 角色判定（上游页面角色 = Markdown 结构）：
   - 首页巨标题 → `cover`；章节分隔（短标题+说明）→ `section`；
+  - 纯 `#` 单标题隔页 → `chapter`；`##` 单句大字主张 → `statement`（2.8.3）；
   - 行式/有序清单（序号+行题+说明）→ `agenda`；日期行清单 → `timeline`；
-  - 大数字统计 → `kpi`；金句+署名 → `quote`；末页行动清单/落款列 → `closing`；
-  - 图/表/mermaid 主体 → `figure`；步骤流 → `steps`；卡片网格 → `matrix`。
+  - 大数字统计 → `kpi`；单条英雄数字 → `stat`（2.8.3）；金句+署名 → `quote`；末页行动清单/落款列 → `closing`；
+  - 图/mermaid 主体 → `figure`；整页单一表格 → `table`（2.8.3）；步骤流 → `steps`；卡片网格 → `matrix`。
 - clamp 字号取 **1920×1080 实际落点**（如 `min(11vw,18vh)` @1920 = min(211,194)px）。
 - 同形页（如 manifesto 与 quote spread）取结构最贴的一个做参照，另一个注释"同形不单列"。
 - **用户指定映射优先**：用户点名"某版式 ← 第 N 页"时以用户为准（覆盖旧版映射要同步重排
@@ -118,7 +119,7 @@
 9. **`--slide-*` 之外的页面底色变量**：需要按页换底又不想撞 SLIDE-01 令牌命名时，
    用 `--page-bg` 一类自有变量承载，不要新造 `--slide-*`。
 10. **整页垂直居中**：模板 `.slide` 常是 `flex column + justify-content:center`（每页都居中），
-   上游只居中 cover/section/closing/two-col。
+   上游放映侧居中 cover/section/chapter/statement/closing/two-col。
    修法：单列页（agenda/figure/quote）→ `.cm-content{display:flex;flex-direction:column;
    justify-content:safe center;min-height:92vh}`；多列卡片页（kpi/matrix/steps/timeline）
    **不能**用 flex 列（每张卡会拆成一行）→ `flex-wrap:wrap` + `align-content:safe center`，

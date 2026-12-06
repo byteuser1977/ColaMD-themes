@@ -1,6 +1,22 @@
 # Release Notes
 
 
+## Version 0.8.15 (2026-12-06) — ColaMD 2.8.3 Sync; Four New Slide Layouts 🎬
+
+### ✨ Added — chapter / statement / stat / table layouts
+- `src/templates/slides.css` now mirrors upstream ColaMD-extend 2.8.3: `chapter` (`#` divider, centred while presenting), `statement` (`##` claim), `stat` (single hero figure) and `table` (full-page table). The table layout targets the inline-editor BlockWrapper DOM (`.cm-md-table-widget` / `.cm-md-table-row` / `.cm-md-table-cell`) with `:has(.cm-md-slide-table)` on the paper flow and `#editor[data-slide-layout="table"]` while presenting.
+- `to-slides` infers the four layouts from content structure and emits the matching `<!-- slide: … -->` directives; SLIDES-07 contracts cover them.
+
+### 📝 Changed — 2.8.3 contract
+- `SUPPORTED_CONTRACT` is `2.8.3`; `SUPPORTED_CONTRACTS` accepts `2.8.0`–`2.8.3` (identical 27-live / 18-dead variable set); the dependency is bumped to `@bytechain.cn/colamd@^2.8.3`.
+- The DSH sidebar preview renders real `<table>` cells, so a `[data-slide-layout="table"]` supplement colours headers and zebra rows to match the app; `themes/dashi-theme01-replica.css` §8.4 table selectors now cover all three DOMs.
+- Skills (`SKILL.md` + its seven host mirrors), README / README_CN and the replication methodology now document fifteen built-in layouts.
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.15
+```
+
 ## Version 0.8.14 (2026-12-05) — Inline HTML in Previews; Images in Word & PowerPoint 🖼️
 
 ### ✨ Added — inline HTML in the DSH preview and PDF export

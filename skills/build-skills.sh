@@ -34,7 +34,7 @@ FRONT_CLAUDE='---
 name: colamd-themes
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.0 anchor, slide layouts stable). Extract formatting from URLs,
+  (2.8.3 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract formatting from URLs,
   DOCX, or PDF sources. One-shot `ppt` command turns Markdown into a
   slide-deck Markdown plus a validated 16:9 slide PDF; plan-first
   总到分 condensed conversion for long documents; also export
@@ -46,7 +46,7 @@ name: colamd-themes
 version: "1.0.0"
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.0 anchor, slide layouts stable). Extract from URLs/DOCX/PDF;
+  (2.8.3 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF;
   one-shot ppt command: Markdown → slide deck → validated 16:9 PDF;
   document HTML/PDF export; batch export.
 user-invocable: true
@@ -64,7 +64,7 @@ id: colamd-themes
 name: ColaMD Themes
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.0 anchor, slide layouts stable). Extract from URLs/DOCX/PDF;
+  (2.8.3 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF;
   one-shot ppt command: Markdown → slide deck → validated 16:9 PDF;
   document HTML/PDF export; batch export.
 version: "1.0.0"
@@ -99,7 +99,7 @@ name: colamd-themes
 version: "1.0.0"
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.0 anchor, slide layouts stable). Extract from URLs/DOCX/PDF;
+  (2.8.3 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF;
   one-shot ppt command: Markdown → slide deck → validated 16:9 PDF;
   document HTML/PDF export; batch export.
 metadata:

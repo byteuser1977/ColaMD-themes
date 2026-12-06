@@ -11,7 +11,7 @@
  *
  * The generator converts a plain Markdown document into a deck by splitting
  * it into pages (h1 always breaks; h2 breaks unless it is the cover subtitle
- * or the page so far is just title+lead) and inferring one of the eleven
+ * or the page so far is just title+lead) and inferring one of the fifteen
  * built-in layouts per page. Unknown shapes emit no directive — upstream
  * renders those pages in the default article layout, which is always safe.
  *

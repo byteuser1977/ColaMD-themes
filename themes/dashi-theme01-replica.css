@@ -1243,30 +1243,44 @@ body.slides-printing #editor .cm-content .cm-md-slide-stat .cm-md-strong {
 }
 
 /* §8.4 table 白卡表格：整块表格包进拟态白卡；表头蓝字蓝浅底+粗底线、
-   斑马纹淡蓝、行线用主题 line 色。baseline 的 color-mix 表头/斑马纹被这里的
-   显式色值覆盖（同特异性，主题在 slides.css 之后加载，后到先赢）。 */
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget {
+   斑马纹淡蓝、行线用主题 line 色。选择器覆盖三套 DOM：放映按
+   #editor[data-slide-layout] 选页；应用导出（slides-printing）用表格外框
+   :has() 判行；DSH 预览里表格 widget 行自身带 cm-md-slide-table。
+   单元格同时写就地编辑的 .cm-md-table-cell 与预览真实表格的 th/td。 */
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-widget,
+body.presenting #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table),
+body.presenting #editor .cm-content .cm-md-slide-table.cm-md-table-widget,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table),
+body.slides-printing #editor .cm-content .cm-md-slide-table.cm-md-table-widget {
   background: var(--replica-card-bg);
   border-radius: var(--replica-card-radius);
   box-shadow: var(--replica-card-shadow);
   padding: 1.1em 1.4em 1.2em;
   text-indent: 0;
 }
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget th,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget th {
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-header .cm-md-table-cell,
+body.presenting #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-header .cm-md-table-cell,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-header .cm-md-table-cell,
+body.presenting #editor .cm-content .cm-md-slide-table.cm-md-table-widget th,
+body.slides-printing #editor .cm-content .cm-md-slide-table.cm-md-table-widget th {
   background: rgba(91, 141, 239, 0.12);
   color: var(--seed-accent);
   font-weight: 800;
   letter-spacing: 0.02em;
   border-bottom: 2px solid rgba(91, 141, 239, 0.45);
 }
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget td,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget td {
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-row .cm-md-table-cell,
+body.presenting #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-row .cm-md-table-cell,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-row .cm-md-table-cell,
+body.presenting #editor .cm-content .cm-md-slide-table.cm-md-table-widget td,
+body.slides-printing #editor .cm-content .cm-md-slide-table.cm-md-table-widget td {
   color: var(--text-secondary);
   border-bottom: 1px solid rgba(23, 32, 51, 0.10);
 }
-body.presenting #editor .cm-content .cm-md-slide-table .cm-md-table-widget tbody tr:nth-child(even) td,
-body.slides-printing #editor .cm-content .cm-md-slide-table .cm-md-table-widget tbody tr:nth-child(even) td {
+body.presenting #editor[data-slide-layout="table"] .cm-content .cm-md-table-row:nth-child(even) .cm-md-table-cell,
+body.presenting #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-row:nth-child(even) .cm-md-table-cell,
+body.slides-printing #editor .cm-content .cm-md-table-widget:has(.cm-md-slide-table) .cm-md-table-row:nth-child(even) .cm-md-table-cell,
+body.presenting #editor .cm-content .cm-md-slide-table.cm-md-table-widget tbody tr:nth-child(even) td,
+body.slides-printing #editor .cm-content .cm-md-slide-table.cm-md-table-widget tbody tr:nth-child(even) td {
   background: rgba(91, 141, 239, 0.05);
 }

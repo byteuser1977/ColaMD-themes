@@ -3,7 +3,7 @@ name: colamd-themes
 version: "1.0.0"
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.0 anchor, slide layouts stable). Extract from URLs/DOCX/PDF;
+  (2.8.3 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF;
   one-shot ppt command: Markdown → slide deck → validated 16:9 PDF;
   document HTML/PDF export; batch export.
 user-invocable: true
@@ -16,7 +16,7 @@ allowed-tools:
   - Grep
 ---
 
-Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.0 anchor — variable set unchanged since 2.7.7; slide export realigned to the presenting view in 2.8.0). Extract formatting from URLs, DOCX, or PDF sources (optionally with PPT `--slide-*` styling); convert Markdown into slide-deck Markdown — structural fast path (`ppt`) or plan-first 总到分 condensed conversion for long documents; export Markdown to standalone HTML/PDF **or a 16:9 slide PDF** with themes applied; batch export; manage theme configuration.
+Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.3 anchor — variable set unchanged since 2.7.7; slide export realigned to the presenting view in 2.8.0; 2.8.3 adds chapter / statement / stat / table, 15 layouts total). Extract formatting from URLs, DOCX, or PDF sources (optionally with PPT `--slide-*` styling); convert Markdown into slide-deck Markdown — structural fast path (`ppt`) or plan-first 总到分 condensed conversion for long documents; export Markdown to standalone HTML/PDF **or a 16:9 slide PDF** with themes applied; batch export; manage theme configuration.
 
 ## Quick tasks — one command, no back-and-forth
 
@@ -113,7 +113,7 @@ colamd-themes validate <file.css | file.md>
 colamd-themes check-pdf <file.pdf> [-d <deck.md>]
 ```
 
-`validate` accepts theme CSS **and** slides markdown (`.md` → directive contract checks). It prints a **platform compat line** ("平台兼容") — it reports the installed `@bytechain.cn/colamd` version, whether its `themes/contract.json` matches the theme contract (2.8.0 is the accepted anchor; its variable set is identical to 2.7.13), and whether the **slide layout system** is available (幻灯片版式: 支持/不支持). On drift it lists missing live variables; treat that as a signal to check the platform changelog or pin `@bytechain.cn/colamd@^2.8.0`.
+`validate` accepts theme CSS **and** slides markdown (`.md` → directive contract checks). It prints a **platform compat line** ("平台兼容") — it reports the installed `@bytechain.cn/colamd` version, whether its `themes/contract.json` matches the theme contract (2.8.3 is the accepted anchor; 2.8.0–2.8.3 share the identical 27-live / 18-dead variable set), and whether the **slide layout system** is available (幻灯片版式: 支持/不支持). On drift it lists missing live variables; treat that as a signal to check the platform changelog or pin `@bytechain.cn/colamd@^2.8.3`.
 
 ## Options
 
@@ -234,18 +234,22 @@ chapter: Act I · 数据
 - `<!-- slide-css h1 { … } -->` 页内 CSS 微调（白名单清洗，拒 `position: absolute/fixed`、`z-index`、伪协议）；`<!-- slide-js … -->` 页内脚本（放映沙箱执行，导出不执行）。
 - deck 块配置每页 chrome：logo / brand / title / meta，文档顶部写一次；deck 块之后**直接写第一页内容，不要紧跟 `---`**（否则 deck 块被单独切成一页，导出多一张空白首页）。
 
-### 11 built-in layouts
+### 15 built-in layouts
 
 | 版式 | 内容约定 |
 |---|---|
 | `cover` | 首页 h1 主标题 + h2 副标题 + 首段导语 |
 | `section` | 一个短标题 + 一句说明，大留白 |
+| `chapter` | 章节隔页：`#` 标题，放映整页居中（2.8.3） |
+| `statement` | 大字主张：`##` 一句话，行长放宽、行距收紧（2.8.3） |
 | `agenda` | 有序列表 3-6 项 `**章名** 说明` |
 | `kpi` | 无序列表 2-6 项 `**数字+单位** 说明` |
+| `stat` | 英雄数字：单个无序项 `**数值** 说明`，单条居中、数字走强调色（2.8.3） |
 | `timeline` | 列表项带年份/日期 `**2019 年** 事件`，3-6 项 |
 | `steps` | 有序列表 3-5 项 `**步骤名** 说明` |
 | `matrix` | 无序列表 3-8 项 `**名称** 说明` |
 | `two-col` | 两个 h2 对半（左论点/右证据） |
+| `table` | 整页表格：整页只有一个 Markdown 表格，表头定标、偶数行淡底（2.8.3） |
 | `figure` | 图片 / Mermaid / 表格为主体的页 |
 | `quote` | 引用块为主体的页，引用后一行可作署名 |
 | `closing` | 末页行动清单，2-8 项 |
@@ -265,7 +269,7 @@ colamd-themes export-slides report.slides.md -t elegant
 colamd-themes check-pdf report.slides.pdf -d report.slides.md
 ```
 
-按内容结构自动分页并推断上述 11 种版式，生成 deck 块与页头块（kicker/chapter 随章节推进）。
+按内容结构自动分页并推断上述 15 种版式，生成 deck 块与页头块（kicker/chapter 随章节推进）。
 
 **内容适配（默认开启，`--no-adapt` 关闭）**：生成时按版式契约补齐 `**行标题**`、kpi 无数字 / timeline 无日期时降级为 matrix、列表超量拆续页（`label: 标题（续）`）、超长段落按句末拆页。项数沿用上游约定（agenda 3-6、kpi 2-6、timeline 3-6、steps 3-5、matrix 3-8、closing 2-8），超出才拆页。
 
@@ -275,7 +279,7 @@ colamd-themes check-pdf report.slides.pdf -d report.slides.md
 
 `ppt`/`to-slides` 是**结构快路径**：只切页打标签，原文逐块照搬，适合短文档。长文档直接走它会产出冗长、未提炼的 deck。此时改用本工作流——**总到分**总结提炼内容、落盘 plan 审阅、按有效内容选版式、一次性生成，不反复拉锯。方法论参考 guizang-ppt-skill：幻灯片只放「观众此刻必须看见的结论、结构和证据」。
 
-**阶段① 总**：通读源文档，产出全局总结（核心结论 2-3 句）+ 叙事弧（Hook 钩子 / Context 定调 / Core 主体 / Shift 转折 / Takeaway 收束）+ 章节划分与页数预算（按 11 版式契约项数与单页容量：≤14 行、每行 ≤46 字估算）。
+**阶段① 总**：通读源文档，产出全局总结（核心结论 2-3 句）+ 叙事弧（Hook 钩子 / Context 定调 / Core 主体 / Shift 转折 / Takeaway 收束）+ 章节划分与页数预算（按 15 版式契约项数与单页容量：≤14 行、每行 ≤46 字估算）。
 
 **阶段② 分**：写 `<name>.plan.md`（与源 md 同目录），逐页规划：
 
@@ -296,7 +300,7 @@ colamd-themes check-pdf report.slides.pdf -d report.slides.md
 ```
 
 - **浓缩规则**：丢弃背景铺垫、过渡段、hedging、不带数字/结论的次要例子；保留结论、数据、证据、直接引语、决策/行动项。超容量先删文案或拆页（`label: 标题（续）`），**不压字号**。
-- **版式选择（按有效内容形状）**：有数字→kpi、有日期→timeline、有序→agenda/steps、无序并列→matrix、双 h2→two-col、图/表/Mermaid→figure、金句→quote、末页行动→closing、单标题+一句→section。
+- **版式选择（按有效内容形状）**：有数字→kpi 或单条 stat、有日期→timeline、有序→agenda/steps、无序并列→matrix、双 h2→two-col、图/Mermaid→figure、整页表格→table、金句→quote、末页行动→closing、单标题+一句→section、`#` 单标题隔页→chapter、`##` 单句主张→statement。
 - **kicker/chapter 去重**：chapter = 跨页稳定的栏目标签；kicker = 本页独一份钩子短句；两者不互相翻译。
 - **节奏**：避免连续 3 页同版式；每 3-4 页插一个 section 呼吸页；cover 开场、closing 收尾。
 
@@ -360,7 +364,7 @@ colamd-themes from-url <URL> -n my-brand --ppt sans   # presets: serif | sans | 
 
 - serif = 上游杂志衬线默认；sans = Notion 气质（无衬线、居中封面）；mono = Writer 气质（等宽标题）。品牌层只派生 `--slide-title-font` / `--slide-mono` / `--slide-title-weight`，版式字号阶梯保持上游默认。
 - **v0.6.1 全量版式令牌**：`from-html` 模板来源提供设计提示（`--sz-*` 字号阶梯 + template.json 的 mood/density/formality/scheme）时，生成 **24 个按页类型定制的令牌**——封面/章节/收页字号阶梯取自模板 display/body 比例，页标题 / KPI / 引言 / kicker / chrome / 页边距按气质（bold/quiet/tech）与密度调校；`--ppt` 不带值时信任按 display 字体自动判定的预设。无设计提示的主题保持仅品牌层输出（向后兼容）。
-- 自定义主题 CSS 在 slides.css 之后加载，`:root` 同权重后到先赢；不要写 `body.theme-custom`（文档契约死选择器）。**2.8.0 令牌清单 31 个**（新增 `--slide-body-size` `--slide-chrome-pad-y` `--slide-chrome-logo-h` `--slide-foot-pad-y` `--slide-img-max-h` `--slide-figure-max-h`，移除 `--slide-page-top-pad-print`）；其中视口派生的 8 个令牌在导出时被平台按纸面（1920×1080 设计空间）钉成固定 px，主题对这些令牌的覆盖只在放映视图生效，纸面恒为上游值。
+- 自定义主题 CSS 在 slides.css 之后加载，`:root` 同权重后到先赢；不要写 `body.theme-custom`（文档契约死选择器）。**2.8.3 令牌清单 31 个**（与 2.8.0 相同；新增 `--slide-body-size` `--slide-chrome-pad-y` `--slide-chrome-logo-h` `--slide-foot-pad-y` `--slide-img-max-h` `--slide-figure-max-h`，移除 `--slide-page-top-pad-print`）；其中视口派生的 8 个令牌在导出时被平台按纸面（1920×1080 设计空间）钉成固定 px，主题对这些令牌的覆盖只在放映视图生效，纸面恒为上游值。
 - 手写主题里的幻灯片规则须遵守：**SLIDE-01** (SHOULD) 只用已知令牌；**SLIDE-02** (MUST_NOT) `.cm-md-page-*` / `.cm-md-slide-*` / `.slide-chrome|foot|ghost` 必须包裹在 `body.presenting` 或 `body.slides-printing` 作用域下（裸写污染编辑视图）；**SLIDE-03** (SHOULD) 标题字体栈含中文字族并以 generic family 结尾。
 - **标题中文回退**：`--slide-title-font` 以 `serif` 结尾时，把 `var(--font-body)` 插到第一个中文衬线族之前（例：`"DM Serif Display", var(--font-body, sans-serif), "Noto Serif SC", "Songti SC", Georgia, serif`）。中文标题跟随文档正文无衬线字体，不再命中 Noto Serif SC / Songti SC / 宋体；Latin 仍用主题 display 字体；中文衬线排在栈首的主题保持原样。DSH 渲染层会自动做同样的插入，手写主题显式写入可让应用放映与 CLI 导出保持一致。
 - 平台需 ≥ 2.7.13 才消费这些令牌（compat 行「幻灯片版式」）；旧平台下令牌惰性。文档式 `export-html` / `export-pdf` 仍是文章排版；需要真正的 16:9 幻灯片 PDF 用 `export-slides` / `ppt`（compat 行「PPT 导出」，要求 lib 暴露 `enterSlidesPrintLayout` / `exitSlidesPrintLayout` 且 ≥ 2.8.0 —— 2.8.0 起导出与放映同标度并整页 zoom 压页，旧平台会给出可操作的升级命令）。
@@ -391,8 +395,9 @@ slide theme (`themes/<slug>.css`) with strict fidelity. Full methodology:
 
 1. **Read the template**: `:root` palette + fonts, then every page section's
    background / title / subtitle / body / object box (padding, radius, shadow).
-2. **Map pages to layouts**: cover / section / agenda / kpi / timeline / steps /
-   matrix / two-col / figure / quote / closing. A mapping supplied by the user
+2. **Map pages to layouts**: cover / section / chapter / statement / agenda / kpi /
+   stat / timeline / steps / matrix / two-col / table / figure / quote / closing.
+   A mapping supplied by the user
    always wins over your own inference; record it in the file header and §1.5.
 3. **Convert**: 26px per em (presenting base `clamp(17px,1.35vw,26px)` @1920×1080);
    template px ÷ 26, taking clamp() landing points at 1920. For inline children,
@@ -469,7 +474,7 @@ once over every theme at the end.
 
 ### 8. Page-level vertical centering
 
-**Pitfall:** The template centers every page (`.slide` = flex column + `justify-content:center`), while upstream only centers cover / section / closing / two-col. **Correct:** single-column layouts get `display:flex; flex-direction:column; justify-content:safe center; min-height:92vh`. Card grids (kpi / matrix / steps / timeline) must keep inline-block flow, so use `flex-wrap:wrap` + `align-content:safe center`, cards `flex:0 0 auto`, every other line `flex:0 0 100%`; also `display:none` the page directive and zero the first line's top padding.
+**Pitfall:** The template centers every page (`.slide` = flex column + `justify-content:center`), while upstream only centers cover / section / chapter / statement / closing / two-col. **Correct:** single-column layouts get `display:flex; flex-direction:column; justify-content:safe center; min-height:92vh`. Card grids (kpi / matrix / steps / timeline / stat) must keep inline-block flow, so use `flex-wrap:wrap` + `align-content:safe center`, cards `flex:0 0 auto`, every other line `flex:0 0 100%`; also `display:none` the page directive and zero the first line's top padding.
 
 ### 9. Per-item color rotation
 
@@ -494,9 +499,9 @@ once over every theme at the end.
 ## Architecture
 
 ```
-Source → Extractor → ThemeStyle → Color System + Pele + Validators → CSS (2.8.0 contract)
+Source → Extractor → ThemeStyle → Color System + Pele + Validators → CSS (2.8.3 contract)
 
 Markdown → Puppeteer + ColaMD renderer → HTML / PDF
 ```
 
-> Export runs the ColaMD 2.x library renderer (`@bytechain.cn/colamd@^2.8.0` ships `dist/lib/colamd-renderer.js` + `colamd.css`); the same CM6 editor as the app runs headless via Puppeteer. Theme CSS is consumed directly as `:root` declarations and `buildExportHTML({ title })` serializes only contract live variables. Generated CSS targets the 2.8.0 contract (variable set unchanged since 2.7.7, machine-readable as `themes/contract.json` in the npm package), so it carries over unchanged. Platform upgrades are handled by a compat layer (`src/compat.ts`): contract drift is reported by `validate` and non-fatally at export, and the renderer API surface is probed at init — upgrades produce actionable diagnostics, not crashes.
+> Export runs the ColaMD 2.x library renderer (`@bytechain.cn/colamd@^2.8.3` ships `dist/lib/colamd-renderer.js` + `colamd.css`); the same CM6 editor as the app runs headless via Puppeteer. Theme CSS is consumed directly as `:root` declarations and `buildExportHTML({ title })` serializes only contract live variables. Generated CSS targets the 2.8.3 contract (variable set unchanged since 2.7.7, machine-readable as `themes/contract.json` in the npm package), so it carries over unchanged. Platform upgrades are handled by a compat layer (`src/compat.ts`): contract drift is reported by `validate` and non-fatally at export, and the renderer API surface is probed at init — upgrades produce actionable diagnostics, not crashes.

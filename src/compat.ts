@@ -2,7 +2,7 @@
  * Platform compatibility layer — decouples this package from the exact
  * @bytechain.cn/colamd (ColaMD-extend) version installed at runtime.
  *
- * The theme pipeline targets the 2.8.0 contract, but the platform keeps
+ * The theme pipeline targets the 2.8.3 contract, but the platform keeps
  * moving (2.7.x stable lines auto-upgrade through the caret range; future
  * minor/prerelease lines may rename APIs or evolve the CSS contract). This
  * module answers two questions at runtime instead of failing cryptically:
@@ -23,18 +23,23 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Contract version this package's themes and validators are written against. */
-export const SUPPORTED_CONTRACT = "2.8.0";
+export const SUPPORTED_CONTRACT = "2.8.3";
 
 /**
- * Contracts we accept as "exact". 2.8.0 and 2.8.2 ship the same contract.json
- * as the 2.7.13 anchor (27 live / 18 dead variables unchanged) — 2.8.0
- * refactored the slide PDF export (1920×1080 paper, per-page zoom fit) and
- * 2.8.2 kept the token surface, so a 2.8.0-authorised theme runs on 2.8.2
- * without a drift warning.
+ * Contracts we accept as "exact". 2.8.0 → 2.8.3 ship the same live/dead
+ * variable set as the 2.7.13 anchor (27 live / 18 dead variables unchanged) —
+ * 2.8.0 refactored the slide PDF export (1920×1080 paper, per-page zoom fit),
+ * 2.8.2 kept the token surface, and 2.8.3 added four slide layouts
+ * (chapter / statement / stat / table) plus the 78 editor hooks. A theme
+ * authorised on 2.8.0 therefore runs on every later patch without a drift
+ * warning. Note: the published 2.8.3 tarball still carries a 2.8.1
+ * contract.json (52 hooks); the variable set is identical either way.
  */
 export const SUPPORTED_CONTRACTS: readonly string[] = Object.freeze([
   "2.8.0",
+  "2.8.1",
   "2.8.2",
+  "2.8.3",
 ]);
 
 /** Minimum platform version with the slide layout system (2.7.13-rc.1+). */
@@ -95,7 +100,7 @@ export interface ColamdCompat {
   slidesExportSupported: boolean;
 }
 
-/** Live variables our themes must be able to set (frozen 2.7.13 anchor). */
+/** Live variables our themes must be able to set (frozen 2.8.3 anchor). */
 const SUPPORTED_LIVE_VARIABLES: readonly string[] = Object.freeze([
   "--bg-color", "--text-color", "--text-secondary", "--text-muted",
   "--border-color", "--link-color", "--code-bg", "--code-block-bg",
@@ -246,7 +251,7 @@ export function formatColamdCompat(compat: ColamdCompat = getColamdCompat()): st
   }
   const contract = compat.contract!;
   if (compat.status === "exact") {
-    return `@bytechain.cn/colamd ${ver}（契约 ${contract.contractVersion}，与主题契约一致）；${slidesLine}`;
+    return `@bytechain.cn/colamd ${ver}（契约 ${contract.contractVersion}，在支持范围内、活变量齐全）；${slidesLine}`;
   }
   const drift = compat.missingLiveVariables.length > 0
     ? `，缺失活变量: ${compat.missingLiveVariables.join(", ")}`

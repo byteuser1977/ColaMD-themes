@@ -588,7 +588,7 @@ export function renderMarkdown(markdown: string, options: ParseOptions = {}): st
 
 /** 一页幻灯片。 */
 export interface Slide {
-  /** 版式名（cover / section / agenda / kpi / timeline / steps / matrix / two-col / figure / quote / closing），空串为默认版式。 */
+  /** 版式名（cover / section / chapter / statement / agenda / kpi / stat / timeline / steps / matrix / two-col / table / figure / quote / closing），空串为默认版式。 */
   layout: string;
   /** 页标题（页首第一个标题行）。 */
   title: string;
@@ -883,7 +883,7 @@ export function deckChrome(slides: readonly Slide[]): DeckChrome {
  * `src/templates` 拷进 `dist/templates`），只在选择器层面做三处映射：
  *   `body.presenting` → `.ct-stage.presenting`、`body.slides-printing` → `.ct-stage.printing`、
  *   `#editor` → `.cm-page`（每页一个纸盒，版式属性挂在盒上）。
- * 这样主题令牌、字号阶梯、chrome/页脚、十一种版式的观感与上游逐字一致。
+ * 这样主题令牌、字号阶梯、chrome/页脚、十五种版式的观感与上游逐字一致。
  */
 
 /** 上游样式表位置（构建后位于 dist/templates/slides.css）。 */
@@ -897,7 +897,7 @@ function loadUpstreamSlidesCss(): string {
     upstreamSlidesCss = readFileSync(UPSTREAM_SLIDES_CSS, "utf8");
   } catch (error) {
     upstreamSlidesCss = "";
-    // 不能静默：少了这份样式表，页标题的 font-family 与十一套版式会整体退化，
+    // 不能静默：少了这份样式表，页标题的 font-family 与十五套版式会整体退化，
     // 最终落到浏览器默认字体（中文 Windows 即宋体）。构建脚本会预先校验，
     // 这里兜住「旧 dist / 手工拷贝缺文件」的运行时场景。
     console.error(
@@ -989,6 +989,20 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
   justify-content: safe center;
 }
 .ct-stage .cm-md-table-widget table { border-collapse: collapse; }
+/* table 版式：上游编辑面是就地编辑的 .cm-md-table-row / .cm-md-table-cell，
+   这里渲染的是真实 <table>，所以按页版式属性再补一份，放映与纸面都能命中。 */
+.ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget { width: 100%; font-size: 0.95em; }
+.ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget th {
+  background: var(--table-header-bg);
+  font-weight: 700;
+  padding: 0.6em 0.9em;
+}
+.ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget td {
+  padding: 0.6em 0.9em;
+}
+.ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
+}
 /* 图形 widget：块级 HTML（内联 SVG）与预渲染的 mermaid，都是一张图占一行。 */
 .ct-stage .cm-md-html-widget,
 .ct-stage .mermaid-svg { line-height: 1; }

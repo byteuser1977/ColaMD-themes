@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.15] - 2026-12-06
+
+### Changed — ColaMD 2.8.3 sync
+
+- **Contract anchor 2.8.3** (`src/compat.ts`): `SUPPORTED_CONTRACT` now reads `2.8.3`; `SUPPORTED_CONTRACTS` accepts `2.8.0`–`2.8.3` (identical 27-live / 18-dead variable set), so a theme authored on 2.8.0 stays `status: "exact"` on every later patch. Dependency bumped to `@bytechain.cn/colamd@^2.8.3`; CLI/validator labels, skill docs, and README follow.
+- **Four new slide layouts** (upstream 2.8.3): `chapter` (`#` divider, centered while presenting), `statement` (`##` claim), `stat` (single hero figure), `table` (full-page table). `src/templates/slides.css` now mirrors upstream 2.8.3 exactly — the table layout targets the inline editor `BlockWrapper` DOM (`.cm-md-table-widget` / `.cm-md-table-row` / `.cm-md-table-cell`), with `:has(.cm-md-slide-table)` for the paper flow and `#editor[data-slide-layout="table"]` for presenting.
+- **DSH preview table styling** (`src/dsh-preview.ts`): the sidebar preview renders real `<table>` cells, so a `[data-slide-layout="table"]` supplement colours `th` / `td` / zebra rows to match the app.
+- **`themes/dashi-theme01-replica.css`**: §8.4 table selectors now cover all three DOMs (presenting layout attribute, paper `:has()`, preview combined class) instead of the previous descendant form which never matched.
+- Layout inference and SLIDES-07 contracts already covered the four layouts; docs (`SKILL.md` + its seven host mirrors, README / README_CN, `docs/slide-theme-replication.md`) now state fifteen built-in layouts.
+
 ## [0.8.14] - 2026-12-05
 
 ### Added — inline HTML in the DSH preview and PDF export

@@ -1,7 +1,7 @@
 # ColaMD Themes — 推荐文案 / Promo Copy
 
 > 用于 DSH 插件社区、awesome-dsh-plugin 讨论帖与社交平台的推荐内容。
-> 所有数字与 API 名均可在仓库中核对（版本 `0.8.14`）。
+> 所有数字与 API 名均可在仓库中核对（版本 `0.8.15`）。
 
 ---
 
@@ -92,7 +92,7 @@ DSH renders Markdown fine, but "readable" is not "deliverable". Turning a note i
 - 预览渲染器（Markdown → 主题 HTML）与 OOXML 写入器都是**自带的**，运行时**不依赖** `@bytechain.cn/colamd`
 - 装到 DSH 里就是一个 bundle：宿主 6 条 HTTP 路由 + 一个 `client.js`
 - 路由全部同源校验：`POST` 只接受 `sec-fetch-site: same-origin` + `Origin` 与 `Host` 一致
-- 契约对齐 `@bytechain.cn/colamd@2.8.2`（`SUPPORTED_CONTRACTS = ["2.8.0", "2.8.2"]`，`status: "exact"`，无漂移告警）
+- 契约对齐 `@bytechain.cn/colamd@2.8.3`（`SUPPORTED_CONTRACTS = ["2.8.0", "2.8.1", "2.8.2", "2.8.3"]`，`status: "exact"`，无漂移告警）；2.8.3 新增 chapter / statement / stat / table 四种幻灯片版式，默认基线全部支持
 
 宿主路由：`/catalog` `/preview` `/render` `/export` `/present` `/selection`（前缀 `/api/bytechain/colamd-themes`）。
 
@@ -193,7 +193,7 @@ description:
 | bruc3van/awesome-dsh-plugin-pro | 作者自荐要求仓库 star > 10 | 跳过（本仓库 1★） |
 | fendouai/awesome-deepseek-harness | `data/*.json` + 生成脚本 | 跳过（近期 PR #134–#144 全部未合并，维护者不活跃） |
 | weekend-project-space/awesome-deepseek-harness-top-500 | 单文件排名榜，只收 top 500 | 跳过（本仓库不在榜内，且只接受维护者自建排名） |
-| npm | `@bytechain.cn/colamd-themes@0.8.14` | 本次发布 |
+| npm | `@bytechain.cn/colamd-themes@0.8.15` | 本次发布 |
 
 ### 各渠道的提交差异（避免重复踩坑）
 

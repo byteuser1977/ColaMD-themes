@@ -48,7 +48,7 @@ const inject = ["skills", "webServer"];
 const PROVIDER = "colamd-themes-bundled";
 const SKILL_NAME = "colamd-themes";
 const DESCRIPTION =
-  "Generate, validate, export, and manage ColaMD 2.8.0 contract CSS themes. " +
+  "Generate, validate, export, and manage ColaMD 2.8.3 contract CSS themes. " +
   "Extract themes from URLs/DOCX/PDF; export Markdown to standalone HTML/PDF.";
 
 /** 客户端与宿主约定的接口前缀。 */
