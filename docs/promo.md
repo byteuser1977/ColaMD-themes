@@ -94,7 +94,7 @@ DSH renders Markdown fine, but "readable" is not "deliverable". Turning a note i
 - 路由全部同源校验：`POST` 只接受 `sec-fetch-site: same-origin` + `Origin` 与 `Host` 一致
 - 契约对齐 `@bytechain.cn/colamd@2.8.3`（`SUPPORTED_CONTRACTS = ["2.8.0", "2.8.1", "2.8.2", "2.8.3"]`，`status: "exact"`，无漂移告警）；2.8.3 新增 chapter / statement / stat / table 四种幻灯片版式，默认基线全部支持
 
-宿主路由：`/catalog` `/preview` `/render` `/export` `/present` `/selection` `/themes/import` `/themes/remove`（前缀 `/api/bytechain/colamd-themes`）；导入的第三方主题落在包内 `themes/custom/`。
+宿主路由：`/catalog` `/preview` `/render` `/export` `/present` `/selection` `/theme-import` `/theme-remove`（前缀 `/api/bytechain/colamd-themes`）；导入的第三方主题落在包内 `themes/custom/`。
 
 ---
 

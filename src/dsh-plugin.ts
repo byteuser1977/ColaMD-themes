@@ -12,8 +12,9 @@
  *      GET  /api/bytechain/colamd-themes/preview    单主题的独立预览 HTML
  *      GET  /api/bytechain/colamd-themes/selection  读取当前选择
  *      POST /api/bytechain/colamd-themes/selection  写入当前选择
- *      POST /api/bytechain/colamd-themes/themes/import  导入第三方主题 CSS
- *      POST /api/bytechain/colamd-themes/themes/remove  删除已导入的主题
+ *      POST /api/bytechain/colamd-themes/theme-import      导入第三方主题 CSS
+ *      POST /api/bytechain/colamd-themes/theme-remove      删除已导入的主题
+ *      （嵌套写法 /themes/import、/themes/remove 作为别名保留）
  *
  * 导入的主题落在包内 `themes/custom/*.css`，与自带主题一起进同一份目录，
  * 预览、导出、选择全部走同一条读取路径。
@@ -773,6 +774,9 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
   mount(`${ROUTE_BASE}/export`, exportHandler);
   mount(`${ROUTE_BASE}/present`, presentHandler);
   mount(`${ROUTE_BASE}/selection`, selectionHandler);
+  mount(`${ROUTE_BASE}/theme-import`, importHandler);
+  mount(`${ROUTE_BASE}/theme-remove`, removeHandler);
+  // 单段路径是主路由（宿主路由表对单段最稳），嵌套写法保留给早期客户端。
   mount(`${ROUTE_BASE}/themes/import`, importHandler);
   mount(`${ROUTE_BASE}/themes/remove`, removeHandler);
 

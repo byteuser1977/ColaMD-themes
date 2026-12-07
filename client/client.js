@@ -226,8 +226,14 @@ window.__ModuleLoader__.load({
 
     let catalogPromise = null;
 
-    function loadCatalog() {
-      if (store.get().status === 'ready' || catalogPromise !== null) return catalogPromise || Promise.resolve();
+    /**
+     * 读取主题目录。
+     *
+     * @param force 忽略「已就绪」短路，强制重扫（导入 / 删除主题后用）。
+     */
+    function loadCatalog(force) {
+      if (catalogPromise !== null) return catalogPromise;
+      if (!force && store.get().status === 'ready') return Promise.resolve();
       store.patch({ status: 'loading', error: '' });
       catalogPromise = fetch(resolveApiUrl(API_BASE + '/catalog'), { headers: { accept: 'application/json' } })
         .then((response) => {
@@ -253,23 +259,54 @@ window.__ModuleLoader__.load({
     /** 导入 / 删除主题后强制重扫目录（宿主侧有 15 秒缓存）。 */
     function refreshCatalog() {
       catalogPromise = null;
-      store.patch({ status: 'idle', error: '' });
-      return loadCatalog();
+      return loadCatalog(true);
     }
 
-    /** 把本地 .css 逐个交给宿主导入；成功后刷新目录，失败项汇总到提示条。 */
+    /**
+     * 打开系统文件选择器拿 .css 文件。
+     *
+     * 用临时 input 而不是面板里的隐藏 input：面板是 Popover（顶层渲染），
+     * 隐藏 input 在部分内核下点不开对话框；而且选完必须先把 FileList 拷成
+     * 数组再重置 value，否则 `input.value = ''` 会把待读的列表一起清空。
+     */
+    function pickCssFiles() {
+      return new Promise((resolve) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.css,text/css';
+        input.multiple = true;
+        input.style.display = 'none';
+        let settled = false;
+        const finish = (files) => {
+          if (settled) return;
+          settled = true;
+          try {
+            input.remove();
+          } catch (error) {
+            /* 元素可能已随卸载移除 */
+          }
+          resolve(files);
+        };
+        input.addEventListener('change', () => finish(Array.from(input.files || [])));
+        input.addEventListener('cancel', () => finish([]));
+        (document.body || document.documentElement).appendChild(input);
+        input.click();
+      });
+    }
+
+    /** 把本地 .css 逐个交给宿主导入；成功后刷新目录并选中，失败项汇总到提示条。 */
     function importThemeFiles(files) {
       const list = Array.from(files || []);
       if (list.length === 0) return Promise.resolve();
       const t = (key) => pick(tDict, key);
       store.patch({ importing: true, notice: '', noticeKind: '' });
-      const ok = [];
+      const imported = [];
       const failed = [];
       const upload = (file) =>
         file
           .text()
           .then((css) =>
-            fetch(resolveApiUrl(API_BASE + '/themes/import'), {
+            fetch(resolveApiUrl(API_BASE + '/theme-import'), {
               method: 'POST',
               headers: { 'content-type': 'application/json', accept: 'application/json' },
               body: JSON.stringify({ name: file.name || '', css: css }),
@@ -279,11 +316,14 @@ window.__ModuleLoader__.load({
             response.json().then(
               (data) => {
                 if (!response.ok) throw new Error((data && (data.hint || data.error)) || 'HTTP ' + response.status);
-                ok.push((data && (data.title || data.theme)) || file.name);
+                imported.push({
+                  id: (data && data.theme) || '',
+                  title: (data && (data.title || data.theme)) || file.name,
+                });
               },
               () => {
                 if (!response.ok) throw new Error('HTTP ' + response.status);
-                ok.push(file.name);
+                imported.push({ id: '', title: file.name });
               }
             )
           )
@@ -292,12 +332,17 @@ window.__ModuleLoader__.load({
           });
       return list
         .reduce((chain, file) => chain.then(() => upload(file)), Promise.resolve())
-        .then(() => (ok.length ? refreshCatalog() : undefined))
+        .then(() => (imported.length > 0 ? refreshCatalog() : undefined))
         .then(() => {
+          // 导入即应用：把最后一个成功的主题设为当前主题，网格与预览立刻跟着变。
+          const last = imported[imported.length - 1];
+          if (last !== undefined && last.id !== '') selectTheme(last.id);
           store.patch({
             importing: false,
             noticeKind: failed.length ? '' : 'ok',
-            notice: failed.length ? t('importFailed') + ' ' + failed.join('; ') : t('importOk') + ' ' + ok.join(' · '),
+            notice: failed.length
+              ? t('importFailed') + ' ' + failed.join('; ')
+              : t('importOk') + ' ' + imported.map((item) => item.title).join(' · '),
           });
         });
     }
@@ -306,7 +351,7 @@ window.__ModuleLoader__.load({
     function removeImportedTheme(id) {
       const t = (key) => pick(tDict, key);
       if (typeof window.confirm === 'function' && !window.confirm(t('removeConfirm'))) return Promise.resolve();
-      return fetch(resolveApiUrl(API_BASE + '/themes/remove'), {
+      return fetch(resolveApiUrl(API_BASE + '/theme-remove'), {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ theme: id }),
@@ -337,7 +382,7 @@ window.__ModuleLoader__.load({
           return response.json();
         })
         .catch((error) => {
-          store.patch({ selected: previous, notice: (error && error.message) || String(error) });
+          store.patch({ selected: previous, noticeKind: '', notice: (error && error.message) || String(error) });
         });
     }
 
@@ -1029,7 +1074,6 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
-      const fileRef = React.useRef(null);
       const header = h(
         'div',
         { className: 'ct-panel-head' },
@@ -1101,23 +1145,12 @@ window.__ModuleLoader__.load({
         },
         header,
         groups,
+        h(Notice, null),
         body,
         h(
           'div',
           { className: 'ct-panel-foot' },
-          h('span', { className: 'ct-foot-hint' }, state.themes.length ? t('hint') + ' · ' + state.themes.length : t('hint')),
-          h('input', {
-            ref: fileRef,
-            type: 'file',
-            accept: '.css,text/css',
-            multiple: true,
-            style: { display: 'none' },
-            onChange: (event) => {
-              const files = event.target.files;
-              event.target.value = '';
-              importThemeFiles(files);
-            },
-          }),
+          h('span', { className: 'ct-foot-hint' }, state.importing ? t('importing') : state.themes.length ? t('hint') + ' · ' + state.themes.length : t('hint')),
           h(
             'button',
             {
@@ -1126,7 +1159,7 @@ window.__ModuleLoader__.load({
               disabled: state.importing,
               title: t('importHint'),
               onClick: () => {
-                if (fileRef.current) fileRef.current.click();
+                pickCssFiles().then((files) => importThemeFiles(files));
               },
             },
             state.importing ? t('importing') : t('importCss')
@@ -1837,6 +1870,8 @@ window.__ModuleLoader__.load({
 }
 .ct-pv-spacer { flex: 1; }
 .ct-notice-ok { color: var(--ct-brand); }
+/* 面板里的提示条：允许换行，长错误信息不至于被裁成一句省略号。 */
+.ct-panel > .ct-notice { max-width: 100%; white-space: normal; line-height: 1.45; word-break: break-word; }
 .ct-pv-btn { width: 22px; height: 22px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px; line-height: 1; color: var(--ct-ink); border: 1px solid var(--ct-line); background: transparent; }
 .ct-pv-btn:hover { background: color-mix(in srgb, var(--ct-ink) 10%, transparent); }
 .ct-pv-btn-on { background: color-mix(in srgb, var(--ct-ink) 16%, transparent); }

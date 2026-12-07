@@ -6,7 +6,7 @@
 ### ✨ Added — import your own CSS themes
 - The DSH theme panel footer now has an **Import theme** button: pick one or more local `.css` files and they are copied into the package's `themes/custom/`, appear in the grid immediately with an “Imported” badge (default thumbnail), and work across preview, fullscreen and every export format — no rebuild, no CLI round-trip.
 - The picker gains an **Imported** group filter; imported themes are listed ahead of the bundled ones, and the `×` on a card removes one (the current selection falls back to the default theme).
-- Host routes `POST /api/bytechain/colamd-themes/themes/import` (`{ name?, css }`, 1 MB) and `POST …/themes/remove` (`{ theme }`). Unparseable CSS or a stylesheet without `:root` is rejected; contract drift (dead variables, `pt` units) only comes back as `warnings`, so older third-party themes still import.
+- Host routes `POST /api/bytechain/colamd-themes/theme-import` (`{ name?, css }`, 1 MB) and `POST …/theme-remove` (`{ theme }`); the nested `/themes/import` and `/themes/remove` paths stay as aliases. Unparseable CSS or a stylesheet without `:root` is rejected; contract drift (dead variables, `pt` units) only comes back as `warnings`, so older third-party themes still import.
 
 ### 📦 Install
 ```bash
