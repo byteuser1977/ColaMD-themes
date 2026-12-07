@@ -12,6 +12,11 @@
  *      GET  /api/bytechain/colamd-themes/preview    单主题的独立预览 HTML
  *      GET  /api/bytechain/colamd-themes/selection  读取当前选择
  *      POST /api/bytechain/colamd-themes/selection  写入当前选择
+ *      POST /api/bytechain/colamd-themes/themes/import  导入第三方主题 CSS
+ *      POST /api/bytechain/colamd-themes/themes/remove  删除已导入的主题
+ *
+ * 导入的主题落在包内 `themes/custom/*.css`，与自带主题一起进同一份目录，
+ * 预览、导出、选择全部走同一条读取路径。
  *
  * 预览 HTML 自带小型 Markdown 渲染器，不依赖 ColaMD 平台渲染器（那个包只是
  * 开发依赖，安装到 DSH 后并不存在），因此「装好即可预览」。
@@ -19,12 +24,12 @@
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { loadThemeCatalog, themesDirFrom, type ThemeEntry } from "./dsh-theme-catalog.js";
+import { loadThemeCatalog, themeFilePath, themesDirFrom, invalidateThemeCatalog, type ThemeEntry } from "./dsh-theme-catalog.js";
 import {
   preRenderMermaidBlocks,
   renderPresentDocument,
@@ -35,6 +40,7 @@ import {
 } from "./dsh-preview.js";
 import { exportDocument } from "./dsh-export.js";
 import { inlineLocalImages } from "./dsh-assets.js";
+import { validateThemeCss } from "./validators.js";
 
 // Ambient shape of the host-provided skill service lives in
 // src/types/dsh-skill.d.ts — the package is never installed at build time.
@@ -55,6 +61,10 @@ const DESCRIPTION =
 const ROUTE_BASE = "/api/bytechain/colamd-themes";
 /** 选择结果落盘位置：与 CLI 的 ~/.colamd-themes/config.json 并列，互不覆盖。 */
 const UI_STATE_FILE = path.join(homedir(), ".colamd-themes", "dsh-ui.json");
+/** 单个导入样式表的上限（与 CLI 的 1 MB 主题上限一致）。 */
+const IMPORT_CSS_LIMIT = 1024 * 1024;
+/** 导入主题的子目录名：`themes/custom/`，与自带主题一起被目录扫描。 */
+const CUSTOM_THEMES_SUBDIR = "custom";
 /** 预览 HTML 的进程内缓存时长。 */
 const PREVIEW_CACHE_MS = 20_000;
 /** 文档渲染接口的请求体上限（Markdown 全文，默认 4 MiB）。 */
@@ -264,14 +274,17 @@ interface PreviewCacheEntry {
 
 function createRoutes(ctx: DshPluginContext): (() => void)[] {
   const themesDir = themesDirFrom(import.meta.url);
+  const customThemesDir = path.join(themesDir, CUSTOM_THEMES_SUBDIR);
   const previewCache = new Map<string, PreviewCacheEntry>();
+  /** 主题目录 = 仓库自带主题 + `core/` 内置 + `custom/` 导入。 */
+  const loadEntries = (): Promise<ThemeEntry[]> => loadThemeCatalog(themesDir);
 
   /** 取主题样式表全文；id 先过目录白名单，避免路径穿越。 */
   const readThemeCss = async (entries: ThemeEntry[], id: string): Promise<string | undefined> => {
     const found = entries.find((entry) => entry.id === id);
     if (found === undefined) return undefined;
     try {
-      return await readFile(path.join(themesDir, found.file), "utf8");
+      return await readFile(themeFilePath(found, themesDir), "utf8");
     } catch {
       return undefined;
     }
@@ -283,7 +296,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       response.end();
       return;
     }
-    const entries = await loadThemeCatalog(themesDir);
+    const entries = await loadEntries();
     const stored = await readUiState();
     sendJson(response, 200, {
       ok: true,
@@ -321,14 +334,14 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 400, { ok: false, error: "bad-theme" });
       return;
     }
-    const entries = await loadThemeCatalog(themesDir);
+    const entries = await loadEntries();
     const entry = entries.find((item) => item.id === id);
     if (entry === undefined) {
       sendJson(response, 404, { ok: false, error: "unknown-theme", theme: id });
       return;
     }
 
-    const cssPath = path.join(themesDir, entry.file);
+    const cssPath = themeFilePath(entry, themesDir);
     let mtimeMs = 0;
     try {
       mtimeMs = (await stat(cssPath)).mtimeMs;
@@ -363,7 +376,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
   const selectionHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const method = request.method ?? "GET";
     if (method === "GET" || method === "HEAD") {
-      const entries = await loadThemeCatalog(themesDir);
+      const entries = await loadEntries();
       const stored = await readUiState();
       sendJson(response, 200, { ok: true, selected: resolveSelection(entries, stored) });
       return;
@@ -386,13 +399,126 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 400, { ok: false, error: "missing-theme" });
       return;
     }
-    const entries = await loadThemeCatalog(themesDir);
+    const entries = await loadEntries();
     if (!entries.some((entry) => entry.id === theme)) {
       sendJson(response, 404, { ok: false, error: "unknown-theme", theme });
       return;
     }
     await writeUiState({ theme });
     sendJson(response, 200, { ok: true, selected: theme });
+  };
+
+  /** 由文件名推导稳定的主题 id：只留 URL 安全字符，避免路径穿越与非法键名。 */
+  const themeIdFrom = (raw: string | undefined): string =>
+    (raw ?? "")
+      .replace(/\.css$/i, "")
+      .trim()
+      .replace(/[^A-Za-z0-9._-]+/g, "-")
+      .replace(/^[-.]+|[-.]+$/g, "")
+      .slice(0, 48);
+
+  /**
+   * 导入第三方主题：请求体 `{ name?, css }`，样式表落到 ~/.colamd-themes/themes/<id>.css。
+   *
+   * 只挡「不像一份主题」的输入（解析失败 / 没有 :root / 与自带主题重名）；契约偏差
+   * （死变量、pt 单位等）作为 warnings 回传但不阻止导入——第三方主题常按旧契约写。
+   */
+  const importHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    if (request.method !== "POST") {
+      response.writeHead(405, { allow: "POST" });
+      response.end();
+      return;
+    }
+    if (!isSameOrigin(request)) {
+      sendJson(response, 403, { ok: false, error: "untrusted-origin" });
+      return;
+    }
+    const body = await readJsonBody(request, IMPORT_CSS_LIMIT + 64 * 1024);
+    const payload =
+      typeof body === "object" && body !== null ? (body as { name?: unknown; css?: unknown }) : {};
+    const css = typeof payload.css === "string" ? payload.css.replace(/^\uFEFF/, "") : undefined;
+    if (css === undefined || css.trim().length < 10) {
+      sendJson(response, 400, { ok: false, error: "missing-css" });
+      return;
+    }
+    let issues: ReturnType<typeof validateThemeCss>;
+    try {
+      issues = validateThemeCss(css);
+    } catch {
+      sendJson(response, 400, { ok: false, error: "bad-css" });
+      return;
+    }
+    if (issues.some((issue) => issue.ruleId === "CSS-05")) {
+      sendJson(response, 400, { ok: false, error: "missing-root", hint: "主题变量需声明在 :root 上" });
+      return;
+    }
+    const id =
+      themeIdFrom(typeof payload.name === "string" ? payload.name : undefined) || `imported-${Date.now().toString(36)}`;
+    const entries = await loadEntries();
+    const existing = entries.find((entry) => entry.id === id);
+    if (existing !== undefined && existing.group !== "custom") {
+      sendJson(response, 409, { ok: false, error: "theme-exists", theme: id, hint: "换一个文件名再导入，内置主题不能被覆盖" });
+      return;
+    }
+    try {
+      await mkdir(customThemesDir, { recursive: true });
+      await writeFile(path.join(customThemesDir, `${id}.css`), css, "utf8");
+    } catch (e) {
+      sendJson(response, 500, { ok: false, error: "write-failed", message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    invalidateThemeCatalog();
+    const saved = (await loadEntries()).find((entry) => entry.id === id);
+    sendJson(response, 200, {
+      ok: true,
+      theme: id,
+      title: saved?.title ?? id,
+      subtitle: saved?.subtitle ?? "",
+      warnings: issues.slice(0, 12).map((issue) => ({ ruleId: issue.ruleId, level: issue.level, message: issue.message })),
+      warningCount: issues.length,
+    });
+  };
+
+  /** 删除一个导入的主题；选中项被删时回落到默认选择。 */
+  const removeHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    if (request.method !== "POST") {
+      response.writeHead(405, { allow: "POST" });
+      response.end();
+      return;
+    }
+    if (!isSameOrigin(request)) {
+      sendJson(response, 403, { ok: false, error: "untrusted-origin" });
+      return;
+    }
+    const body = await readJsonBody(request);
+    const theme =
+      typeof body === "object" && body !== null && typeof (body as { theme?: unknown }).theme === "string"
+        ? (body as { theme: string }).theme
+        : undefined;
+    if (theme === undefined) {
+      sendJson(response, 400, { ok: false, error: "missing-theme" });
+      return;
+    }
+    const entry = (await loadEntries()).find((item) => item.id === theme);
+    if (entry === undefined) {
+      sendJson(response, 404, { ok: false, error: "unknown-theme", theme });
+      return;
+    }
+    if (entry.group !== "custom") {
+      sendJson(response, 400, { ok: false, error: "not-imported", theme });
+      return;
+    }
+    try {
+      await unlink(themeFilePath(entry, themesDir));
+    } catch (e) {
+      sendJson(response, 500, { ok: false, error: "delete-failed", message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    invalidateThemeCatalog();
+    const stored = await readUiState();
+    if (stored.theme === theme) await writeUiState({});
+    const entries = await loadEntries();
+    sendJson(response, 200, { ok: true, selected: resolveSelection(entries, await readUiState()) });
   };
 
   /**
@@ -418,7 +544,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 400, { ok: false, error: "missing-markdown" });
       return;
     }
-    const entries = await loadThemeCatalog(themesDir);
+    const entries = await loadEntries();
     const requested = typeof payload.theme === "string" && /^[A-Za-z0-9._-]+$/.test(payload.theme) ? payload.theme : undefined;
     const id =
       requested !== undefined && entries.some((entry) => entry.id === requested)
@@ -484,7 +610,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 400, { ok: false, error: "bad-format" });
       return;
     }
-    const entries = await loadThemeCatalog(themesDir);
+    const entries = await loadEntries();
     const requested = typeof payload.theme === "string" && /^[A-Za-z0-9._-]+$/.test(payload.theme) ? payload.theme : undefined;
     const id =
       requested !== undefined && entries.some((entry) => entry.id === requested)
@@ -537,7 +663,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
         return;
       }
       // 无 token：给主题预览页签用，按当前选择现渲染示例文档。
-      const entries = await loadThemeCatalog(themesDir);
+      const entries = await loadEntries();
       const requested =
         url.searchParams.get("theme") !== null && /^[A-Za-z0-9._-]+$/.test(url.searchParams.get("theme") as string)
           ? (url.searchParams.get("theme") as string)
@@ -575,7 +701,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       return;
     }
     const mode = payload.mode === "slides" ? "slides" : "document";
-    const entries = await loadThemeCatalog(themesDir);
+    const entries = await loadEntries();
     const requested = typeof payload.theme === "string" && /^[A-Za-z0-9._-]+$/.test(payload.theme) ? payload.theme : undefined;
     const id =
       requested !== undefined && entries.some((entry) => entry.id === requested)
@@ -647,6 +773,8 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
   mount(`${ROUTE_BASE}/export`, exportHandler);
   mount(`${ROUTE_BASE}/present`, presentHandler);
   mount(`${ROUTE_BASE}/selection`, selectionHandler);
+  mount(`${ROUTE_BASE}/themes/import`, importHandler);
+  mount(`${ROUTE_BASE}/themes/remove`, removeHandler);
 
   return disposers;
 }

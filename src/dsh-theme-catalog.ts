@@ -30,6 +30,12 @@ export interface ThemeTokens {
   border: string;
 }
 
+/**
+ * 来源分组：`local` 为本仓库生成的主题，`core` 为 ColaMD-extend 内置主题，
+ * `custom` 为用户在 DSH 面板里导入的第三方样式（落在 `themes/custom/`）。
+ */
+export type ThemeGroup = "local" | "core" | "custom";
+
 /** 一张主题的目录条目。 */
 export interface ThemeEntry {
   /** 文件名（不含 .css），也是选择与预览 URL 的稳定 id。 */
@@ -50,9 +56,9 @@ export interface ThemeEntry {
   size: number;
   /** 命中搜索用的可检索文本（小写）。 */
   search: string;
-  /** 来源分组：`local` 为本仓库生成的主题，`core` 为 ColaMD-extend 内置主题。 */
-  group: "local" | "core";
-  /** 相对 `themes/` 的文件名（core 主题在 `core/` 子目录里）。 */
+  /** 来源分组。 */
+  group: ThemeGroup;
+  /** 相对 `themes/` 的文件名（core / custom 主题在各自子目录里）。 */
   file: string;
 }
 
@@ -305,7 +311,7 @@ export function parseThemeCss(
   id: string,
   css: string,
   size: number,
-  group: "local" | "core" = "local",
+  group: ThemeGroup = "local",
   file: string = `${id}.css`
 ): ThemeEntry {
   const tokens = collectTokens(css);
@@ -348,7 +354,7 @@ export function parseThemeCss(
     entry.description,
     entry.tone,
     entry.accent,
-    group === "core" ? "colamd 内置 builtin core" : "local 生成",
+    group === "core" ? "colamd 内置 builtin core" : group === "custom" ? "custom 导入 imported" : "local 生成",
   ]
     .join(" ")
     .toLowerCase();
@@ -360,11 +366,16 @@ export function themesDirFrom(moduleUrl: string): string {
   return path.resolve(path.dirname(fileURLToPath(moduleUrl)), "..", "themes");
 }
 
+/** 主题样式表的绝对路径（相对 `themes/`，含 `core/` / `custom/` 子目录）。 */
+export function themeFilePath(entry: ThemeEntry, catalogDir: string): string {
+  return path.resolve(catalogDir, entry.file);
+}
+
 /**
  * 读取并解析整个主题目录。
  *
- * @param dir 主题目录绝对路径。
- * @returns 按名字排序的条目；目录不存在时返回空数组。
+ * @param dir 主题目录绝对路径（仓库自带主题，另有 `core/` 与 `custom/` 子目录）。
+ * @returns 按分组与名字排序的条目；目录不存在时跳过该目录。
  */
 export async function loadThemeCatalog(dir: string): Promise<ThemeEntry[]> {
   const now = Date.now();
@@ -372,8 +383,8 @@ export async function loadThemeCatalog(dir: string): Promise<ThemeEntry[]> {
   if (inflight !== undefined && inflight.dir === dir) return inflight.promise;
 
   const promise = (async () => {
-    /** 顶层是本仓库生成的主题（group=local），`core/` 里是 ColaMD-extend 内置主题（group=core）。 */
-    const scan = async (sub: string, group: "local" | "core", prefix: string): Promise<ThemeEntry[]> => {
+    /** 一次扫描一个子目录：`core/` 是 ColaMD-extend 内置主题，`custom/` 是面板导入的主题。 */
+    const scan = async (sub: string, group: ThemeGroup): Promise<ThemeEntry[]> => {
       let names: string[];
       try {
         names = await readdir(path.join(dir, sub));
@@ -390,9 +401,8 @@ export async function loadThemeCatalog(dir: string): Promise<ThemeEntry[]> {
           const full = path.join(dir, sub, file);
           try {
             const [css, info] = await Promise.all([readFile(full, "utf8"), stat(full)]);
-            const id = `${prefix}${base}`;
             const rel = sub === "" ? file : `${sub}/${file}`;
-            return parseThemeCss(id, css, info.size, group, rel);
+            return parseThemeCss(base, css, info.size, group, rel);
           } catch {
             return undefined;
           }
@@ -401,11 +411,22 @@ export async function loadThemeCatalog(dir: string): Promise<ThemeEntry[]> {
       return entries.filter((entry): entry is ThemeEntry => entry !== undefined);
     };
 
-    // core 主题文件名本身已带 `colamd-` 前缀，id 直接用文件名，避免与本地主题重名。
-    const [local, core] = await Promise.all([scan("", "local", ""), scan("core", "core", "")]);
-    const list = [...local, ...core];
+    const [local, core, custom] = await Promise.all([
+      scan("", "local"),
+      scan("core", "core"),
+      scan("custom", "custom"),
+    ]);
+    // 导入主题排在前面：用户自己带的样式最需要被看见；同名时以导入的为准。
+    const list: ThemeEntry[] = [];
+    const seen = new Set<string>();
+    for (const entry of [...custom, ...local, ...core]) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      list.push(entry);
+    }
+    const rank: Record<ThemeGroup, number> = { custom: 0, local: 1, core: 2 };
     list.sort((left, right) => {
-      if (left.group !== right.group) return left.group === "local" ? -1 : 1;
+      if (left.group !== right.group) return rank[left.group] - rank[right.group];
       return left.title.localeCompare(right.title, "zh-Hans-CN");
     });
     cache = { dir, at: Date.now(), entries: list };

@@ -242,7 +242,8 @@ npm run build:skills -- dsh
 
 - **相对图片** — `![](assets/白板.jpg)` 会在宿主侧按当前文档的地址（`props.absolutePath` / `props.resourceAddress`）解析：预览、全屏与 PDF 导出都把本地图片内联成 data URL，shadow DOM 里不再出现图片 404；相对路径支持 `../` 父目录、`<带空格路径>` 与 `?v=1#frag` 查询串，远程图片保持原样，绝对路径与 `file://` 来源同样支持，单文件上限 24 MB
 - **行内 HTML** — 预览与 PDF 会透传常用行内标签（`img` / `br` / `sub` / `sup` / `code` / `b` / `i` / `a` 等）并按标签白名单保留属性，所以 README 首屏与 69 套主题画廊那类 `<img …><br><sub><code>…` 表格不再显示成字面标签；`style`、`on*` 与脚本伪协议会被丢弃，代码里的标签仍保持转义
-- **选主题** — 输入框工具行的 **主题** 胶囊点开是全部主题的卡片网格，每张缩略图都用该主题自己的种子色绘制，深浅与色温一眼可辨；面板带搜索框与「全部 / 浅色 / 深色 / 暖调 / 冷调」分组，选卡即写入选择，侧边栏预览立刻重渲染
+- **选主题** — 输入框工具行的 **主题** 胶囊点开是全部主题的卡片网格，每张缩略图都用该主题自己的种子色绘制，深浅与色温一眼可辨；面板带搜索框与「全部 / 浅色 / 深色 / 暖调 / 冷调 / 内置 / 导入」分组，选卡即写入选择，侧边栏预览立刻重渲染
+- **导入第三方主题** — 面板底部的 **导入主题** 可多选本地 `.css`：文件经 `POST /themes/import` 复制到包内 `themes/custom/`，随即出现在网格里（角标「导入」、排在自带主题之前，缩略图用默认图标绘制），预览 / 全屏 / 导出与内置主题走同一条读取链。只拒收解析失败、没有 `:root` 或与自带主题重名的文件，死变量之类契约偏差只作为 warnings 回传；卡片角的 `×` 删除导入主题（`POST /themes/remove`），删掉当前选中项时自动回落到默认主题
 - **侧边栏预览** — `colamd-themes-preview` 页签用 iframe 承载所选主题的示例文档，支持 ‹ › 逐主题切换、窄栏 / 宽栏与重新加载；选择变化时经 `v=` 时间戳强制刷新
 - **Markdown 就地渲染** — 右侧边栏打开 Markdown（`md` / `markdown` / `mdx`）时，渲染器下拉里可选「ColaMD 主题」（渲染器 id `@bytechain.cn/colamd-themes/document`，注册在 `documentPreviews`）。正文由宿主 `POST /render` 渲染成主题片段挂进 shadow root：`renderThemeFragment` 把主题的 `:root` 改成 `:host`、把独立文档的 `body` 层压平，主题样式既不外泄也不需要导出 HTML 或另开浏览器。文档标题栏的主题胶囊点开是与输入框同一套「搜索 + 分类分组」面板，选中后正文就地重渲染，并与托盘胶囊、侧边栏预览页签保持同步
 - **幻灯片模式** — 「文稿 / 幻灯片」胶囊把预览切到上游 ColaMD-extend 的 deck 契约：`---` 分页，页首可写 `<!-- slide: <layout>` 多行块（带 `kicker:` / `label:` / `chapter:` 字段），deck 级用 `<!-- deck-brand: … -->` 一类指令。十五种版式（`cover / section / chapter / statement / agenda / kpi / stat / timeline / steps / matrix / two-col / table / figure / quote / closing`）按上游 `slides.css` 排版——kicker 在标题上、标题后第一段为导语。渲染层不再注入页眉/页脚，deck 的 `logo / brand / title / meta` 只作元数据；纸面与分页预览把 8 个视口派生的 `--slide-*` 令牌按 1920×1080 设计空间钉成固定 px，正文基准取主题编辑字号（pink-script-dark 为 16px），全屏放映沿用同一字号阶梯。页数与 `---` 一一对应，单页装不下时对整页内容做 `zoom` 等比收敛，不再二次分页；标题字体原样保留主题的 `--slide-title-font`，不再插入 `var(--font-body)`
@@ -264,6 +265,8 @@ npm run build:skills -- dsh
 | `/preview` | GET `?theme=&mode=&width=` | 独立预览 HTML（20 秒 mtime 缓存；width 320–1600） |
 | `/render` | POST `{markdown, theme?, mode?}` ≤4 MiB | 供 shadow DOM 挂载的主题片段；theme 缺省或无效时回落当前选择 |
 | `/selection` | GET / POST `{theme}` | 读 / 写 UI 选择——持久化到 `~/.colamd-themes/dsh-ui.json`，按目录校验（未知 id 回退 `elegant`） |
+| `/themes/import` | POST `{name?, css}` ≤1 MB | 导入第三方主题：`{name}.css` 写入包内 `themes/custom/`，与自带主题一起进目录（group `custom`）；解析失败 / 无 `:root` 返回 400，与自带主题重名返回 409，契约偏差以 `warnings` 回传 |
+| `/themes/remove` | POST `{theme}` | 删除一个导入主题；删的是当前选择时回传回落后的 `selected`；非导入主题返回 400 `not-imported` |
 | `/export` | POST `{format, mode?, markdown, theme?, title?}` | 二进制下载（`pdf` / `docx` / `pptx`）；文件名经 RFC 5987 `content-disposition` 回传；缺 Chromium 时返回 503 并附可操作提示 |
 | `/present` | GET `?token=` · GET `?theme=&mode=` · POST | 全屏交付：POST 把渲染结果按 UUID token 存入内存（10 分钟 TTL、最多 24 份）并返回 `{ ok, url }`；无 token 的 GET 按当前主题现渲染示例稿给预览页签 |
 

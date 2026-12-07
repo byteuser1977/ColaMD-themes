@@ -40,7 +40,17 @@ window.__ModuleLoader__.load({
       groupCool: '冷调',
       groupNeutral: '中性',
       groupCore: '内置',
+      groupCustom: '导入',
       badgeCore: '内置',
+      badgeCustom: '导入',
+      importCss: '导入主题',
+      importing: '正在导入…',
+      importHint: '选择第三方 ColaMD 主题 .css 文件，导入到 themes/custom 后出现在上方网格',
+      importOk: '已导入',
+      importFailed: '导入失败',
+      removeTheme: '删除导入的主题',
+      removeConfirm: '删除这个导入的主题？',
+      removeFailed: '删除失败',
       empty: '没有匹配的主题',
       loading: '正在读取主题目录…',
       failed: '主题目录加载失败',
@@ -89,7 +99,17 @@ window.__ModuleLoader__.load({
       groupCool: 'Cool',
       groupNeutral: 'Neutral',
       groupCore: 'Built-in',
+      groupCustom: 'Imported',
       badgeCore: 'Built-in',
+      badgeCustom: 'Imported',
+      importCss: 'Import theme',
+      importing: 'Importing…',
+      importHint: 'Pick a third-party ColaMD theme .css file; it is copied into themes/custom and listed above',
+      importOk: 'Imported',
+      importFailed: 'Import failed',
+      removeTheme: 'Remove the imported theme',
+      removeConfirm: 'Remove this imported theme?',
+      removeFailed: 'Remove failed',
       empty: 'No matching themes',
       loading: 'Loading theme catalog…',
       failed: 'Failed to load the theme catalog',
@@ -151,6 +171,8 @@ window.__ModuleLoader__.load({
         group: 'all',
         open: false,
         notice: '',
+        noticeKind: '',
+        importing: false,
         mode: 'document',
         exporting: '',
         presentUrl: '',
@@ -187,11 +209,19 @@ window.__ModuleLoader__.load({
       const text = state.notice;
       React.useEffect(() => {
         if (!text) return undefined;
-        const timer = setTimeout(() => store.patch({ notice: '' }), 6000);
+        const timer = setTimeout(() => store.patch({ notice: '', noticeKind: '' }), 6000);
         return () => clearTimeout(timer);
       }, [text]);
       if (!text) return null;
-      return h('span', { className: 'ct-notice', 'data-colamd-notice': '', title: text }, text);
+      return h(
+        'span',
+        {
+          className: state.noticeKind === 'ok' ? 'ct-notice ct-notice-ok' : 'ct-notice',
+          'data-colamd-notice': '',
+          title: text,
+        },
+        text
+      );
     }
 
     let catalogPromise = null;
@@ -218,6 +248,77 @@ window.__ModuleLoader__.load({
           catalogPromise = null;
         });
       return catalogPromise;
+    }
+
+    /** 导入 / 删除主题后强制重扫目录（宿主侧有 15 秒缓存）。 */
+    function refreshCatalog() {
+      catalogPromise = null;
+      store.patch({ status: 'idle', error: '' });
+      return loadCatalog();
+    }
+
+    /** 把本地 .css 逐个交给宿主导入；成功后刷新目录，失败项汇总到提示条。 */
+    function importThemeFiles(files) {
+      const list = Array.from(files || []);
+      if (list.length === 0) return Promise.resolve();
+      const t = (key) => pick(tDict, key);
+      store.patch({ importing: true, notice: '', noticeKind: '' });
+      const ok = [];
+      const failed = [];
+      const upload = (file) =>
+        file
+          .text()
+          .then((css) =>
+            fetch(resolveApiUrl(API_BASE + '/themes/import'), {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', accept: 'application/json' },
+              body: JSON.stringify({ name: file.name || '', css: css }),
+            })
+          )
+          .then((response) =>
+            response.json().then(
+              (data) => {
+                if (!response.ok) throw new Error((data && (data.hint || data.error)) || 'HTTP ' + response.status);
+                ok.push((data && (data.title || data.theme)) || file.name);
+              },
+              () => {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                ok.push(file.name);
+              }
+            )
+          )
+          .catch((error) => {
+            failed.push((file.name || '?') + '：' + ((error && error.message) || error));
+          });
+      return list
+        .reduce((chain, file) => chain.then(() => upload(file)), Promise.resolve())
+        .then(() => (ok.length ? refreshCatalog() : undefined))
+        .then(() => {
+          store.patch({
+            importing: false,
+            noticeKind: failed.length ? '' : 'ok',
+            notice: failed.length ? t('importFailed') + ' ' + failed.join('; ') : t('importOk') + ' ' + ok.join(' · '),
+          });
+        });
+    }
+
+    /** 删除一个导入的主题；选中项被删时宿主会给出回落后的选择。 */
+    function removeImportedTheme(id) {
+      const t = (key) => pick(tDict, key);
+      if (typeof window.confirm === 'function' && !window.confirm(t('removeConfirm'))) return Promise.resolve();
+      return fetch(resolveApiUrl(API_BASE + '/themes/remove'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ theme: id }),
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.json();
+        })
+        .then(() => refreshCatalog())
+        .catch((error) => {
+          store.patch({ noticeKind: '', notice: t('removeFailed') + ' ' + ((error && error.message) || error) });
+        });
     }
 
     /** 宿主句柄：`apply` 时捕获，供非组件代码（如卡片点击）打开侧边栏。 */
@@ -631,6 +732,7 @@ window.__ModuleLoader__.load({
 
     function matchesGroup(theme, group) {
       if (group === 'core') return theme.group === 'core';
+      if (group === 'custom') return theme.group === 'custom';
       if (group === 'light' || group === 'dark') return theme.tone === group;
       if (group === 'warm' || group === 'cool') return theme.accent === group;
       return true;
@@ -830,18 +932,26 @@ window.__ModuleLoader__.load({
         { id: 'warm', label: t('groupWarm') },
         { id: 'cool', label: t('groupCool') },
         { id: 'core', label: t('groupCore') },
+        { id: 'custom', label: t('groupCustom') },
       ];
     }
 
     function ThemeCard(props) {
       const theme = props.theme;
       const active = theme.id === props.selected;
+      /* 卡片用 div + role=button：自定义主题的角上有「删除」按钮，button 不能嵌套 button。 */
       return h(
-        'button',
+        'div',
         {
-          type: 'button',
+          role: 'button',
+          tabIndex: 0,
           className: active ? 'ct-card ct-card-active' : 'ct-card',
           onClick: () => props.onPick(theme.id),
+          onKeyDown: (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            props.onPick(theme.id);
+          },
           title: [theme.title, theme.subtitle, theme.description].filter(Boolean).join(' · '),
           'aria-pressed': active ? 'true' : 'false',
         },
@@ -852,8 +962,26 @@ window.__ModuleLoader__.load({
           h('span', { className: 'ct-card-name' }, theme.title),
           h('span', { className: 'ct-card-sub' }, theme.subtitle || props.sub || '')
         ),
-        theme.group === 'core'
+        theme.group === 'custom'
+          ? h('span', { className: 'ct-card-badge ct-card-badge-custom' }, props.badgeCustom || 'custom')
+          : theme.group === 'core'
           ? h('span', { className: 'ct-card-badge' }, props.badge || 'core')
+          : null,
+        theme.group === 'custom'
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'ct-card-remove',
+                title: props.removeLabel,
+                'aria-label': props.removeLabel,
+                onClick: (event) => {
+                  event.stopPropagation();
+                  props.onRemove(theme.id);
+                },
+              },
+              '×'
+            )
           : null,
         active ? h('span', { className: 'ct-card-check' }, '✓') : null
       );
@@ -901,6 +1029,7 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
+      const fileRef = React.useRef(null);
       const header = h(
         'div',
         { className: 'ct-panel-head' },
@@ -949,8 +1078,11 @@ window.__ModuleLoader__.load({
               theme: theme,
               sub: toneLabel(t, theme),
               badge: t('badgeCore'),
+              badgeCustom: t('badgeCustom'),
+              removeLabel: t('removeTheme'),
               selected: state.selected,
               onPick: pickTheme,
+              onRemove: removeImportedTheme,
             })
           )
         );
@@ -974,6 +1106,31 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'ct-panel-foot' },
           h('span', { className: 'ct-foot-hint' }, state.themes.length ? t('hint') + ' · ' + state.themes.length : t('hint')),
+          h('input', {
+            ref: fileRef,
+            type: 'file',
+            accept: '.css,text/css',
+            multiple: true,
+            style: { display: 'none' },
+            onChange: (event) => {
+              const files = event.target.files;
+              event.target.value = '';
+              importThemeFiles(files);
+            },
+          }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'ct-foot-action',
+              disabled: state.importing,
+              title: t('importHint'),
+              onClick: () => {
+                if (fileRef.current) fileRef.current.click();
+              },
+            },
+            state.importing ? t('importing') : t('importCss')
+          ),
           h(
             'button',
             {
@@ -1590,6 +1747,7 @@ window.__ModuleLoader__.load({
   transition: border-color .14s ease, transform .14s ease, background .14s ease;
 }
 .ct-card:hover { border-color: var(--ct-line-strong); transform: translateY(-1px); }
+.ct-card:focus-visible { outline: 2px solid var(--ct-brand); outline-offset: 1px; }
 .ct-card-active { border-color: var(--ct-brand); background: var(--ct-layer-2); }
 .ct-card-meta { display: flex; flex-direction: column; gap: 1px; padding: 0 2px 1px; }
 .ct-card-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1608,6 +1766,17 @@ window.__ModuleLoader__.load({
   background: color-mix(in srgb, var(--ct-ink) 12%, transparent);
 }
 .ct-card-check { position: absolute; top: 8px; right: 8px; width: 16px; height: 16px; border-radius: 999px; background: var(--ct-brand); color: var(--ct-surface); font-size: 10px; line-height: 16px; text-align: center; }
+/* 导入主题：角标挪到左下，右下让给「删除」按钮。 */
+.ct-card-badge-custom { right: auto; left: 6px; }
+.ct-card-remove {
+  position: absolute; right: 6px; bottom: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--ct-line); background: var(--ct-surface);
+  color: var(--ct-ink-dim); font: inherit; font-size: 12px; line-height: 1;
+  cursor: pointer;
+}
+.ct-card-remove:hover { color: var(--ct-error); border-color: var(--ct-error); background: color-mix(in srgb, var(--ct-error) 12%, var(--ct-surface)); }
 .ct-thumb { position: relative; border-radius: 7px; border: 1px solid; padding: 8px 9px 9px; height: 74px; overflow: hidden; display: flex; flex-direction: column; gap: 5px; }
 .ct-thumb-accent { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
 .ct-thumb-title { font-size: 13px; font-weight: 700; line-height: 1; letter-spacing: .01em; }
@@ -1621,6 +1790,7 @@ window.__ModuleLoader__.load({
 .ct-foot-hint { font-size: 11px; color: var(--ct-ink-dim); flex: 1; }
 .ct-foot-action { height: 24px; padding: 0 9px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 11.5px; color: var(--ct-ink); border: 1px solid var(--ct-line); background: var(--ct-layer-2); }
 .ct-foot-action:hover { background: color-mix(in srgb, var(--ct-ink) 14%, transparent); }
+.ct-foot-action:disabled { cursor: progress; opacity: .6; }
 .ct-empty { padding: 22px 12px; text-align: center; font-size: 12px; color: var(--ct-ink-dim); }
 .ct-error { color: var(--ct-error); }
 /* 文档标题栏里的主题切换：跟在渲染器下拉之后，尺寸对齐 TitleBar 的 22px 工具按钮。 */
@@ -1666,6 +1836,7 @@ window.__ModuleLoader__.load({
   color: var(--ct-error);
 }
 .ct-pv-spacer { flex: 1; }
+.ct-notice-ok { color: var(--ct-brand); }
 .ct-pv-btn { width: 22px; height: 22px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px; line-height: 1; color: var(--ct-ink); border: 1px solid var(--ct-line); background: transparent; }
 .ct-pv-btn:hover { background: color-mix(in srgb, var(--ct-ink) 10%, transparent); }
 .ct-pv-btn-on { background: color-mix(in srgb, var(--ct-ink) 16%, transparent); }

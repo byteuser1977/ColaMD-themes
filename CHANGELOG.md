@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.16] - 2026-12-08
+
+### Added — import third-party themes from the DSH theme picker
+
+- **Custom theme directory** (`src/dsh-theme-catalog.ts`): the catalog now scans `themes/custom/` next to `themes/` and `themes/core/`, tagging those entries `group: "custom"`; `themeFilePath(entry, catalogDir)` resolves them relative to `themes/`. Custom themes sort ahead of `local` / `core`, and a manual file drop shadows a same-named bundled theme.
+- **Host routes** (`src/dsh-plugin.ts`): `POST /themes/import` takes `{ name?, css }` (1 MB cap), rejects unparseable CSS / a missing `:root` (400) and name clashes with bundled themes (409), writes `<id>.css` into the package's `themes/custom/` and returns contract drift as `warnings` instead of blocking. `POST /themes/remove` deletes an imported theme only (`400 not-imported` otherwise) and reports the fallback selection.
+- **Client picker** (`client/client.js`): an **导入主题 / Import theme** button in the panel footer opens a multi-select file dialog and imports each file in turn; the "导入 / Imported" group filter and card badge surface imported themes (default thumbnail), and the `×` on a card removes one after confirmation. Success / failure feedback uses the panel's notice line.
+
 ## [0.8.15] - 2026-12-06
 
 ### Changed — ColaMD 2.8.3 sync
