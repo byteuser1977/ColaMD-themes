@@ -23,10 +23,12 @@ import {
   resolveInputPath,
   resolveOutputPath,
   getDocumentTitle,
+  isSameFilePath,
   CLIError,
   ErrorCode,
 } from "./utils/cli-utils.js";
 import { emit, startTask, formatFailures, formatWarnings, hasFailures } from "./utils/output.js";
+import { stripFrontmatter } from "./slides-markdown.js";
 
 // ── set-theme ──
 
@@ -287,6 +289,10 @@ function registerExportSlides(program: Command): void {
           );
         }
 
+        // frontmatter 的收尾 `---` 会被渲染器当分页符，多渲染一张页（PDF-03 MUST）。
+        // 送渲染与页数比对都用剥离后的内容；deck 块/指令在 frontmatter 之后，chrome 不受影响。
+        const deckMd = stripFrontmatter(md);
+
         const title = getDocumentTitle(inputPath);
         const outputPath = options.output
           ? resolve(process.cwd(), options.output)
@@ -294,7 +300,8 @@ function registerExportSlides(program: Command): void {
             ? inputPath.replace(/\.md$/i, ".pdf")
             : inputPath.replace(/\.md$/i, ".slides.pdf");
         // 输入不是 `.md` 时 replace 空转，输出路径会等于输入路径——写盘即覆盖源文件。
-        if (outputPath === inputPath) {
+        // Windows 大小写不敏感，`-o DOC.MD` 与源 doc.md 也是同一文件，必须按文件语义比较。
+        if (isSameFilePath(outputPath, inputPath)) {
           throw new CLIError(
             `输出路径与输入文件相同，拒绝覆盖源文件: ${inputPath}（请用 -o 指定输出路径）`,
             ErrorCode.INVALID_INPUT
@@ -306,7 +313,7 @@ function registerExportSlides(program: Command): void {
         try {
           const { renderSlidesPDF } = await import("./renderer.js");
           const pdfBuffer = await renderSlidesPDF({
-            markdown: md,
+            markdown: deckMd,
             themeName: theme.themeName,
             customCSS: theme.customCSS,
             title,
@@ -315,7 +322,7 @@ function registerExportSlides(program: Command): void {
           writeFileSync(outputPath, pdfBuffer);
 
           const { checkExportedPdf } = await import("./pdf-check.js");
-          const check = await checkExportedPdf(pdfBuffer, { deckMd: md, slides: true });
+          const check = await checkExportedPdf(pdfBuffer, { deckMd, slides: true });
           const pdfFailed = hasFailures(check.issues);
           const paper = check.paperSizes.map((s) => `${s.w.toFixed(0)}×${s.h.toFixed(0)}pt`).join(" / ") || "?";
           task.succeed();

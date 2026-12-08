@@ -102,15 +102,22 @@ export class UrlExtractor implements Extractor {
       });
       if (hopResponse.status >= 300 && hopResponse.status < 400) {
         const location = hopResponse.headers.location;
-        if (typeof location !== "string" || location === "") break;
-        current = new URL(location, current).href;
+        // 缺 location 与超跳数是两种故障，分开报，调用方才能对症处理。
+        if (typeof location !== "string" || location === "") {
+          throw new Error(`重定向响应缺少 location 头（HTTP ${hopResponse.status}）: ${current}`);
+        }
+        try {
+          current = new URL(location, current).href;
+        } catch {
+          throw new Error(`重定向地址非法: ${location}`);
+        }
         continue;
       }
       finalResponse = hopResponse;
       break;
     }
     if (finalResponse === undefined) {
-      throw new Error(`重定向过多或未返回内容: ${source}`);
+      throw new Error(`重定向超过 ${MAX_REDIRECTS} 跳仍未返回内容: ${source}`);
     }
 
     const contentType = String(finalResponse.headers["content-type"] || "");

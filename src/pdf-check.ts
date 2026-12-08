@@ -107,14 +107,17 @@ async function extractPageTexts(buffer: Buffer): Promise<string[]> {
     const decoder = new StringDecoder("utf8");
     let out = "";
     let settled = false;
+    // pdf.js 卡死时不能让 CLI 无限等待。timer 用 let 声明 + 后置赋值，
+    // finish 与 timer 之间不存在任何前向引用（此前 finish 引用后置 const 的
+    // timer，依赖「事件均为异步触发」才不触发 TDZ，属脆弱写法）。
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (fn: () => void): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       fn();
     };
-    // pdf.js 卡死时不能让 CLI 无限等待。
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       child.kill();
       finish(() => reject(new Error("pdf-check 子进程超时（60s），已终止")));
     }, 60_000);
@@ -251,6 +254,27 @@ export async function checkExportedPdf(buffer: Buffer, options: PdfCheckOptions 
         level: "SHOULD",
         message: `deck 标题「${deckTitle}」未出现在任何 PDF 页面上（chrome 可能被主题隐藏或换底页被上游 !important 覆盖）`,
         fix: "核对主题的 .slide-chrome/.slide-foot 规则是否被 body.presenting 作用域正确覆盖导出域",
+      });
+    }
+  }
+
+  // PDF-06: deck 指令块被当作正文打印（常见于文件带 BOM 或非 UTF-8 编码，
+  // 平台认不出首行注释块）。标题匹配（PDF-05）对这种情况会假阴性——字面
+  // 注释里恰好含标题字符串——所以单独用字面量判定。
+  // 定为 SHOULD：演示 deck 指令语法的页面会合法地出现字面量，不能硬失败。
+  if (slides && options.deckMd && /<!--\s*deck\b/i.test(options.deckMd)) {
+    // Chromium 文本提取会拆字：`<!--` 常被拆成 `<<<-`，因此折叠空白与成串的
+    // `<` / `-` 后再匹配 `<` + 可选 `!` + 连字符 + `deck`。模式刻意宽松
+    // （`<deck>`、R 的 `x <- deck` 等会误报）——拆字形态不确定，收紧会漏报，
+    // SHOULD 级警告可接受该噪声。
+    const bare = (s: string) =>
+      s.toLowerCase().replace(/\s+/g, "").replace(/<{2,}/g, "<").replace(/-{2,}/g, "-");
+    if (pageTexts.some((t) => /<!?-*deck/.test(bare(t)))) {
+      issues.push({
+        ruleId: "PDF-06",
+        level: "SHOULD",
+        message: "页面文本出现字面 `<!-- deck`：deck 指令块可能被当作正文打印（通常由文件 BOM 或非 UTF-8 编码导致）；若这是有意演示指令语法可忽略",
+        fix: "将源文件另存为无 BOM 的 UTF-8；CLI export-slides 会自动剥离 BOM，应用内导出请检查源文件编码",
       });
     }
   }

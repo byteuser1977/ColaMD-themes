@@ -23,6 +23,20 @@ export function resolveInputPath(input: string): string {
 }
 
 /**
+ * 两个路径是否指向同一个文件。
+ *
+ * Windows 文件系统大小写不敏感，`-o DOC.MD` 与源 `doc.md` 是同一文件但逐字符
+ * 比较不相等——覆盖源文件的守卫会被这种写法绕过，所以 win32 下按小写比较。
+ */
+export function isSameFilePath(a: string, b: string): boolean {
+  const na = resolve(a);
+  const nb = resolve(b);
+  return process.platform === "win32"
+    ? na.toLowerCase() === nb.toLowerCase()
+    : na === nb;
+}
+
+/**
  * Resolve output file path with sensible defaults.
  * If output path is not specified, derives it from input path by replacing extension.
  *
@@ -36,7 +50,7 @@ export function resolveOutputPath(inputPath: string, output?: string, ext = ".ht
     ? isAbsolute(output) ? output : resolve(process.cwd(), output)
     : inputPath.replace(/\.md$/i, ext);
   // 输入不是 `.md` 时 replace 空转，输出路径会等于输入路径——写盘即覆盖源文件。
-  if (target === inputPath) {
+  if (isSameFilePath(target, inputPath)) {
     throw new CLIError(
       `输出路径与输入文件相同，拒绝覆盖源文件: ${inputPath}（请用 -o 指定输出路径）`,
       ErrorCode.INVALID_INPUT

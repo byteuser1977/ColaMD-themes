@@ -67,6 +67,31 @@ function frontmatterLines(lines: string[]): { from: number; to: number } | null 
   return null;
 }
 
+/**
+ * 去掉 YAML frontmatter 区间（含收尾 `---` 行）。
+ *
+ * 校验/页数统计已按 frontmatter 区间豁免，但渲染器仍把收尾 `---` 当分页符，
+ * 会把 frontmatter 单独渲染成一张页（PDF-03 MUST 失败）——送渲染前必须剥离。
+ * deck 块与 `<!-- slide: -->` 指令都在 frontmatter 之后，chrome 不受影响。
+ */
+export function stripFrontmatter(md: string): string {
+  // 先剥离 BOM：Windows 工具（PowerShell `Set-Content -Encoding utf8`、部分编辑器）
+  // 会把 `\uFEFF` 写在文件头，平台认不出首行 deck 块，会把它当正文打印到幻灯片上。
+  const text = md.replace(/^\uFEFF/, "");
+  const normalized = text.replace(/\r\n?/g, "\n");
+  const lines = normalized.split("\n");
+  const front = frontmatterLines(lines);
+  // 无 frontmatter 时返回归一化（剥 BOM、统一 LF）后的原文：所有消费方
+  // （渲染器、DSH splitDeck）都按 `\n` 切行，CRLF 原样透传会让行尾带 `\r`。
+  if (front === null) return normalized;
+  const rest = lines.slice(front.to);
+  // 丢弃 frontmatter 后的前导空行：deck 块必须从第一行开始，平台才会把它
+  // 当 chrome 解析；残留空行会让 deck 块降级为普通注释（丢 chrome）。
+  let start = 0;
+  while (start < rest.length && rest[start].trim() === "") start++;
+  return rest.slice(start).join("\n");
+}
+
 interface DocScan {
   pages: Map<number, number[]>;      // page index → 1-based line numbers
   pageOfLine: number[];              // 0-based line → page index

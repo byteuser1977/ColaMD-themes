@@ -287,9 +287,13 @@ window.__ModuleLoader__.load({
         let settled = false;
         // 不支持 `cancel` 事件的内核里，取消对话框后焦点回到窗口却没有任何事件：
         // 焦点回来后 300ms 仍无 change 就按「取消」收尾，避免元素与 promise 悬空。
+        // 收尾前先看 input.files——慢速磁盘上选了文件但 change 迟到时，
+        // 不能把一次真实选择误判成取消。
         const onWindowFocus = () => {
           window.removeEventListener('focus', onWindowFocus);
-          setTimeout(() => finish([]), 300);
+          setTimeout(() => {
+            if (!input.files || input.files.length === 0) finish([]);
+          }, 300);
         };
         const finish = (files) => {
           if (settled) return;

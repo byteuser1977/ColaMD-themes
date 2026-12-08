@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.8.20] - 2026-12-08
 
+> Version numbering note: 0.8.17 – 0.8.19 were internal version increments that were never released separately and have no standalone entries; all code changes in between are folded into this entry.
+
 ### Security — CSS injection and SSRF hardening
 
 - **Shared SSRF guard** (`src/net-guard.ts`, new): `isPrivateAddress()` handles IPv4 dotted, `::ffff:`-mapped (dotted and hex-tail forms, e.g. `::ffff:7f00:1`), loopback, `fc00::/7`, `fe80::/10` and multicast; `isPrivateHost()` resolves DNS and checks every returned address.
@@ -53,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Custom theme directory** (`src/dsh-theme-catalog.ts`): the catalog now scans `themes/custom/` next to `themes/` and `themes/core/`, tagging those entries `group: "custom"`; `themeFilePath(entry, catalogDir)` resolves them relative to `themes/`. Custom themes sort ahead of `local` / `core`, and a manual file drop shadows a same-named bundled theme.
 - **Host routes** (`src/dsh-plugin.ts`): `POST /theme-import` (alias `/themes/import`) takes `{ name?, css }` (1 MB cap), rejects unparseable CSS / a missing `:root` (400) and name clashes with bundled themes (409), writes `<id>.css` into the package's `themes/custom/` and returns contract drift as `warnings` instead of blocking. `POST /theme-remove` (alias `/themes/remove`) deletes an imported theme only (`400 not-imported` otherwise) and reports the fallback selection.
-- **Client picker** (`client/client.js`): an **导入主题 / Import theme** button in the panel footer opens the OS file dialog through a temporary `<input type="file">` and imports each picked `.css` in turn; the "导入 / Imported" group filter and card badge surface imported themes (default thumbnail), and the `×` on a card removes one after confirmation. The panel renders its own notice line — the imported title on success, the per-file reason on failure — and its footer switches to Importing… while files are in flight. A successful import becomes the current selection, so the grid, sidebar preview, fullscreen and exports switch to it immediately.
+- **Client picker** (`client/client.js`): an **Import theme** button in the panel footer opens the OS file dialog through a temporary `<input type="file">` and imports each picked `.css` in turn; the "Imported" group filter and card badge surface imported themes (default thumbnail), and the `×` on a card removes one after confirmation. The panel renders its own notice line — the imported title on success, the per-file reason on failure — and its footer switches to Importing… while files are in flight. A successful import becomes the current selection, so the grid, sidebar preview, fullscreen and exports switch to it immediately.
 
 ## [0.8.15] - 2026-12-06
 
@@ -157,156 +159,156 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.8.8] - 2026-11-29
 
-### Fixed — 幻灯片标题中文真正跟随正文
+### Fixed — Chinese in slide titles now truly follows the body font
 
-- **回退位置修正**（`src/dsh-preview.ts` 的 `slideTitleCjkFallback`）：0.8.7 把 `var(--font-body)` 插在末尾 `serif` 前，系统装有 Noto Serif SC / Songti SC 时中文仍然命中中文衬线；现在按顶层逗号解析字体栈，插到**第一个中文衬线族之前**，中文标题跟随文稿正文（Noto Sans SC / PingFang / 微软雅黑），Latin 仍用主题 display 字体；中文衬线排在栈首的主题保持原样
-- **`themes/pink-script-dark.css` / `pink-script.css`**：`--slide-title-font` 调整到同一位置，应用放映与 CLI 导出同步
-- **验证**：CDP `CSS.getPlatformFontsForNode` 实测两个主题的中文标题为 Noto Sans SC、英文标题为 DM Serif Display
+- **Fallback position fixed** (`slideTitleCjkFallback` in `src/dsh-preview.ts`): 0.8.7 inserted `var(--font-body)` before the trailing `serif`, so with Noto Serif SC / Songti SC installed Chinese still hit a CJK serif; the font stack is now parsed at the top-level commas and the variable is inserted **before the first CJK serif family**, so Chinese titles follow the document body font (Noto Sans SC / PingFang / Microsoft YaHei) while Latin keeps the theme's display face; themes that put a CJK serif first in the stack are left untouched
+- **`themes/pink-script-dark.css` / `pink-script.css`**: `--slide-title-font` moved to the same position, keeping the app's presenting view and CLI export in sync
+- **Verified**: CDP `CSS.getPlatformFontsForNode` confirms both themes render Chinese titles in Noto Sans SC and Latin titles in DM Serif Display
 
-### Changed — 说明文件与版本号同步
+### Changed — documentation and version numbers synced
 
-- README / README_CN、`docs/slide-theme-replication.md`、`themes/README.md`、skill 规范源与各 agent 副本、`theme-paradigm.md` 的 FS-09 统一为「插到第一个中文衬线族之前」
-- `mcp-server/package.json`、`mcp-server/package-lock.json`、`docs/promo.md`、`docs/tech-docs.slides.md` 统一到 `0.8.8`
+- README / README_CN, `docs/slide-theme-replication.md`, `themes/README.md`, the skill spec source and every agent copy, and FS-09 in `theme-paradigm.md` are unified on "insert before the first CJK serif family"
+- `mcp-server/package.json`, `mcp-server/package-lock.json`, `docs/promo.md` and `docs/tech-docs.slides.md` are unified at `0.8.8`
 
 ## [0.8.7] - 2026-11-29
 
-### Added — DSH 运行时资源防线
+### Added — DSH runtime asset guards
 
-- **构建期校验**（`scripts/check-dist-assets.js`，`npm run build` 末尾执行）：`dist/dsh-plugin.js`、`dist/dsh-preview.js`、`dist/templates/slides.css` 缺一或为空即退出码 1；`prepack` 走同一条链路，避免再发布缺 `slides.css` 的包
-- **读取失败不再静默**（`src/dsh-preview.ts`）：`loadUpstreamSlidesCss()` 打印缺失文件的完整路径与 `npm run build` 提示，幻灯片继续以兜底样式渲染
+- **Build-time verification** (`scripts/check-dist-assets.js`, run at the end of `npm run build`): a missing or empty `dist/dsh-plugin.js`, `dist/dsh-preview.js` or `dist/templates/slides.css` exits with code 1; `prepack` goes through the same chain, so a package missing `slides.css` is never published again
+- **Read failures are no longer silent** (`src/dsh-preview.ts`): `loadUpstreamSlidesCss()` prints the full path of the missing file plus the `npm run build` hint, and slides keep rendering with the fallback styles
 
-### Fixed — 幻灯片标题中文字体回退
+### Fixed — slide title CJK font fallback
 
-- **DSH 渲染层**：`--slide-title-font` 以 `serif` 结尾时，在 `serif` 前插入 `var(--font-body, sans-serif)`（`slideTitleCjkFallback`）；Windows 上缺少 Noto Serif SC / Songti SC 时不再落到宋体，中文与文稿正文一致，Latin 仍用主题 display 字体
-- **页题兜底规则**（`DECK_CSS`）：`.ct-stage .cm-md-page-title { font-family: var(--slide-title-font, var(--font-body, sans-serif)); }`——slides.css 缺失或变量未落上时也不会退到浏览器默认宋体
-- **`themes/pink-script-dark.css`**：`--slide-title-font` 在 `serif` 前补 `var(--font-body)`，参考实现与 DSH 兜底策略对齐
+- **DSH rendering layer**: when `--slide-title-font` ends with `serif`, `var(--font-body, sans-serif)` is inserted before `serif` (`slideTitleCjkFallback`); on Windows without Noto Serif SC / Songti SC, titles no longer fall back to SimSun — Chinese matches the document body font while Latin keeps the theme's display face
+- **Page-title fallback rule** (`DECK_CSS`): `.ct-stage .cm-md-page-title { font-family: var(--slide-title-font, var(--font-body, sans-serif)); }` — even when `slides.css` is missing or the token is unset, page titles no longer drop to the browser's default SimSun
+- **`themes/pink-script-dark.css`**: `var(--font-body)` added before `serif` in `--slide-title-font`, aligning the reference implementation with the DSH fallback policy
 
-### Changed — DSH 修正与版本号统一
+### Changed — DSH fixes and version number sync
 
-- 幻灯片 PDF 打印去掉无效的 `width` / `height`，纸面由 `@page 1920×1080` + `preferCSSPageSize` 决定
-- `/preview` 缓存键纳入 `width`；客户端补 `presentFallback` 文案，导出兜底文件名改用 `targetMode`
-- 主题目录 `inflight` 按目录隔离，不同目录的并发扫描不再串数据
-- `mcp-server/package.json` 与 `mcp-server/package-lock.json` 统一到 `0.8.7`；`docs/tech-docs.slides.md` 的版本标注同步
+- Slide PDF printing drops the ineffective `width` / `height` options; the sheet is decided by `@page 1920×1080` + `preferCSSPageSize`
+- The `/preview` cache key now includes `width`; the client gained the missing `presentFallback` strings, and export fallback filenames use `targetMode`
+- Theme catalog `inflight` dedupe is scoped per directory, so concurrent scans of different directories no longer cross-contaminate
+- `mcp-server/package.json` and `mcp-server/package-lock.json` are unified at `0.8.7`; the version note in `docs/tech-docs.slides.md` is synced
 
 ## [0.8.6] - 2026-11-28
 
-### Changed — 注释只在导出时摘掉（PDF / Word）
+### Changed — comments stripped only on export (PDF / Word)
 
-- **预览保留注释、导出才摘掉**：屏幕上的文稿预览与演示窗口继续显示 `<!-- … -->`（与 ColaMD-extend 编辑器一致，注释内容仍然可见）；`parseBlocks()` 新增 `{ stripComments }` 选项，A4 PDF 走 `PreviewOptions.stripComments`、Word 走 `parseBlocks(markdown, { stripComments: true })`。幻灯片指令行与代码块里的注释处理不变
-- **`renderMarkdown()` 透传选项**：新增第二个参数 `options: ParseOptions`，导出链路（`renderThemePreviewDocument` → `renderMarkdown`）不再依赖内部默认行为
+- **Previews keep comments; only export strips them**: the on-screen document preview and present window keep showing `<!-- … -->` (consistent with the ColaMD-extend editor — comment content stays visible); `parseBlocks()` gains a `{ stripComments }` option, A4 PDF goes through `PreviewOptions.stripComments` and Word through `parseBlocks(markdown, { stripComments: true })`. Handling of slide directive lines and comments inside code blocks is unchanged
+- **`renderMarkdown()` forwards the option**: a second parameter `options: ParseOptions` is added, so the export chain (`renderThemePreviewDocument` → `renderMarkdown`) no longer relies on internal defaults
 
-### Fixed — 导出菜单与内置主题分类
+### Fixed — export menu and built-in theme grouping
 
-- **导出菜单跟随 DSH 主题**：`.ct-doc-bar` 与 `.ct-export-menu` 纳入 `--dsw-alias-*` 变量作用域，菜单项 `color: inherit`、悬停用 `currentColor` 着色；深色主题下导出菜单与胶囊不再出现硬编码浅色底
-- **主题目录透传 `group`**：`/catalog` 接口的主题条目补上 `group` 字段，内置主题的分类在客户端可见，与主题选择面板一致
+- **Export menu follows the DSH theme**: `.ct-doc-bar` and `.ct-export-menu` are brought into the `--dsw-alias-*` variable scope, menu items use `color: inherit` with hover fills from `currentColor`; under dark themes the export menu and chips no longer show a hard-coded light surface
+- **Theme catalog passes through `group`**: `/catalog` entries now carry the `group` field, so built-in theme categories are visible in the client, consistent with the theme picker panel
 
 ## [0.8.5] - 2026-11-28
 
-### Changed — 33 个模板主题按 2.8.0 幻灯片契约精修
+### Changed — 33 template themes refined against the 2.8.0 slide contract
 
-- **放映/导出选择器同构**：行角色类与版式类必须落在同一个 `div` 上，放映侧统一写成 `.cm-md-slide-x.cm-md-role` 的复合选择器，导出侧再补 `#editor .cm-content` 提权（`docs/slide-theme-replication.md` §6-8、§6-21）。原先后代式写法在放映侧根本打不中，导出侧又输给 1.6.1 的页题声明，页题因此长期停在 81px 一类的默认字号
-- **整册换底改用整纸画布**：`body.slides-printing:has(...)` 的链式规则在单 DOM 的整册里是「命中即全册」，只要册内有一张该版式页，所有页都会被染成同一底色。改为行级底色 + `page-start::after` 的 1920×1080 画布（§6-16、§6-17）：retro-zine 的全册墨黑、daisy-days 的全册桃色、creative-mode 的全册绿、editorial-forest 的逐行绿/粉条都由此消除
-- **`pink-script` 从零补齐 1.6**：318 → 1068 行，16 个分块（1.6.0 双作用域 28px 基准，cover / section / agenda / kpi / timeline / steps / matrix / two-col / figure / quote / closing 十一个版式，chrome 与页脚），实测封面标题 301.6px、agenda 236.9px
-- **序号墨色继承**：平台把颜色写在内层 token span 上，主题只给 `.cm-md-listmark` 上色时，深底/彩底页的序号会消失（signal 骨白压骨白 1.16、stencil-tablet 纯黑压纯黑 1.06、editorial-forest 绿页 1.77）。33 个主题统一补一条 `color: inherit` 收口规则，同时覆盖 `.cm-md-listmark` 与 `.cm-md-li-bullet` 两个族
-- 逐主题修掉打印侧死掉的 `[data-slide-layout]` 选择器、`~ *` 墨色泄漏、`th` / `td` 死选择器（真实单元格是 `.cm-md-table-cell`）、`cm-md-listmark` 与 `cm-md-li-bullet` 混用；`editorial-tri-tone` 段头注释里的 `.cm-md-page-*/` 提前闭合了注释，把 1.6.0 的 28px 基准整段吃掉，一并修正
-- `themes/broadside.css` 与 `themes/pink-script-dark.css` 作为参考实现未改动
+- **Presenter/export selector isomorphism**: the line-role class and the layout class must land on the same `div`; the presenting side now uniformly writes the compound form `.cm-md-slide-x.cm-md-role`, and the export side adds `#editor .cm-content` id weight (`docs/slide-theme-replication.md` §6-8, §6-21). The previous descendant form never matched on the presenting side at all, and on the export side it lost to the 1.6.1 page-title declaration, so page titles had long been stuck at default sizes such as 81px
+- **Deck-wide background swaps became whole-sheet canvases**: a `body.slides-printing:has(...)` chain rule over a single-DOM deck is "one hit paints the whole deck" — with a single page of that layout in the deck, every page got painted the same background. Replaced with row-level backgrounds plus a 1920×1080 `page-start::after` canvas (§6-16, §6-17): retro-zine's all-ink-black deck, daisy-days' all-peach deck, creative-mode's all-green deck and editorial-forest's per-line green/pink bars are all eliminated this way
+- **`pink-script` gained SECTION 1.6 from scratch**: 318 → 1068 lines in 16 blocks (1.6.0 dual-scope 28px base, the eleven layouts cover / section / agenda / kpi / timeline / steps / matrix / two-col / figure / quote / closing, chrome and foot); measured cover title 301.6px, agenda 236.9px
+- **List-mark ink inheritance**: the platform writes the color on an inner token span, so when a theme colored only `.cm-md-listmark`, numbers vanished on dark or colored pages (signal bone-white on bone-white 1.16, stencil-tablet pure black on pure black 1.06, editorial-forest green pages 1.77). All 33 themes now carry one `color: inherit` closing rule covering both the `.cm-md-listmark` and `.cm-md-li-bullet` families
+- Per theme, fixed dead `[data-slide-layout]` selectors on the print side, `~ *` ink leaks, dead `th` / `td` selectors (real cells are `.cm-md-table-cell`), and `cm-md-listmark` mixed with `cm-md-li-bullet`; in `editorial-tri-tone` a `.cm-md-page-*/` inside a section-header comment closed the comment early and swallowed the entire 1.6.0 28px base — fixed as well
+- `themes/broadside.css` and `themes/pink-script-dark.css` are the reference implementations and stay untouched
 
-### Fixed — 幻灯片 PDF 导出页数与 deck 页数不一致
+### Fixed — slide PDF export page count mismatched the deck page count
 
-- **单趟优先、分块兜底**（`src/renderer.ts`）：先按整篇单趟导出，只有打印排版下 DOM 页数仍落后于 deck 才回落到分块（`SLIDES_FALLBACK_CHUNK_PAGES = 6`，8 页实测已会溢出成 7 张）
-- **分块切片修正**（`src/slides-markdown.ts`）：`---` 归它结束的那一页，原实现把分隔符也切进块尾，每块会多出一张空页；现在从块尾剥掉空行与分隔符，并把第 0 页的 `<!-- deck -->` 注释块前置到后续块——注释不是页，页数不变，但合并后的册子保住了品牌行与页脚
-- 结果：33 个模板主题全部 12 张 / 12 页（`stencil-tablet`、`soft-editorial`、`editorial-forest` 因 CM6 渲染窗口裁尾走分块，38–43s，其余 4–7s）
+- **Single pass first, chunking as fallback** (`src/renderer.ts`): export the whole deck in one pass first; only when the print-layout DOM page count still lags the deck does it fall back to chunking (`SLIDES_FALLBACK_CHUNK_PAGES = 6`; 8 pages measurably already overflowed into 7 sheets)
+- **Chunk slicing corrected** (`src/slides-markdown.ts`): a `---` belongs to the page it ends; the old implementation sliced the separator into the chunk tail, adding one empty page per chunk. Trailing blank lines and separators are now stripped from chunk tails, and page 0's `<!-- deck -->` comment block is re-emitted at the head of later chunks — a comment is not a page, so the count is unchanged while the merged deck keeps its brand line and footer
+- Result: all 33 template themes export 12 sheets / 12 pages (`stencil-tablet`, `soft-editorial`, `editorial-forest` take the chunked path because CM6's render window trims the tail, 38–43s; the rest 4–7s)
 
 ## [0.8.4] - 2026-11-28
 
-### Added — Markdown 文件就地按主题渲染（DSH 文档预览）
+### Added — render Markdown files in place with a theme (DSH document preview)
 
-- **文档预览渲染器**（`client/client.js` 的 `DocumentBody`）：向 `documentPreviews` 注册 id 为 `@bytechain.cn/colamd-themes/document` 的渲染器（扩展名 `md` / `markdown` / `mdx`，`priority: "extension"`，`loading: "text-pages"`），DSH 右侧文档预览打开 Markdown 时可在渲染器下拉里选「ColaMD 主题」；正文挂到 shadow root，主题 CSS 与正文都限定在阴影树内，不再需要导出 HTML 或另开浏览器
-- **宿主渲染路由**（`src/dsh-plugin.ts`）：`POST /api/bytechain/colamd-themes/render`，请求 `{ markdown, theme? }`（4 MiB 上限），返回 `{ ok, theme, title, tone, css, html }`；`theme` 缺省或无效时回落到当前选择；仅接受同源 POST（403 `untrusted-origin`），非 POST 405
-- **片段渲染**（`src/dsh-preview.ts` 的 `renderThemeFragment`）：把主题样式表的 `:root` 改写成 `:host`，独立文档的基础样式压平成 `${FRAGMENT_CSS}`（`html` 规则丢弃、`body` 改 `:host`），并补 `:host { display: block }` 与 `.ct-doc-mount { min-height: 100% }`
-- 窄栏可读性：片段渲染把 `p` / `li` / 引用段落统一改左对齐——主题的两端对齐在 400–600px 的侧边栏里会拉出字间大空档
-- **标题栏主题选择**（`client/client.js` 的 `DocumentThemeSwitch`）：文档预览标题栏里、渲染器下拉右侧出现一枚主题胶囊（调色板图标 + 当前主题名），点开就是与输入框胶囊**同一套面板**——搜索框、`全部 / 浅色 / 深色 / 暖调 / 冷调` 分类分组、样例卡片；选卡后写回同一份选择并收起面板（不再额外打开侧边栏预览页签，因为当前就在文档页签里），正文即时重渲染。注册在 `sidebar.right.tab.document.action`（按渲染器 id 分键），因此只在选中「ColaMD 主题」时出现；面板向下展开并按视口夹取
-- 打开 Markdown 时按界面上当前选中的主题渲染（`DocumentBody` 把 store 里的选择随请求发给 `/render`，选择变化立即重渲染）
+- **Document preview renderer** (`DocumentBody` in `client/client.js`): registers a renderer with id `@bytechain.cn/colamd-themes/document` on `documentPreviews` (extensions `md` / `markdown` / `mdx`, `priority: "extension"`, `loading: "text-pages"`), so opening a Markdown file in DSH's right-side document preview offers "ColaMD Theme" in the renderer dropdown; the body mounts into a shadow root, theme CSS and body are both confined to the shadow tree, and exporting HTML or opening another browser is no longer needed
+- **Host render route** (`src/dsh-plugin.ts`): `POST /api/bytechain/colamd-themes/render` takes `{ markdown, theme? }` (4 MiB cap) and returns `{ ok, theme, title, tone, css, html }`; an absent or invalid `theme` falls back to the current selection; same-origin POST only (403 `untrusted-origin`), other methods 405
+- **Fragment rendering** (`renderThemeFragment` in `src/dsh-preview.ts`): rewrites the theme stylesheet's `:root` into `:host`, flattens the standalone-document base styles into `${FRAGMENT_CSS}` (the `html` rule dropped, `body` becomes `:host`), and adds `:host { display: block }` plus `.ct-doc-mount { min-height: 100% }`
+- Narrow-column readability: fragment rendering switches `p` / `li` / quoted paragraphs to left alignment — the themes' justified text pulls large inter-glyph gaps at the 400–600px widths of a sidebar
+- **Title-bar theme picking** (`DocumentThemeSwitch` in `client/client.js`): a theme chip (palette icon + current theme name) appears in the document preview title bar, to the right of the renderer dropdown; opening it shows the **same panel** as the composer chip — search box, `All / Light / Dark / Warm / Cool` category groups, sample cards. Picking a card writes back the same selection and collapses the panel (no extra sidebar-preview tab is opened, since we are already in the document tab), and the body re-renders immediately. It is registered on `sidebar.right.tab.document.action` (keyed by renderer id), so it only appears while "ColaMD Theme" is selected; the panel opens downwards and clamps to the viewport
+- Opening a Markdown file renders with the theme currently selected in the UI (`DocumentBody` sends the store's selection with the `/render` request; a selection change re-renders immediately)
 
-### Added — ColaMD 内置主题
+### Added — ColaMD built-in themes
 
-- **内置主题单独分类**：把 ColaMD-extend 自带的 12 个主题（bear / dark / dracula / elegant / gruvbox / light / midnight / nord / notion / sepia / solarized-dark / writer）收进 `themes/core/colamd-*.css`，主题目录因此 69 条（本地 57 + 内置 12）。`ThemeEntry` 新增 `group`（local / core）与 `file`（相对 `themes/` 的路径，内置主题在 `core/` 子目录），宿主读样式表改走 `entry.file`，不再拼 `${id}.css`。
-- **选择器里的「内置」分类**：输入框胶囊与文档标题栏共用同一个面板，分类行变成「全部 / 浅色 / 深色 / 暖调 / 冷调 / 内置」六档，内置主题卡片右下角带「内置」徽标；搜索词追加了 `colamd 内置 builtin core`，搜「内置」「builtin」都能命中。
-- **内置主题的渲染兜底**：它们只有 `:root` 配色变量（`--bg-color`、`--text-color`、`--border-color` 等），没有 `--seed-*`、没有 `.colamd-document` 与 `--slide-*`，所以文档预览与幻灯片都走 BASE_CSS / `slides.css` 的默认排版；页面底色链补成 `var(--page-bg, var(--bg-color, var(--seed-surface, …)))`。
+- **Built-in themes get their own category**: the 12 themes bundled with ColaMD-extend (bear / dark / dracula / elegant / gruvbox / light / midnight / nord / notion / sepia / solarized-dark / writer) are collected into `themes/core/colamd-*.css`, bringing the catalog to 69 entries (57 local + 12 built-in). `ThemeEntry` gains `group` (local / core) and `file` (path relative to `themes/`, built-ins under the `core/` subdirectory); the host reads stylesheets via `entry.file` instead of assembling `${id}.css`.
+- **A "Built-in" category in the picker**: the composer chip and the document title bar share one panel; the category row now has six entries — `All / Light / Dark / Warm / Cool / Built-in` — and built-in theme cards carry a Built-in badge in their lower-right corner; the search terms gained `colamd 内置 builtin core`, so queries for the built-in group (including "builtin") match.
+- **Rendering fallback for built-in themes**: they only carry `:root` color variables (`--bg-color`, `--text-color`, `--border-color`, …) with no `--seed-*`, no `.colamd-document` and no `--slide-*`, so both document preview and slides fall back to the BASE_CSS / `slides.css` default typography; the page-background chain is patched to `var(--page-bg, var(--bg-color, var(--seed-surface, …)))`.
 
-### Added — 幻灯片（PPT）模式与导出
+### Added — slides (PPT) mode and export
 
-- **幻灯片模式**（`src/dsh-preview.ts` 的 `splitDeck` / `paginateDeck` / `renderSlidesFragment`）：文档预览标题栏多了「文稿 / 幻灯片」胶囊。切到幻灯片后，Markdown 先按 `<!-- slide -->` 注释、`---` 分隔线或 `#`/`##` 标题切页，再按内容权重自动续页（列表按条目、表格按行并重复表头、代码按行），标题沿用、续页不重复；版式是 16:9 容器查询（`container-type: inline-size` + `cqw`），全部尺寸走主题的 `--slide-*` 令牌（58 个主题里 37 个带幻灯片令牌），顶部 accent 细条 + 左上品牌 + 右上 `1 / N`；`--slide-fit` 由内联脚本按溢出情况逐级缩放（1 → 0.42，最多 30 次）
-- **导出（幻灯片 PDF / PPTX / A4 文档 PDF / Word）**（`POST /api/bytechain/colamd-themes/export`，`src/dsh-export.ts`）：标题栏「导出」胶囊按当前模式给选项——幻灯片模式给「幻灯片 PDF（16:9）」与「幻灯片 PPT（.pptx）」，PDF 一页一张、纸面为 1920×1080 设计空间（PDF 1440×810pt）；文稿模式给「文档 PDF（A4）」与「Word 文档（.docx）」。PPTX 由零依赖 OOXML 构造器写出：每页仍是显式文本框（kicker、accent 标题、正文与要点、可选代码框），所以能改字改版，但**只做尽力还原**——PowerPoint 的固定文本框不像浏览器那样按容器宽度缩放，`--slide-*` 令牌与分栏、hairline 这类细节不会 1:1 重现；要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 仅在 `mode=slides` 下接受，文稿模式仍返回 400 `bad-format`。文件名取自 Markdown 首个标题，经 `content-disposition` 的 `filename*=UTF-8''` 回传
-- **零依赖 OOXML 生成**（`src/dsh-zip.ts` + `src/dsh-office.ts`）：自己写 STORE 压缩包（CRC32、UTF-8 文件名标志、固定时间戳保证可复现）与 `buildDocx` / `buildPptx`，不引入任何 pptx/docx 库；Word 侧样式覆盖 Normal/Heading1-4/Quote/Code/ListParagraph 与两级编号、表格表头重复；PPT 侧标题 32pt 加粗主色、正文 18pt、要点 `a:buChar •`、代码 12pt 等宽深色底，每个 run 都写 `a:latin/a:ea/a:cs` 免得中文回退成西文字体
-- `src/dsh-preview.ts` 重构出块级 AST（`parseBlocks` / `MdBlock` / `blockPlainText` / `plainInline`），HTML 渲染与 Office 导出共用同一份解析；重构前后 4 篇真实文档（demo、CHANGELOG、README、README_CN）的 HTML 输出逐字节一致
-- PDF 走宿主侧的 puppeteer（`printPdf`，`printBackground` + `preferCSSPageSize` + 零边距）；幻灯片打印前先把文档外层的 margin/padding 清零，否则第一页会被顶下去、14 页排成 16 页
+- **Slide mode** (`splitDeck` / `paginateDeck` / `renderSlidesFragment` in `src/dsh-preview.ts`): the document preview title bar gains a `Document / Slides` chip. In slides mode, Markdown is first split into pages by `<!-- slide -->` comments, `---` rules or `#`/`##` headings, then continuation pages are added automatically by content weight (lists per item, tables per row with the header repeated, code per line); titles carry over and continuations do not repeat them. The layout is a 16:9 container query (`container-type: inline-size` + `cqw`) and every size comes from the theme's `--slide-*` tokens (37 of the 58 themes ship slide tokens), with a top accent hairline + brand top-left + `1 / N` top-right; `--slide-fit` is stepped down by an inline script on overflow (1 → 0.42, up to 30 passes)
+- **Export (slides PDF / PPTX / A4 document PDF / Word)** (`POST /api/bytechain/colamd-themes/export`, `src/dsh-export.ts`): the title-bar Export chip offers options per current mode — slides mode gives "Slides PDF (16:9)" and "Slides PPT (.pptx)", with one page per sheet on the 1920×1080 design space (PDF 1440×810pt); document mode gives "Document PDF (A4)" and "Word document (.docx)". The PPTX is written by a zero-dependency OOXML builder: each page is still explicit text boxes (kicker, accent title, body and bullets, optional code frame), so text and layout stay editable, but it is **best-effort only** — PowerPoint's fixed text boxes do not scale with the container width the way a browser does, so `--slide-*` tokens and details such as columns and hairlines will not reproduce 1:1; use the slides PDF when you need "exactly what the page shows". `format=pptx` is accepted only with `mode=slides`; document mode still returns 400 `bad-format`. The filename comes from the Markdown's first heading and is returned via `content-disposition`'s `filename*=UTF-8''`
+- **Zero-dependency OOXML generation** (`src/dsh-zip.ts` + `src/dsh-office.ts`): a hand-written STORE zip (CRC32, UTF-8 filename flag, fixed timestamps for reproducibility) plus `buildDocx` / `buildPptx`, with no pptx/docx library introduced; on the Word side, styles cover Normal/Heading1-4/Quote/Code/ListParagraph plus two-level numbering and repeating table headers; on the PPT side, 32pt bold accent titles, 18pt body, `a:buChar •` bullets, 12pt monospace code on a dark fill, and `a:latin/a:ea/a:cs` written on every run so CJK does not fall back to a Latin face
+- `src/dsh-preview.ts` is refactored into a block-level AST (`parseBlocks` / `MdBlock` / `blockPlainText` / `plainInline`), shared by the HTML renderer and the Office exporters; HTML output before and after the refactor is byte-identical for 4 real documents (demo, CHANGELOG, README, README_CN)
+- PDFs are printed by the host's own puppeteer (`printPdf`, `printBackground` + `preferCSSPageSize` + zero margins); slide printing zeroes the document wrapper's margin/padding first — otherwise the first page gets pushed down and a 14-page deck lays out as 16 pages
 
-### Fixed — 幻灯片改用上游 ColaMD-extend 的同一套样式表渲染
+### Fixed — slides now render with upstream ColaMD-extend's own stylesheet
 
-- **共用 `slides.css`**：上游没有第二套幻灯片 HTML —— 它给编辑器实体的行（`div.cm-line`）加 `cm-md-page-N` / `cm-md-slide-<layout>` / `cm-md-page-title` 等类名，再交给 `themes/slides.css` 排版。现在把这份样式表纳入构建产物（`src/templates/slides.css` → `dist/templates/slides.css`），渲染时只在选择器层面做映射：`body.presenting` → `.ct-stage.presenting`、`body.slides-printing` → `.ct-stage.printing`、`#editor` → `.cm-page`（每页一个 1920×1080 纸盒）。字号阶梯、chrome、页脚、十一种版式全部与上游逐字一致，不再维护第二套 `.ct-slide` 样式
-- **纸面与令牌定值**：沿用上游 `PAPER` 的解（`--slide-body-size 25.92px`、`--slide-page-pad-x 115.2px`、`--slide-chrome-pad-y 34.56px`、`--slide-foot-pad-y 25.92px`、`--slide-img-max-h 777.6px` …），避开 `vw/vh` 在缩放与打印时的漂移；`.cm-content` 的上下内边距再让开 chrome 与页脚，标题不再被品牌行压住
-- **页头指令真正被解析**：`<!-- slide: <layout>` 开头的多行块（内含 `kicker:` / `label:` / `chapter:`）、单行 `<!-- slide-kicker: … -->`、deck 级 `<!-- deck-brand: … -->` / `<!-- deck-meta: … -->` 都进入解析；未知指令整段吞掉。此前这些 HTML 注释会被当成正文段落，画面上直接漏出 `<!-- slide: agenda label: 路线图 -->` 这行字
-- **主题自己的幻灯片规则同样生效**：主题里的分版式配色也写在 `body.presenting` / `#editor` 作用域下（例如 pink-script-dark 的品红封面标题、光晕、agenda 大序号），所以主题 CSS 与 `slides.css` 走同一套选择器映射；顺序改成「先 `slides.css` 基础份、后主题覆盖」，与上游加载顺序一致，主题的 `--slide-page-top-pad`、`--slide-kicker-size` 不再被默认值压掉
-- **单位按纸面解析**：把样式表里的 `vw` / `vh` 统一换成 `cqw` / `cqh`，每页 1920×1080 纸盒作为尺寸容器 —— 窗口宽度、缩放到 66%、打印成 1440×810pt 时字号与留白都等于上游在 1920×1080 下的数值，不再随视口漂移
-- **非全屏按页流动显示**：标签页里的幻灯片是「所有页按 1920×1080 排版后整体等比缩放、纵向逐页排列」的滚动视图（页与页之间留阴影间距），全屏才是一页一屏的 deck；三态共用同一份纸面、同一套字号，只是缩放方式不同：标签页里的幻灯片改成「全部页纵向排列、每页一张白卡」的滚动浏览（复用放映那套规则，整体按容器缩放），点「全屏」才进入一页一屏的 deck 模式（`←/→` 翻页、`F` 全屏）
-- **放映与导出一致**：放映一屏一页（`data-active` + `--deck-scale`，「只显示当前页」），幻灯片 PDF 用同一份 DOM 加 `@page { size: 1920px 1080px }` 与逐页 `break-after`，10 页演示稿实测 10 页 1440×810pt、无空白页；`paginateDeck` 续页不重复标题与导语
+- **Shared `slides.css`**: upstream has no second slide HTML — it tags editor lines (`div.cm-line`) with `cm-md-page-N` / `cm-md-slide-<layout>` / `cm-md-page-title` class names and lets `themes/slides.css` do the typesetting. That stylesheet is now shipped in the build (`src/templates/slides.css` → `dist/templates/slides.css`), and rendering only remaps selectors: `body.presenting` → `.ct-stage.presenting`, `body.slides-printing` → `.ct-stage.printing`, `#editor` → `.cm-page` (one 1920×1080 paper box per page). The type ladder, chrome, footer and all eleven layouts are verbatim identical to upstream; the second `.ct-slide` stylesheet is no longer maintained
+- **Paper and token values pinned**: upstream `PAPER` resolutions are adopted (`--slide-body-size 25.92px`, `--slide-page-pad-x 115.2px`, `--slide-chrome-pad-y 34.56px`, `--slide-foot-pad-y 25.92px`, `--slide-img-max-h 777.6px`, …), avoiding the `vw/vh` drift during zooming and printing; `.cm-content`'s vertical padding yields to the chrome and footer, so titles are no longer covered by the brand line
+- **Page-header directives are actually parsed**: multi-line blocks starting with `<!-- slide: <layout>` (with `kicker:` / `label:` / `chapter:` fields), single-line `<!-- slide-kicker: … -->`, and deck-level `<!-- deck-brand: … -->` / `<!-- deck-meta: … -->` all enter parsing; unknown directives are swallowed whole. Previously these HTML comments were treated as body paragraphs, and a line like `<!-- slide: agenda label: Roadmap -->` leaked onto the screen verbatim
+- **The theme's own slide rules apply too**: per-layout colors inside themes are also written under `body.presenting` / `#editor` scopes (e.g. pink-script-dark's magenta cover title, glow, big agenda numbers), so theme CSS goes through the same selector mapping as `slides.css`; the order becomes "the base `slides.css` first, theme overrides after", matching upstream's load order, and the theme's `--slide-page-top-pad` / `--slide-kicker-size` are no longer crushed by defaults
+- **Units resolve against the paper**: `vw` / `vh` in the stylesheet are uniformly replaced with `cqw` / `cqh`, with each page's 1920×1080 paper box as the size container — at any window width, 66% zoom or a 1440×810pt print, type sizes and whitespace equal upstream's values at 1920×1080 and no longer drift with the viewport
+- **Non-fullscreen pages flow as a scroll view**: slides in a tab are a scrolling view where all pages are laid out at 1920×1080, scaled proportionally as a whole and stacked vertically (with shadow gaps between pages), while fullscreen is the one-page-at-a-time deck; all three states share the same paper and the same type scale, differing only in scaling: slides in a tab become a scrolling browse of "all pages stacked vertically, one white card per page" (reusing the presenting rules, scaled as a whole by the container), and clicking "Fullscreen" enters the one-page-at-a-time deck mode (`←/→` to page, `F` fullscreen)
+- **Presenting and export agree**: presenting shows one page per screen (`data-active` + `--deck-scale`, "show only the current page"), and the slides PDF uses the same DOM with `@page { size: 1920px 1080px }` plus per-page `break-after` — a 10-page deck measurably printed as 10 pages at 1440×810pt with no blank pages; `paginateDeck` continuations do not repeat the title or the lead
 
-### Fixed — 导出与页面观感对齐
+### Fixed — export aligned with the on-page look
 
-- **文档模式隐藏注释**：`parseBlocks()` 先摘掉 HTML 注释（含跨行、含行内片段，代码块里原样保留），`<!-- slide: cover label: 技术文档总结 -->` 这类指令行不再以 `&lt;!-- … --&gt;` 字面量出现在文稿渲染与 A4 PDF 里，与 ColaMD-extend 编辑器里「注释不可见」的行为一致
+- **Document mode hides comments**: `parseBlocks()` strips HTML comments first (including multi-line and inline fragments; comments inside code blocks are kept verbatim), so directive lines such as `<!-- slide: cover label: Technical Documentation Summary -->` no longer appear as `&lt;!-- … --&gt;` literals in document rendering and the A4 PDF — matching the ColaMD-extend editor's "comments are invisible" behavior
 
-- **平台依赖升级到 `@bytechain.cn/colamd@2.8.2`**：`devDependencies` 由 `^2.8.0` 抬到 `^2.8.2`；`SUPPORTED_CONTRACTS` 增加 `2.8.2`（与 2.8.0 共用同一份 `contract.json`，27 个活变量 / 18 个死变量不变），`getColamdCompat()` 因此回到 `status: "exact"`，不再打印契约漂移告警。2.8.2 的 `dist/lib/colamd-renderer.js`（3.59 MB）与 `themes/contract.json` 仍在原路径，`renderMarkdown` 实测渲染 1.57 MB 文档正常。
+- **Platform dependency upgraded to `@bytechain.cn/colamd@2.8.2`**: `devDependencies` raised from `^2.8.0` to `^2.8.2`; `SUPPORTED_CONTRACTS` gains `2.8.2` (sharing 2.8.0's `contract.json`, 27 live / 18 dead variables unchanged), so `getColamdCompat()` returns to `status: "exact"` and no longer prints contract-drift warnings. 2.8.2's `dist/lib/colamd-renderer.js` (3.59 MB) and `themes/contract.json` remain at the original paths; `renderMarkdown` was verified rendering a 1.57 MB document normally.
 
-- **幻灯片标题字体跟随文档**：slides.css 的默认 --slide-title-font 改为 ar(--font-heading, var(--font-body, var(--slide-serif)))，主题显式声明 --slide-title-font 的仍以主题为准；实测 elegant / academic-paper 等未声明该令牌的主题，幻灯片标题字体与文档标题完全一致
+- **Slide title fonts follow the document**: slides.css's default --slide-title-font becomes var(--font-heading, var(--font-body, var(--slide-serif))); themes that declare --slide-title-font explicitly still take precedence; verified on themes that do not declare the token (elegant / academic-paper etc.): slide title fonts now match document titles exactly
 
-- **幻灯片 PDF 与页面同款**：打印态同时挂 `presenting` 与 `printing` 两个类（主题里只写在 `presenting` 作用域的版式字号同样生效），页面内容超出纸面时按 `内容高度 / 纸面高度` 算一次 `transform: scale()`（不用 `zoom`——它会改动 `container-type: size` 纸面的查询尺寸，字号会被反复压缩），同一段逻辑在放映脚本里复用，所以标签页、全屏、PDF 三处的字号与版式一致
-- **长标题按字数收敛**：封面 / 章节 / 收束 / 议程的标题按 CJK 计 2、其余计 1 的字数分档降一级字号，长标题不再撑破纸面（屏幕与导出同时生效）
+- **Slides PDF matches the page**: the print state carries both the `presenting` and `printing` classes (per-layout type sizes themes write only under the `presenting` scope apply too); when page content exceeds the sheet, one `transform: scale()` is computed from `content height / sheet height` (not `zoom` — it changes the query size of a `container-type: size` paper, compressing type sizes repeatedly), and the same logic is reused in the presenting script, so the tab, fullscreen and PDF all agree on type sizes and layout
+- **Long titles stepped down by length**: cover / section / closing / agenda titles count CJK as 2 and the rest as 1 and drop one type-size tier by that length bracket, so long titles no longer burst the sheet (effective on screen and in export alike)
 
-- **打印前先切 print 媒体再量一次**：`printPdf` 现在 `emulateMediaType('print')` → 等 `document.fonts.ready` → 调 `window.__colamdFitSlides()` → 再 `page.pdf()`。屏幕量出的缩放值在分页环境下不成立，之前会带着它印到纸上
-- **封面版式不再吞整节内容**：只有「标题 + 一句副标」（≤1 块且权重 <260）才用 cover 版式，其余退回普通版式；cover/section 的垂直居中改成 `margin-top: auto`，内容超高时向上溢出不再把标题切掉
-- **A4 打印样式**（`DOCUMENT_PRINT_CSS`）：`@page { size: A4; margin: 0 }` + `.colamd-document` 逐页克隆 `15mm 14mm` 内边距（`box-decoration-break: clone`），续页不再贴纸边；`html/body/.colamd-document` 背景统一取 `--page-bg`（缺省回落 `--seed-surface`），深色主题整页黑底而不是白纸边；表格/代码块 `break-inside: avoid`、标题 `break-after: avoid`
-- **块权重计入固定开销**：`blockWeight` 给每块加 24–30 的固定项，密集短块的页才会被 `paginateDeck` 拆开，而不是缩到 0.4 倍还溢出
-- **中文邻近的斜体解析**：行内 `*斜体*` 的边界原来只认 ASCII 空白/标点，`**粗体**、*斜体*、` 这种写法会把星号原样漏进正文与导出文件；现在边界也接受中文与全角标点（影响文档预览、幻灯片、A4 PDF、Word）
-- **全屏改成页面内浮层**：`window.open` 在 DSH 外壳里会被 `setWindowOpenHandler` 拒掉，新窗口也拿不到本窗口的登录态（表现为点了没反应、提示拦截、或打开空白页）。现在「全屏」直接在本窗口铺一个 `position: fixed` 的浮层，里面用同源 iframe 加载宿主 `/present` 页并 `requestFullscreen()`：不依赖弹窗策略、不依赖新窗口会话、`Esc` 退出；iframe 内的演示脚本检测 `window.self === window.top`，嵌在浮层里时不再自己抢全屏
+- **Switch to print media and re-measure before printing**: `printPdf` now runs `emulateMediaType('print')` → waits for `document.fonts.ready` → calls `window.__colamdFitSlides()` → then `page.pdf()`. Scale values measured on screen do not hold in the paginated environment; previously they were carried onto the paper
+- **The cover layout no longer swallows a whole section**: only "a title plus one subtitle line" (≤1 block and weight <260) uses the cover layout; everything else falls back to the ordinary layout. cover/section vertical centering switches to `margin-top: auto`, so over-tall content overflows upwards without clipping the title
+- **A4 print styles** (`DOCUMENT_PRINT_CSS`): `@page { size: A4; margin: 0 }` + `.colamd-document` cloning `15mm 14mm` padding per page (`box-decoration-break: clone`), so continuation pages no longer hug the paper edge; `html/body/.colamd-document` backgrounds all take `--page-bg` (falling back to `--seed-surface` when absent), so dark themes print a full black page instead of white paper edges; tables/code blocks `break-inside: avoid`, headings `break-after: avoid`
+- **Block weight counts fixed overhead**: `blockWeight` adds a fixed 24–30 term per block, so pages of dense short blocks get split by `paginateDeck` instead of shrinking to 0.4× and still overflowing
+- **Italic parsing next to CJK**: the boundaries of inline `*italic*` only accepted ASCII whitespace/punctuation, so a pattern like `**bold**、*italic*、` leaked the asterisks verbatim into the body text and export files; boundaries now also accept CJK characters and full-width punctuation (affects document preview, slides, A4 PDF, Word)
+- **Fullscreen becomes an in-page overlay**: `window.open` is rejected by `setWindowOpenHandler` in the DSH shell, and a new window cannot inherit this window's session (observed as no reaction on click, a blocked-popup notice, or a blank page). "Fullscreen" now lays a `position: fixed` overlay inside this window, loading the host's `/present` page in a same-origin iframe and calling `requestFullscreen()`: no popup-policy dependence, no new-window session dependence, `Esc` to exit; the presentation script inside the iframe checks `window.self === window.top` and no longer grabs fullscreen for itself when embedded in the overlay
 
-### Added — 全屏演示窗口
+### Added — fullscreen presentation window
 
-- **独立弹出窗口**（标题栏「全屏」胶囊 + 预览页签的同名按钮）：Electron 外壳的 `secureWindow` 只放行指向 `http://127.0.0.1|localhost` 的 `window.open()`，空 URL 会被 `deny` 并返回 `null`，所以 `document.write` 那条路走不通。改为宿主交付一次性页面：`POST /api/bytechain/colamd-themes/present` 渲染后按 UUID token 存入进程内 `Map`（10 分钟 TTL、最多 24 份、每次写入前清理过期项），返回 `{ ok, url }`；`GET /present?token=…` 取回该页（过期或未知 token 返回 404 提示页），`GET /present?theme=…&mode=…` 则按当前主题现渲染示例稿，供主题预览页签使用
-- **演示层本身**（`src/dsh-preview.ts` 的 `renderPresentDocument` + `PRESENT_STYLE`/`PRESENT_SCRIPT`）：幻灯片模式一屏一页（`.ct-slide` 默认隐藏，`[data-active]` 才显示），`←/→`/`PageUp`/`PageDown`/空格/`Enter` 翻页、`Home`/`End` 跳首末页、`F` 切换 `requestFullscreen`、左右半屏点击翻页；文稿模式居中限宽 920px 并保留滚动。底部 HUD 显示 `1 / N ←/→ 翻页 · F 全屏`，2.2 秒淡出、移动鼠标再浮现。隐藏页量不到高度，所以每页在被激活后单独跑一次 `--slide-fit` 缩放（README_CN 60 页实测 0 页溢出）
-- 顺带修掉一个**幻灯片配色 bug**：`renderSlidesFragment` 把 `:root` 改写成 `:host` 是为了 shadow DOM，但 `renderSlidesDocument`（幻灯片预览页、幻灯片 PDF、全屏演示）是独立文档，`:host` 在那里是无效选择器，整块主题令牌失效、只剩 `SLIDES_CSS` 里的兜底色（恰好接近 elegant 的朱砂红，所以之前没被发现）。现在独立文档会把 `:host` 落回 `:root`，`linear-dark` 等深色主题的幻灯片终于用上自己的令牌（实测 `--seed-accent` 由 `#b0401f` 变成 `#6e79dd`）
+- **A real popup window** (the title-bar "Fullscreen" chip + the same-named button on the preview tab): the Electron shell's `secureWindow` only allows `window.open()` toward `http://127.0.0.1|localhost`, and empty URLs are `deny`-ed returning `null`, so the `document.write` route was a dead end. The host now delivers a one-shot page instead: `POST /api/bytechain/colamd-themes/present` renders and stores the page in an in-process `Map` keyed by a UUID token (10-minute TTL, 24 slots max, expired entries pruned before each write) and returns `{ ok, url }`; `GET /present?token=…` serves that page (expired or unknown tokens get a 404 explainer page), and `GET /present?theme=…&mode=…` renders a sample deck for the current theme on the fly, for the theme preview tab
+- **The present layer itself** (`renderPresentDocument` + `PRESENT_STYLE`/`PRESENT_SCRIPT` in `src/dsh-preview.ts`): slides mode shows one page per screen (`.ct-slide` hidden by default, shown only with `[data-active]`), paging with `←/→`/`PageUp`/`PageDown`/space/`Enter`, jumping to first/last with `Home`/`End`, `F` toggling `requestFullscreen`, half-screen click paging; document mode gets a centered 920px max-width column with scrolling preserved. A bottom HUD shows `1 / N ←/→ page · F fullscreen`, fading out after 2.2 s and reappearing on mouse movement. Hidden pages cannot be measured, so each page runs its own `--slide-fit` pass after being activated (README_CN's 60 pages measured 0 overflows)
+- Also fixed a **slide color bug** along the way: `renderSlidesFragment` rewrites `:root` into `:host` for shadow DOM, but `renderSlidesDocument` (slides preview page, slides PDF, fullscreen present) is a standalone document where `:host` is an invalid selector — the whole theme token block was inert and only the fallback colors in `SLIDES_CSS` survived (coincidentally close to elegant's vermilion, which is why it went unnoticed). Standalone documents now fold `:host` back to `:root`, so slides of dark themes such as `linear-dark` finally use their own tokens (measured `--seed-accent` changing from `#b0401f` to `#6e79dd`)
 
 ### Changed
 
-- `package.json`：`dsh.client.inject` 增补 `@deepseek-ai/dsh-client-ui-sidebar-documentpreview`，版本抬到 `0.8.4`
-- 客户端 `INJECT` 增补 `documentPreviews`；该服务缺失时只告警 `[colamd-themes] documentPreviews unavailable — Markdown keeps the builtin renderer`，其余界面照常
+- `package.json`: `dsh.client.inject` gained `@deepseek-ai/dsh-client-ui-sidebar-documentpreview`; version bumped to `0.8.4`
+- The client `INJECT` gained `documentPreviews`; when the service is missing it only warns `[colamd-themes] documentPreviews unavailable — Markdown keeps the builtin renderer`, with the rest of the UI unaffected
 
 ## [0.8.3] - 2026-11-28
 
-### Added — DSH 主题选择器与侧边栏预览
+### Added — DSH theme picker and sidebar preview
 
-- **客户端 bundle**（[`client/client.js`](client/client.js)，手写、无构建步骤、只依赖平台模块表里的 `react`）：在输入框工具行左侧注册 **主题** 胶囊（`conversation.input.left`，`order: 12`），点开是主题样例卡片网格——缩略图的底色、主色条、正文/代码行全部取自该主题自己的种子令牌，因此不用等预览就能分辨深浅与色温；面板带搜索框与「全部 / 浅色 / 深色 / 暖调 / 冷调」分组，Esc、点击外部、窗口 resize 都会正确收起，定位按胶囊的实时矩形计算并夹在视口内
-- **侧边栏预览页**（`sidebarRightTabs` 页签 `colamd-themes-preview`，body 注册在 `sidebar.right.pane.tab`）：用 iframe 承载宿主生成的独立文档，工具栏支持 ‹ › 逐主题切换、窄栏（520px）/宽栏切换与重新加载；选择变化时 iframe 通过 `v=` 时间戳强制刷新。**选卡即预览**：卡片选中后写回选择并自动打开该页签（侧边栏收起时先展开），页脚的「在侧边栏预览」按钮与侧边栏引导入口保留为手动入口
-- **主题目录**（[`src/dsh-theme-catalog.ts`](src/dsh-theme-catalog.ts)）：解析 `themes/*.css` 的 banner 注释（`ColaMD 主题：…` / `ColaMD Theme: …` / `风格：…`）得到标题、副标题与说明，用首个 `:root` 块的种子色算明暗（相对亮度）与色温（HSL 饱和度/色相），产出 57 条目录（跳过 `template.css`）；15 秒 TTL 缓存 + 并发请求合并
-- **自带预览渲染器**（[`src/dsh-preview.ts`](src/dsh-preview.ts)）：Markdown → 语义 HTML 的全量实现（标题、表格含对齐、嵌套列表、任务列表、代码块、引用、行内 code/link/strong/em/del/mark），输出 `<!doctype html>` 独立文档并把主题 CSS 包在 `<article class="colamd-document">` 外层——**运行时不依赖 `@bytechain.cn/colamd`**，主题样式完整隔离在 iframe 内
-- **宿主 HTTP 路由**（`src/dsh-plugin.ts`，挂在 Harness `webServer` 服务上）：`/api/bytechain/colamd-themes/catalog`（目录 + 当前选择）、`…/preview`（独立预览文档，`theme` 白名单校验 + 20 秒 mtime 缓存 + 可选 `width=320…1600`）、`…/selection`（GET 读、POST 写，仅接受同源写入，其余方法 405）
+- **Client bundle** ([`client/client.js`](client/client.js), hand-written, no build step, depending only on `react` from the platform module table): registers a **Theme** chip on the left of the composer tool row (`conversation.input.left`, `order: 12`); opening it shows a card grid of theme samples — the thumbnail background, accent bar and body/code lines are all painted from the theme's own seed tokens, so depth and color temperature are distinguishable without waiting for a preview; the panel carries a search box and `All / Light / Dark / Warm / Cool` groups, closes correctly on Esc / outside click / window resize, and is positioned from the chip's live rect and clamped inside the viewport
+- **Sidebar preview tab** (`sidebarRightTabs` tab `colamd-themes-preview`, body registered on `sidebar.right.pane.tab`): an iframe carries the host-generated standalone document; the toolbar supports ‹ › theme stepping, a narrow (520px) / wide toggle and reload, and the iframe force-refreshes through a `v=` timestamp when the selection changes. **Pick a card to preview**: selecting a card writes back the selection and automatically opens the tab (expanding the sidebar first when collapsed); the footer's "Preview in sidebar" button and the sidebar guide entry remain as manual entries
+- **Theme catalog** ([`src/dsh-theme-catalog.ts`](src/dsh-theme-catalog.ts)): parses the banner comments of `themes/*.css` (`ColaMD 主题：…` / `ColaMD Theme: …` / `风格：…`) into title, subtitle and description, and derives light/dark (relative luminance) and color temperature (HSL saturation/hue) from the seed colors of the first `:root` block, producing a 57-entry catalog (`template.css` skipped); 15 s TTL cache + concurrent request dedupe
+- **Built-in preview renderer** ([`src/dsh-preview.ts`](src/dsh-preview.ts)): a full Markdown → semantic HTML implementation (headings, tables with alignment, nested lists, task lists, code blocks, blockquotes, inline code/link/strong/em/del/mark), emitting a standalone `<!doctype html>` document with the theme CSS wrapped around `<article class="colamd-document">` — **no `@bytechain.cn/colamd` dependency at runtime**, and theme styling stays fully isolated inside the iframe
+- **Host HTTP routes** (`src/dsh-plugin.ts`, mounted on the Harness `webServer` service): `/api/bytechain/colamd-themes/catalog` (catalog + current selection), `…/preview` (standalone preview document, `theme` whitelist validation + 20 s mtime cache + optional `width=320…1600`), `…/selection` (GET reads, POST writes; same-origin writes only, other methods 405)
 
-### Changed — DSH 插件契约
+### Changed — DSH plugin contract
 
-- `src/dsh-plugin.ts` 的 `inject` 从 `["skills"]` 扩为 `["skills", "webServer"]`；`apply()` 变为 async 并返回路由 disposer；路由服务缺失时只告警 `[colamd-themes] UI routes unavailable: …`，skill provider 照常注册（AI 侧能力不受 UI 影响）
-- `package.json`：新增 `exports` 映射（`"."` / `"./client"` / `"./package.json"` / `"./dist/*"` / `"./themes/*"` / `"./skills/*"`）、`files` 加入 `client`、声明 `dsh.client`（`platform: "web"`、`immediately: true`、inject conversation/sidebar-right/locale），版本抬到 `0.8.3`
-- 当前选择持久化到 `~/.colamd-themes/dsh-ui.json`，加载时按目录校验，未知 id 回退 `elegant`
+- `src/dsh-plugin.ts` `inject` widened from `["skills"]` to `["skills", "webServer"]`; `apply()` became async and returns the route disposers; when the route service is missing it only warns `[colamd-themes] UI routes unavailable: …`, and the skill provider still registers (AI-side capability is unaffected by the UI)
+- `package.json`: new `exports` map (`"."` / `"./client"` / `"./package.json"` / `"./dist/*"` / `"./themes/*"` / `"./skills/*"`), `files` gained `client`, new `dsh.client` declaration (`platform: "web"`, `immediately: true`, inject conversation/sidebar-right/locale), version bumped to `0.8.3`
+- The current selection persists to `~/.colamd-themes/dsh-ui.json`, validated against the catalog on load, falling back to `elegant` for unknown ids
 
-### Fixed — 客户端取词
+### Fixed — client locale string lookup
 
-- `ctx.locale.bind(ns)` 返回的是取词函数而非字典对象，早先按字典下标读取会让 `主题`、`预览` 等文案原地显示成字典键（`chip`、`groupDark`…）；`pick()` 现在兼容函数与字典两种形态
-- **面板改用 Popover 顶层层**：`conversation.input.left` 位于输入框卡片内，祖先带 `transform`/`overflow` 时 `position: fixed` 会被裁剪，面板现在是 `popover="manual"` + `showPopover()`（不支持时自动退化），并用 `inset: auto; margin: 0` 抵消 UA 默认定位
-- **`box-sizing: border-box`**：面板此前 `width` 只是内容宽，加上 24px 内边距与 2px 边框后会溢出视口夹取范围
-- **面板配色走 DSH 设计令牌**：原先用 `Canvas`/`CanvasText` 系统色，在 DSH 里会跟应用主题脱节；现改为 `--dsw-alias-bg-overlay` / `-bg-layer-1` / `-bg-layer-2` / `-border-l1` / `-border-l2` / `-brand-primary` / `-label-primary` / `-label-secondary` / `-state-error-primary`，各自带 `color-mix` 回退；`.ct-pv` 也声明同一组令牌（侧边栏不在 `.ct-root` 内），并补 `min-height: 260px` 防止 iframe 塌陷
+- `ctx.locale.bind(ns)` returns a string-lookup function, not a dictionary object; reading it as a dictionary made labels such as Theme and Preview display as their dictionary keys (`chip`, `groupDark`…) in place; `pick()` now accepts both the function and dictionary shapes
+- **The panel switched to a Popover top layer**: `conversation.input.left` sits inside the composer card, where an ancestor with `transform`/`overflow` clips `position: fixed`; the panel is now `popover="manual"` + `showPopover()` (auto-degrading when unsupported), with `inset: auto; margin: 0` canceling the UA default positioning
+- **`box-sizing: border-box`**: the panel's `width` was content-box only, so adding the 24px padding and 2px border pushed it past the viewport clamp
+- **Panel colors follow DSH design tokens**: it previously used `Canvas`/`CanvasText` system colors, which drift from the app theme inside DSH; now it consumes `--dsw-alias-bg-overlay` / `-bg-layer-1` / `-bg-layer-2` / `-border-l1` / `-border-l2` / `-brand-primary` / `-label-primary` / `-label-secondary` / `-state-error-primary`, each with a `color-mix` fallback; `.ct-pv` declares the same token set (the sidebar is not inside `.ct-root`) and gained `min-height: 260px` so the iframe cannot collapse
 
 ### Docs
 
-- `README.md` / `README_CN.md`：DSH 插件小节补充客户端入口、预览渲染与选择状态三条，目录树补 `client/client.js`、`dsh-theme-catalog.ts`、`dsh-preview.ts`
+- `README.md` / `README_CN.md`: the DSH plugin section gained three items (client entry, preview rendering, selection state), and the directory tree added `client/client.js`, `dsh-theme-catalog.ts`, `dsh-preview.ts`
 
 ## [0.8.1] - 2026-11-24
 

@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
 import { isSafeUrl, sanitizeBlockHtml } from "./html-sanitize.js";
+import { stripFrontmatter } from "./slides-markdown.js";
 
 /** 语义标签白名单之外的内容一律转义。 */
 const ESCAPE_MAP: Record<string, string> = {
@@ -629,19 +630,6 @@ const DECK_FIELD_KEYS = new Set(["logo", "brand", "title", "meta"]);
 const LAYOUT_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const HR_LINE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const HEADING_LINE = /^\s*#{1,2}\s+/;
-const YAML_FENCE = /^---\s*$/;
-
-/** 去掉 YAML frontmatter（幻灯片源文件常带 title/author）。 */
-function stripFrontmatter(markdown: string): string {
-  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  if (lines.length > 1 && YAML_FENCE.test(lines[0] ?? "")) {
-    for (let i = 1; i < lines.length; i += 1) {
-      if (YAML_FENCE.test(lines[i] ?? "")) return lines.slice(i + 1).join("\n");
-    }
-  }
-  return lines.join("\n");
-}
-
 /** 取出一段 HTML 注释的正文；`<!-- slide: cover` 这种跨行块会一直吃到 `-->`。 */
 function takeCommentBlock(lines: readonly string[], start: number): { body: string; next: number } {
   const first = lines[start] ?? "";

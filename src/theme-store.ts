@@ -73,13 +73,19 @@ async function writeConfig(config: ThemeConfig): Promise<void> {
 /**
  * 读-改-写之间加一把跨进程锁（独占创建 `.lock`），避免并发 `set-theme` 丢更新。
  * 抢不到锁时退化为无锁写——配置写入不能因为锁竞争而卡住用户。
+ * 超时退化时绝不能 unlink：锁文件属于另一个持锁进程，删掉会让后续竞争者
+ * 提前获得锁、真正持锁进程还在写，互斥被级联破坏。
  */
 async function withConfigLock<T>(fn: () => Promise<T>): Promise<T> {
   const lockPath = `${CONFIG_FILE}.lock`;
   const deadline = Date.now() + 2000;
+  let acquired = false;
   for (;;) {
     try {
       const handle = await open(lockPath, "wx");
+      // 先记 acquired 再 close：close 极罕见地抛错时若不置位，finally 不会
+      // unlink，锁文件永久残留，后续所有写入都退化为无锁。
+      acquired = true;
       await handle.close();
       break;
     } catch {
@@ -90,7 +96,9 @@ async function withConfigLock<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } finally {
-    await unlink(lockPath).catch(() => {});
+    if (acquired) {
+      await unlink(lockPath).catch(() => {});
+    }
   }
 }
 

@@ -43,7 +43,7 @@ if (!existsSync(CTHEMES_CLI)) {
  * Execute a cthemes command and return structured result
  */
 async function runCThemesCommand(args: string[], cwd = PROJECT_ROOT): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  return new Promise((resolve) => {
+  return new Promise((done) => {
     // 用当前 Node 可执行文件：桌面端 / MCP 客户端的 PATH 里未必有 `node`。
     const proc = spawn(process.execPath, [CTHEMES_CLI, ...args], {
       cwd,
@@ -74,7 +74,7 @@ async function runCThemesCommand(args: string[], cwd = PROJECT_ROOT): Promise<{ 
     // CLI 会拉起 Puppeteer：10 分钟没结束就终止，避免 MCP 调用永久挂起。
     const timer = setTimeout(() => {
       proc.kill();
-      resolve({
+      done({
         stdout: stdout.trim(),
         stderr: (stderr + "\n[timeout] 命令超过 10 分钟未结束，已终止").trim(),
         exitCode: 124,
@@ -84,12 +84,12 @@ async function runCThemesCommand(args: string[], cwd = PROJECT_ROOT): Promise<{ 
     proc.on("close", (code) => {
       clearTimeout(timer);
       const note = truncated ? "\n[truncated] 输出超过 1 MB，已截断" : "";
-      resolve({ stdout: (stdout + note).trim(), stderr: stderr.trim(), exitCode: code ?? 0 });
+      done({ stdout: (stdout + note).trim(), stderr: stderr.trim(), exitCode: code ?? 0 });
     });
 
     proc.on("error", (err) => {
       clearTimeout(timer);
-      resolve({ stdout: "", stderr: err.message, exitCode: 1 });
+      done({ stdout: "", stderr: err.message, exitCode: 1 });
     });
   });
 }
@@ -104,6 +104,7 @@ const ExtractCommonOptions = {
   themesDir: z.string().optional().default("themes").describe("Themes directory"),
   colorSystem: z.string().optional().describe("Force a color system ID (use list_color_systems to see options)"),
   autoMatch: z.boolean().optional().describe("Auto-match a color system from the extracted palette"),
+  force: z.boolean().optional().describe("Write the theme even when the generated CSS fails the 2.8.3 contract (CLI --force)"),
 };
 
 /**
@@ -272,6 +273,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.3 contract (CLI --force)" },
           },
           required: ["url"],
         },
@@ -288,6 +290,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.3 contract (CLI --force)" },
           },
           required: ["file"],
         },
@@ -304,6 +307,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.3 contract (CLI --force)" },
           },
           required: ["file"],
         },
@@ -320,6 +324,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.3 contract (CLI --force)" },
           },
           required: ["source"],
         },
@@ -524,6 +529,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.themesDir) cmdArgs.push("-d", parsed.themesDir);
         if (parsed.colorSystem) cmdArgs.push("-c", parsed.colorSystem);
         if (parsed.autoMatch) cmdArgs.push("-A");
+        if (parsed.force) cmdArgs.push("--force");
         result = await runCThemesCommand(cmdArgs);
         break;
       }
@@ -537,6 +543,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.themesDir) cmdArgs.push("-d", parsed.themesDir);
         if (parsed.colorSystem) cmdArgs.push("-c", parsed.colorSystem);
         if (parsed.autoMatch) cmdArgs.push("-A");
+        if (parsed.force) cmdArgs.push("--force");
         result = await runCThemesCommand(cmdArgs);
         break;
       }
@@ -550,6 +557,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.themesDir) cmdArgs.push("-d", parsed.themesDir);
         if (parsed.colorSystem) cmdArgs.push("-c", parsed.colorSystem);
         if (parsed.autoMatch) cmdArgs.push("-A");
+        if (parsed.force) cmdArgs.push("--force");
         result = await runCThemesCommand(cmdArgs);
         break;
       }
@@ -563,6 +571,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.themesDir) cmdArgs.push("-d", parsed.themesDir);
         if (parsed.colorSystem) cmdArgs.push("-c", parsed.colorSystem);
         if (parsed.autoMatch) cmdArgs.push("-A");
+        if (parsed.force) cmdArgs.push("--force");
         result = await runCThemesCommand(cmdArgs);
         break;
       }
