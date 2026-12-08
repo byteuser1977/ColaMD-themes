@@ -13,6 +13,7 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isPrivateHost } from "./net-guard.js";
 
 /** 单张图片上限；超过时保留原 src，让浏览器按原路径处理。 */
 const MAX_ASSET_BYTES = 24 * 1024 * 1024;
@@ -136,6 +137,32 @@ function mimeFor(file: string): string {
   return MIME_BY_EXT[path.extname(file).toLowerCase()] ?? "application/octet-stream";
 }
 
+/**
+ * 按魔数判断图片类型（不信任扩展名）。
+ *
+ * 只有真正是图片的字节才允许被内联成 data URL——文档里的
+ * `![](C:/Users/x/.ssh/id_rsa)` 之类引用因此不会把任意本地文件读出来回传。
+ * 覆盖 `MIME_BY_EXT` 里的全部格式；无法识别时返回 undefined，保留原 src。
+ */
+function sniffImageMime(bytes: Uint8Array): string | undefined {
+  const ascii = (start: number, length: number): string =>
+    String.fromCharCode(...bytes.slice(start, start + length));
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return "image/gif";
+  if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") return "image/webp";
+  if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) return "image/bmp";
+  if (bytes.length >= 12 && ascii(4, 4) === "ftyp") {
+    const brand = ascii(8, 4);
+    if (brand === "avif" || brand === "avis") return "image/avif";
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0x01 && bytes[3] === 0x00) return "image/x-icon";
+  // SVG：文本开头允许 BOM / XML 声明 / 注释，随后必须是 <svg。
+  const head = Buffer.from(bytes.slice(0, Math.min(bytes.length, 512))).toString("utf8").trimStart();
+  if (/^(?:<\?xml[^>]*\?>)?\s*(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(head)) return "image/svg+xml";
+  return undefined;
+}
+
 /** 去掉 URL 的查询串/片段：本地文件不认这两个，和浏览器 file:// 的解析一致。 */
 function stripQueryHash(value: string): string {
   const cut = value.search(/[?#]/);
@@ -172,7 +199,11 @@ async function dataUrlFor(file: string): Promise<string | undefined> {
     const hit = assetCache.get(file);
     if (hit !== undefined && hit.stamp === stamp) return hit.dataUrl;
     const bytes = await readFile(file);
-    const dataUrl = `data:${mimeFor(file)};base64,${bytes.toString("base64")}`;
+    // 只内联真正的图片：按魔数判定，不信任扩展名。文档里的 `![](C:/Users/x/.ssh/id_rsa)`
+    // 之类引用因此不会被读出并以 base64 回传（任意文件读），而合法图片不受影响。
+    const mime = sniffImageMime(bytes);
+    if (mime === undefined) return undefined;
+    const dataUrl = `data:${mime};base64,${bytes.toString("base64")}`;
     if (assetCache.size >= ASSET_CACHE_LIMIT) {
       const oldest = assetCache.keys().next();
       if (oldest.done !== true) assetCache.delete(oldest.value);
@@ -319,18 +350,56 @@ function dataBytes(value: string): Uint8Array | undefined {
   }
 }
 
-/** 远程图片：与 extend 的 Word 导出一致，带 UA 下载并限制体积。 */
-async function fetchRemote(url: string): Promise<Uint8Array | undefined> {
+/** 远程图片：逐跳校验 + 流式限流，避免 SSRF 与「先整包缓冲再判大小」。 */
+async function fetchRemote(url: string, depth = 0): Promise<Uint8Array | undefined> {
+  if (depth > 3) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+  if (await isPrivateHost(parsed.hostname)) return undefined;
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": "ColaMD", Accept: "image/*,*/*;q=0.8" },
+      // 手动跟随：每一跳都重新过私网判定，302 到 127.0.0.1 / 169.254.169.254 会被挡下。
+      redirect: "manual",
       signal: AbortSignal.timeout(15000),
     });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (location === null || location === "") return undefined;
+      return fetchRemote(new URL(location, url).href, depth + 1);
+    }
     if (!response.ok) return undefined;
     const declared = Number(response.headers.get("content-length") ?? "0");
-    if (declared > MAX_ASSET_BYTES) return undefined;
-    const buffer = new Uint8Array(await response.arrayBuffer());
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_ASSET_BYTES) return undefined;
+    if (Number.isFinite(declared) && declared > MAX_ASSET_BYTES) return undefined;
+    const body = response.body;
+    if (body === null) return undefined;
+    // 流式累计：content-length 缺失或撒谎时也不会把超大响应整个读进内存。
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value === undefined) continue;
+      total += value.byteLength;
+      if (total > MAX_ASSET_BYTES) {
+        await reader.cancel().catch(() => {});
+        return undefined;
+      }
+      chunks.push(value);
+    }
+    if (total === 0) return undefined;
+    const buffer = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      buffer.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
     return buffer;
   } catch {
     return undefined;

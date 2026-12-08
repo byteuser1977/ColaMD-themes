@@ -21,6 +21,7 @@
 
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import { StringDecoder } from "node:string_decoder";
 import type { ValidationIssue } from "./validators.js";
 
 export interface PdfCheckOptions {
@@ -101,22 +102,44 @@ async function extractPageTexts(buffer: Buffer): Promise<string[]> {
       env: { ...process.env, PDF_PARSE_PATH: pdfParsePath },
       stdio: ["pipe", "pipe", "pipe"],
     });
+    // 分片独立 toString("utf-8") 会把跨分片的多字节字符（CJK）解成 U+FFFD，
+    // 用 StringDecoder 跨分片拼接。
+    const decoder = new StringDecoder("utf8");
     let out = "";
-    child.stdout.on("data", (c: Buffer) => (out += c.toString("utf-8")));
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    // pdf.js 卡死时不能让 CLI 无限等待。
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(() => reject(new Error("pdf-check 子进程超时（60s），已终止")));
+    }, 60_000);
+    child.stdout.on("data", (c: Buffer) => {
+      out += decoder.write(c);
+    });
     const stderr: Buffer[] = [];
     child.stderr.on("data", (c: Buffer) => stderr.push(c));
-    child.on("error", reject);
+    child.on("error", (err) => finish(() => reject(err)));
     child.on("close", () => {
+      out += decoder.end();
       let payload: { ok: boolean; texts?: string[]; error?: string };
       try {
         payload = JSON.parse(out.trim());
       } catch {
-        reject(new Error(`pdf-check worker 未返回有效结果: ${Buffer.concat(stderr).toString("utf-8").slice(0, 300)}`));
+        finish(() =>
+          reject(new Error(`pdf-check worker 未返回有效结果: ${Buffer.concat(stderr).toString("utf-8").slice(0, 300)}`))
+        );
         return;
       }
-      if (payload.ok && payload.texts) resolve(payload.texts);
-      else reject(new Error(payload.error ?? "pdf-parse 解析失败"));
+      if (payload.ok && payload.texts) finish(() => resolve(payload.texts ?? []));
+      else finish(() => reject(new Error(payload.error ?? "pdf-parse 解析失败")));
     });
+    // 子进程提前退出时写 stdin 会触发 EPIPE；没有监听会变成未捕获异常。
+    child.stdin.on("error", () => {});
     child.stdin.write(buffer);
     child.stdin.end();
   });

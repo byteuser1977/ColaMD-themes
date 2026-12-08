@@ -106,8 +106,14 @@ export function deriveSyntaxColors(
 }
 
 export function sanitizeCssString(value: string): string {
-  // Remove HTML-injection vectors while preserving CSS syntax (quotes, spaces, commas)
-  return value.replace(/[<>]/g, "");
+  // 字体栈会被原样写进生成的 CSS 声明（模板用 noEscape），所以必须挡掉一切能
+  // 结束当前声明、另起规则或引入外部资源的字符：换行、`;` `{}` `@` `\`、注释
+  // 定界符，以及 `url(` / `expression(` / `javascript:` 这类取值。
+  return value
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[<>{};@\\]/g, "")
+    .replace(/\/\*|\*\//g, "")
+    .replace(/url\s*\(|expression\s*\(|javascript\s*:/gi, "");
 }
 
 export function normalizeThemeStyle(style: import("./models.js").ThemeStyle): void {
@@ -125,7 +131,13 @@ export function normalizeThemeStyle(style: import("./models.js").ThemeStyle): vo
   if (t.bodyFontFamily)    t.bodyFontFamily    = sanitizeCssString(t.bodyFontFamily);
   if (t.headingFontFamily) t.headingFontFamily = sanitizeCssString(t.headingFontFamily);
   if (t.codeFontFamily)    t.codeFontFamily    = sanitizeCssString(t.codeFontFamily);
-  if (style.seedTypography.fontMermaid) style.seedTypography.fontMermaid = sanitizeCssString(style.seedTypography.fontMermaid);
+  // 模板真正写入 CSS 的是 seedTypography.*（--font-body / --font-mono / 标题
+  // font-family），这些字段同样来自不可信页面，必须一起清洗。
+  const st = style.seedTypography;
+  if (st.fontBody)    st.fontBody    = sanitizeCssString(st.fontBody);
+  if (st.fontCode)    st.fontCode    = sanitizeCssString(st.fontCode);
+  if (st.fontHeading) st.fontHeading = sanitizeCssString(st.fontHeading);
+  if (st.fontMermaid) st.fontMermaid = sanitizeCssString(st.fontMermaid);
 
   if (!s.comment) {
     const derived = deriveSyntaxColors(p.codeBlockText);

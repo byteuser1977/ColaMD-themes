@@ -1,6 +1,31 @@
 # Release Notes
 
 
+## Version 0.8.20 (2026-12-08) — Security Hardening & Export Correctness 🔒
+
+### 🔒 Security
+- `from-url` and DSH remote asset fetching now validate **every redirect hop** against a shared private-address guard (`src/net-guard.ts`) — a public URL can no longer bounce into link-local metadata endpoints, and downloads abort past the byte cap instead of buffering whole responses.
+- Preview image inlining checks magic bytes: only real images (PNG / JPEG / GIF / WEBP / BMP / AVIF / ICO / SVG) become data URLs, closing an arbitrary-file-read chain.
+- Generated theme CSS sanitizes names, font stacks (including `seedTypography.*`) and header comments against newline / comment / closure escapes; the generator now **refuses contract-violating themes** unless you pass `--force`.
+
+### 🐛 Fixed
+- Deck markdown with a YAML frontmatter validates and exports correctly (no bogus SLIDES-01; deck chrome and pagination stay intact).
+- `validate` survives non-hex seed colors (reports CSS-06); extraction failures are visible in pipes (`ok: false`, exit 1) instead of silent success with exit code 0.
+- Exports: KaTeX font stripping no longer eats theme fonts; a failed renderer startup no longer leaks a browser plus a local HTTP server; output paths never overwrite the source file (use `-o`); PDF checks decode UTF-8 safely and time out after 60 s instead of hanging.
+- Exit codes are semantic again: missing input → 1, unknown theme → 2, unexpected → 99.
+
+### ♻️ Changed
+- `~/.colamd-themes/config.json` writes are file-locked and prototype-pollution safe; `colamd-allow:` waivers parse from the file header only.
+- DSH picker: stale catalog responses are dropped, the import button recovers from failures, and plugin cleanup closes overlays / timers / observers.
+- MCP server caps child output (1 MB), kills wedged exports after 10 minutes, and reports its real package version.
+
+> Full per-change detail with audit notes: [docs/code-review-remediation.md](docs/code-review-remediation.md).
+
+### 📦 Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.20
+```
+
 ## Version 0.8.16 (2026-12-08) — Third-Party Theme Import in the DSH Picker 🎨
 
 ### ✨ Added — import your own CSS themes

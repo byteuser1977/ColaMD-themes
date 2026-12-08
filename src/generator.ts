@@ -10,6 +10,7 @@ import { toRgba, normalizeThemeStyle } from "./color-utils.js";
 import { matchColorSystem } from "./color-systems.js";
 import { contrastRatio } from "./contrast.js";
 import { validateSeedPalette, validateThemeCss, summarizeIssues } from "./validators.js";
+import type { ValidationIssue } from "./validators.js";
 import { buildFullSlideTokens } from "./slides.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -135,7 +136,27 @@ function pickCodeBlockText(bg: string, seed: ThemeStyle["seed"]): string {
 
 // ── Pipeline ──
 
-export function generateCss(style: ThemeStyle): string {
+/**
+ * 自由文本字段（name / description / sourceUrl / sourceType）会被模板写进生成
+ * CSS 的头部注释：必须挡住换行与注释结束定界符，否则第三方模板包或 PDF 元数据
+ * 里的 `x <注释结束> :root { --seed-ink: red }` 能直接注入规则。
+ */
+function commentSafe(value: string): string {
+  return String(value ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\*\//g, "* /")
+    .replace(/[<>]/g, "");
+}
+
+/** 生成的 CSS 未通过 2.8.3 契约（仅 MUST / MUST_NOT）。 */
+export class ThemeContractError extends Error {
+  constructor(readonly issues: ValidationIssue[]) {
+    super(`生成的 CSS 未通过 2.8.3 契约：${summarizeIssues(issues)}`);
+    this.name = "ThemeContractError";
+  }
+}
+
+export function generateCss(style: ThemeStyle, options: { allowContractIssues?: boolean } = {}): string {
   // 1. Map legacy palette → seed palette if seed is still default
   if (style.seed.accent === "#6366f1") {
     style.seed = paletteToSeed(style.palette);
@@ -143,6 +164,10 @@ export function generateCss(style: ThemeStyle): string {
 
   // 2. Normalize from legacy extractor path
   normalizeThemeStyle(style);
+  style.name = commentSafe(style.name);
+  style.description = commentSafe(style.description);
+  style.sourceUrl = commentSafe(style.sourceUrl);
+  style.sourceType = commentSafe(style.sourceType);
 
   // 3. Match color system
   if (!style.colorSystemId) {
@@ -170,6 +195,8 @@ export function generateCss(style: ThemeStyle): string {
     (i) => i.level === "MUST" || i.level === "MUST_NOT"
   );
   if (cssIssues.length > 0) {
+    // 契约违规（含注入出来的非法 CSS）默认阻断落盘；--force 才放行。
+    if (!options.allowContractIssues) throw new ThemeContractError(cssIssues);
     console.warn("CSS contract issues:", summarizeIssues(cssIssues));
   }
 
@@ -178,9 +205,10 @@ export function generateCss(style: ThemeStyle): string {
 
 export function writeThemeFile(
   style: ThemeStyle,
-  target: string = "themes"
+  target: string = "themes",
+  options: { allowContractIssues?: boolean } = {}
 ): string {
-  const css = generateCss(style);
+  const css = generateCss(style, options);
   const safeName = style.name.replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-");
 
   let filePath: string;

@@ -19,8 +19,9 @@
  */
 
 import { readFileSync, existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 /** Contract version this package's themes and validators are written against. */
 export const SUPPORTED_CONTRACT = "2.8.3";
@@ -124,6 +125,15 @@ function findColamdRoot(): string | null {
   for (const dir of candidates) {
     if (existsSync(join(dir, "package.json"))) return dir;
   }
+  // 兜底：pnpm 严格布局 / 全局安装 / 宿主 profile 下包不在上面两个位置，
+  // 让 Node 自己的解析器去找（找不到就保持 null，调用方按「未安装」处理）。
+  try {
+    const pkg = createRequire(import.meta.url).resolve("@bytechain.cn/colamd/package.json");
+    const dir = dirname(pkg);
+    if (existsSync(join(dir, "package.json"))) return dir;
+  } catch {
+    // 未安装
+  }
   return null;
 }
 
@@ -146,8 +156,10 @@ function readContractFrom(root: string): ColamdContract | null {
 
 /**
  * Compare two 2.x versions, understanding the `-rc.N` suffix used by the
- * upstream release line (2.7.13-rc.1 < 2.7.13). Unparseable versions compare
- * as equal so callers degrade to non-fatal diagnostics instead of crashing.
+ * upstream release line (2.7.13-rc.1 < 2.7.13). Unparseable versions return
+ * NaN so callers fall through to their bundle/CSS probes instead of treating
+ * `2.8.3+local` as "equal to the minimum" and reporting support it never
+ * verified.
  */
 export function compareColamdVersions(a: string, b: string): number {
   const parse = (v: string) => {
@@ -158,7 +170,7 @@ export function compareColamdVersions(a: string, b: string): number {
   };
   const pa = parse(a);
   const pb = parse(b);
-  if (!pa || !pb) return 0;
+  if (!pa || !pb) return Number.NaN;
   for (const key of ["major", "minor", "patch"] as const) {
     if (pa[key] !== pb[key]) return pa[key] - pb[key];
   }

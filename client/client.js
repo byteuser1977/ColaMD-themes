@@ -225,6 +225,8 @@ window.__ModuleLoader__.load({
     }
 
     let catalogPromise = null;
+    /** 请求序号：refreshCatalog 之后在飞的旧响应一律丢弃，避免覆盖新状态。 */
+    let catalogGeneration = 0;
 
     /**
      * 读取主题目录。
@@ -235,12 +237,14 @@ window.__ModuleLoader__.load({
       if (catalogPromise !== null) return catalogPromise;
       if (!force && store.get().status === 'ready') return Promise.resolve();
       store.patch({ status: 'loading', error: '' });
-      catalogPromise = fetch(resolveApiUrl(API_BASE + '/catalog'), { headers: { accept: 'application/json' } })
+      const generation = ++catalogGeneration;
+      const promise = fetch(resolveApiUrl(API_BASE + '/catalog'), { headers: { accept: 'application/json' } })
         .then((response) => {
           if (!response.ok) throw new Error('HTTP ' + response.status);
           return response.json();
         })
         .then((data) => {
+          if (generation !== catalogGeneration) return;
           store.patch({
             status: 'ready',
             themes: Array.isArray(data.themes) ? data.themes : [],
@@ -248,16 +252,20 @@ window.__ModuleLoader__.load({
           });
         })
         .catch((error) => {
+          if (generation !== catalogGeneration) return;
           store.patch({ status: 'error', error: (error && error.message) || String(error) });
         })
         .finally(() => {
-          catalogPromise = null;
+          // 只清自己那一个 promise：refreshCatalog 之后旧请求的 finally 不能把新的置空。
+          if (catalogPromise === promise) catalogPromise = null;
         });
-      return catalogPromise;
+      catalogPromise = promise;
+      return promise;
     }
 
     /** 导入 / 删除主题后强制重扫目录（宿主侧有 15 秒缓存）。 */
     function refreshCatalog() {
+      catalogGeneration += 1;
       catalogPromise = null;
       return loadCatalog(true);
     }
@@ -277,9 +285,16 @@ window.__ModuleLoader__.load({
         input.multiple = true;
         input.style.display = 'none';
         let settled = false;
+        // 不支持 `cancel` 事件的内核里，取消对话框后焦点回到窗口却没有任何事件：
+        // 焦点回来后 300ms 仍无 change 就按「取消」收尾，避免元素与 promise 悬空。
+        const onWindowFocus = () => {
+          window.removeEventListener('focus', onWindowFocus);
+          setTimeout(() => finish([]), 300);
+        };
         const finish = (files) => {
           if (settled) return;
           settled = true;
+          window.removeEventListener('focus', onWindowFocus);
           try {
             input.remove();
           } catch (error) {
@@ -290,7 +305,12 @@ window.__ModuleLoader__.load({
         input.addEventListener('change', () => finish(Array.from(input.files || [])));
         input.addEventListener('cancel', () => finish([]));
         (document.body || document.documentElement).appendChild(input);
-        input.click();
+        window.addEventListener('focus', onWindowFocus);
+        try {
+          input.click();
+        } catch (error) {
+          finish([]);
+        }
       });
     }
 
@@ -550,9 +570,9 @@ window.__ModuleLoader__.load({
     }
 
     /** 打开演示层：先确保宿主已经登记好这一份正文，再铺满窗口。 */
-    function presentNow(fallbackUrl) {
+    function presentNow(fallbackUrl, force) {
       const state = store.get();
-      if (state.presentUrl) {
+      if (!force && state.presentUrl) {
         openPresentOverlay(state.presentUrl);
         return;
       }
@@ -1024,6 +1044,11 @@ window.__ModuleLoader__.load({
                   event.stopPropagation();
                   props.onRemove(theme.id);
                 },
+                // 键盘 Enter/空格会冒泡到卡片的 onKeyDown（那里 preventDefault 并选中主题），
+                // 必须在这里截住，否则键盘用户既删不掉又会误选。
+                onKeyDown: (event) => {
+                  event.stopPropagation();
+                },
               },
               '×'
             )
@@ -1159,7 +1184,16 @@ window.__ModuleLoader__.load({
               disabled: state.importing,
               title: t('importHint'),
               onClick: () => {
-                pickCssFiles().then((files) => importThemeFiles(files));
+                pickCssFiles()
+                  .then((files) => importThemeFiles(files))
+                  .catch((error) => {
+                    // 任何未预期异常都不能把按钮永久留在「正在导入…」。
+                    store.patch({
+                      importing: false,
+                      noticeKind: '',
+                      notice: t('importFailed') + ' ' + ((error && error.message) || error),
+                    });
+                  });
               },
             },
             state.importing ? t('importing') : t('importCss')
@@ -1307,7 +1341,7 @@ window.__ModuleLoader__.load({
             className: 'ct-pv-btn',
             title: t('presentHint'),
             'data-colamd-present-btn': 'preview',
-            onClick: () => presentNow(presentPreviewUrl()),
+            onClick: () => presentNow(presentPreviewUrl(), true),
           },
           h(ExpandIcon, { size: 12 })
         ),
@@ -1552,6 +1586,14 @@ window.__ModuleLoader__.load({
 
     let deckObserver = null;
 
+    /** 断开并丢弃当前的 ResizeObserver（组件卸载 / 插件停用时必须调用，否则泄漏）。 */
+    function disconnectDeckObserver() {
+      if (deckObserver) {
+        deckObserver.disconnect();
+        deckObserver = null;
+      }
+    }
+
     /** 首帧 + 容器尺寸变化时重新计算舞台缩放（面板宽度变化、分屏都要跟着）。 */
     function scheduleDeckScale(shadow, host) {
       if (!shadow || !host) return;
@@ -1559,7 +1601,7 @@ window.__ModuleLoader__.load({
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(apply);
       else setTimeout(apply, 16);
       if (typeof ResizeObserver === 'function') {
-        if (deckObserver) deckObserver.disconnect();
+        disconnectDeckObserver();
         deckObserver = new ResizeObserver(apply);
         deckObserver.observe(host);
       }
@@ -1624,6 +1666,11 @@ window.__ModuleLoader__.load({
         shadow.appendChild(mount);
         shadowRef.current = shadow;
         return undefined;
+      }, []);
+
+      // 卸载时断开 observer：否则它会一直持有已分离的 host 元素。
+      React.useEffect(() => () => {
+        disconnectDeckObserver();
       }, []);
 
       React.useEffect(() => {
@@ -1999,7 +2046,19 @@ window.__ModuleLoader__.load({
 
       return () => {
         host = null;
-        store.patch({ open: false });
+        // 演示浮层、document 级监听、定时器、observer 与模块级状态都要收尾，
+        // 否则插件停用 / 热重载后会残留全屏 iframe 与旧文档状态。
+        closePresentOverlay();
+        if (presentTimer) {
+          clearTimeout(presentTimer);
+          presentTimer = null;
+        }
+        disconnectDeckObserver();
+        catalogPromise = null;
+        catalogGeneration += 1;
+        latestDoc = { markdown: '', title: '', mode: 'document', base: '' };
+        presentToken = '';
+        store.patch({ open: false, presentUrl: '' });
       };
     }
 

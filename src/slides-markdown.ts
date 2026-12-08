@@ -1011,7 +1011,11 @@ export function exportDeckChunks(md: string, maxPages: number): string[] {
   // block that lives on page 0 — and with it the printed chrome (brand/foot).
   // Re-attach just that comment: it is not a page, so page counts stay exact.
   let deckBlock = "";
+  const front = scan.front;
   for (let i = 0; i < lines.length; i++) {
+    // frontmatter 的 `---` 不是分页符：必须跳过，否则带 frontmatter 的 deck 在第一行
+    // 就 break，deckBlock 永远为空，第 2 块起丢掉全部 chrome（PDF-05 也检测不到）。
+    if (front !== null && i + 1 >= front.from && i + 1 <= front.to) continue;
     if (/^---+\s*$/.test(lines[i])) break;
     if (/^\s*<!--\s*deck\b/.test(lines[i])) {
       const end = lines.findIndex((_line, idx) => idx >= i && lines[idx].includes("-->"));

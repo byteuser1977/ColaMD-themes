@@ -17,6 +17,7 @@
  */
 
 import axios from "axios";
+import type { AxiosResponse } from "axios";
 import * as cheerio from "cheerio";
 import { parse, walk, generate } from "css-tree";
 import type { Extractor } from "./base.js";
@@ -32,6 +33,7 @@ import {
   validateDocumentStyle,
 } from "../docx-style-paradigm.js";
 import { themeToParadigm, logExtractorWarnings } from "../utils/document-paradigm.js";
+import { isPrivateHost } from "../net-guard.js";
 
 /** 解析后的 CSS 规则集合 */
 type CssRuleMap = Map<string, Map<string, string>>;
@@ -49,6 +51,9 @@ interface ElementStyles {
   letterSpacing?: string;
 }
 
+/**
+ * SSRF 守卫的地址判定在 `net-guard.ts`（`from-url` 与 DSH 远程图片共用）。
+ */
 export class UrlExtractor implements Extractor {
   canHandle(source: string): boolean {
     return /^https?:\/\//i.test(source);
@@ -58,8 +63,10 @@ export class UrlExtractor implements Extractor {
    * Validate URL to prevent SSRF attacks and ensure security.
    * - Only allows http/https protocols
    * - Blocks private network addresses (localhost, 10.x, 172.16-31.x, 192.168.x, 169.254.x)
+   * - Resolves the hostname and checks every address, so `localhost.`,
+   *   IPv4-mapped IPv6 and DNS rebinding cannot slip through
    */
-  private validateUrl(url: string): void {
+  private async assertPublicUrl(url: string): Promise<void> {
     let parsed: URL;
     try {
       parsed = new URL(url);
@@ -72,47 +79,48 @@ export class UrlExtractor implements Extractor {
       throw new Error(`Unsupported protocol "${parsed.protocol}". Only HTTP and HTTPS are allowed.`);
     }
 
-    // Block private network ranges to prevent SSRF
-    const hostname = parsed.hostname.toLowerCase();
-    const isPrivate =
-      hostname === "localhost" ||
-      hostname === "0.0.0.0" ||
-      /^127\./.test(hostname) ||
-      hostname === "::1" ||
-      hostname === "[::1]" ||
-      hostname === "::" ||
-      /^10\./.test(hostname) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) ||
-      /^192\.168\./.test(hostname) ||
-      /^169\.254\./.test(hostname) ||
-      /^100\.(6[4-9]|7\d|8\d|9\d|1[01]\d|12[0-7])\./.test(hostname) ||
-      /^\[?fc/.test(hostname) ||
-      /^fe[89ab]/.test(hostname);
-
-    if (isPrivate) {
+    const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (await isPrivateHost(hostname)) {
       throw new Error(`Private network access denied: ${hostname}. Only public URLs are allowed for security reasons.`);
     }
   }
 
   async extract(source: string): Promise<ThemeStyle> {
-    this.validateUrl(source);
+    // 逐跳校验：axios 自己跟随重定向时不会复检目标主机，302 到 127.0.0.1 就绕过了守卫。
+    const MAX_REDIRECTS = 3;
+    let current = source;
+    let finalResponse: AxiosResponse | undefined;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      await this.assertPublicUrl(current);
+      const hopResponse: AxiosResponse = await axios.get(current, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; ColaMD-Themes/1.0)" },
+        timeout: 15000,
+        maxRedirects: 0,
+        maxContentLength: 10 * 1024 * 1024,
+        responseType: "text",
+        validateStatus: (status) => status >= 200 && status < 400,
+      });
+      if (hopResponse.status >= 300 && hopResponse.status < 400) {
+        const location = hopResponse.headers.location;
+        if (typeof location !== "string" || location === "") break;
+        current = new URL(location, current).href;
+        continue;
+      }
+      finalResponse = hopResponse;
+      break;
+    }
+    if (finalResponse === undefined) {
+      throw new Error(`重定向过多或未返回内容: ${source}`);
+    }
 
-    const response = await axios.get(source, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ColaMD-Themes/1.0)" },
-      timeout: 15000,
-      maxRedirects: 3,
-      maxContentLength: 10 * 1024 * 1024,
-      responseType: "text",
-    });
-
-    const contentType = String(response.headers["content-type"] || "");
+    const contentType = String(finalResponse.headers["content-type"] || "");
     if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
       throw new Error(
         `URL 返回非 HTML 内容 (${contentType})，请使用对应的文件类型命令`
       );
     }
 
-    const html = typeof response.data === "string" ? response.data : String(response.data);
+    const html = typeof finalResponse.data === "string" ? finalResponse.data : String(finalResponse.data);
     return this.extractFromHtml(html, source);
   }
 

@@ -82,14 +82,19 @@ function markdownHasMath(markdown: string): boolean {
 }
 
 /**
- * Strip `@font-face{...}` blocks (all of them are KaTeX math fonts in the
- * bundled colamd.css) from an exported HTML document. Keeps every non-font
- * style rule and the document structure intact. Only the inlined base64 font
- * payloads are removed, replacing each block with nothing so the browser falls
- * back to the platform default font family.
+ * Strip the inlined base64 KaTeX math fonts from an exported HTML document.
+ *
+ * Only blocks that are both `data:`-inlined **and** declare a KaTeX family are
+ * removed: the export artifact also serializes the theme's own `@font-face`
+ * rules (the platform collects `document.styleSheets`), and deleting those
+ * silently drops the theme's fonts from every HTML/PDF export.
  */
 function stripMathFonts(html: string): string {
-  return html.replace(/@font-face\s*\{[^}]*\}\s*/g, "");
+  return html.replace(/@font-face\s*\{[^}]*\}\s*/g, (block) => {
+    if (!/data:/i.test(block)) return block;
+    if (!/font-family\s*:\s*["']?KaTeX_/i.test(block)) return block;
+    return "";
+  });
 }
 
 /**
@@ -270,7 +275,17 @@ export class ColamdRenderer {
   /** Launch Puppeteer and prepare the editor page. */
   async init(): Promise<void> {
     if (this.browser) return;
+    try {
+      await this.initOnce();
+    } catch (error) {
+      // 失败必须整体收尾：server / browser 残留会让下一次 init 因 `if (this.browser)`
+      // 早退（留下 page 为 null 的空转），或重新起 server 把前一个泄漏掉。
+      await this.close().catch(() => {});
+      throw error;
+    }
+  }
 
+  private async initOnce(): Promise<void> {
     // Start local HTTP server for the renderer bundle
     const rendererPath = findRendererPath();
     this.server = await startLocalServer(rendererPath);
@@ -408,16 +423,24 @@ export class ColamdRenderer {
     // targets the live app shell). Our standalone export puts the document in
     // `<article class="colamd-document">` directly under <body>, so give it an
     // id and override with matching specificity — without it the exported HTML
-    // and PDF print blank.
-    const printableHtml = html
-      .replace(
-        /<article\s+class="([^"]*colamd-document[^"]*)"/,
-        '<article id="colamd-export-document" class="$1"'
-      )
-      .replace(
-        "</head>",
-        '<style>@media print { body > #colamd-export-document { display: block !important; } }</style></head>'
+    // and PDF print blank. Both replacements are asserted: a platform markup
+    // change must fail loudly instead of silently producing a blank artifact.
+    const withExportId = html.replace(
+      /<article\s+class="([^"]*colamd-document[^"]*)"/,
+      '<article id="colamd-export-document" class="$1"'
+    );
+    if (withExportId === html) {
+      throw new Error(
+        '导出 HTML 结构与预期不符：未找到 <article class="…colamd-document…">，拒绝产出空白导出（平台可能已升级）'
       );
+    }
+    const printableHtml = withExportId.replace(
+      "</head>",
+      '<style>@media print { body > #colamd-export-document { display: block !important; } }</style></head>'
+    );
+    if (printableHtml === withExportId) {
+      throw new Error("导出 HTML 结构与预期不符：未找到 </head>，拒绝产出空白导出（平台可能已升级）");
+    }
 
     // Token-saving optimization: for documents without math, drop the inlined
     // base64 KaTeX fonts so agent-side reads of the artifact no longer drag
@@ -439,21 +462,25 @@ export class ColamdRenderer {
 
     // Load the HTML in a fresh page for PDF generation
     const pdfPage = await this.browser!.newPage();
-    await pdfPage.setContent(html, { waitUntil: "load", timeout: 30000 });
+    try {
+      await pdfPage.setContent(html, { waitUntil: "load", timeout: 30000 });
 
-    // NOTE: Do NOT use emulateMediaType("screen") here.
-    // The CSS template includes comprehensive @media print rules (SECTION 6)
-    // with !important declarations and print-color-adjust: exact for proper styling.
-    // Using screen mode would prevent these print-specific styles from applying.
+      // NOTE: Do NOT use emulateMediaType("screen") here.
+      // The CSS template includes comprehensive @media print rules (SECTION 6)
+      // with !important declarations and print-color-adjust: exact for proper styling.
+      // Using screen mode would prevent these print-specific styles from applying.
 
-    const pdfBuffer = await pdfPage.pdf({
-      format: options.format ?? "A4",
-      printBackground: options.printBackground ?? true,
-      margin: options.margin ?? { top: "15mm", right: "15mm", bottom: "15mm", left: "15mm" },
-    });
+      const pdfBuffer = await pdfPage.pdf({
+        format: options.format ?? "A4",
+        printBackground: options.printBackground ?? true,
+        margin: options.margin ?? { top: "15mm", right: "15mm", bottom: "15mm", left: "15mm" },
+      });
 
-    await pdfPage.close();
-    return Buffer.from(pdfBuffer);
+      return Buffer.from(pdfBuffer);
+    } finally {
+      // 批量导出复用同一个浏览器：页面不关会一直累积渲染进程与内存。
+      await pdfPage.close().catch(() => {});
+    }
   }
 
   /**
@@ -604,7 +631,11 @@ export class ColamdRenderer {
       await new Promise((r) => setTimeout(r, 300));
       if ((await countDomPages()) >= expectedPages) break;
       await page.evaluate(() => (window as any).__colamdHandle.exitSlidesPrintLayout());
-      await page.evaluate(() => (window as any).__colamdHandle.enterSlidesPrintLayout());
+      const reentered = await page.evaluate(() => (window as any).__colamdHandle.enterSlidesPrintLayout());
+      if (!reentered) {
+        // 布局丢了还继续 page.pdf() 只会产出错误纸型/页数，PDF-03 报出误导性错误。
+        throw new Error("重试期间无法重新进入幻灯片打印布局，已放弃导出");
+      }
       await new Promise((r) => setTimeout(r, 300));
     }
 

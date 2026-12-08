@@ -17,7 +17,7 @@ import { resolve, isAbsolute, basename } from "node:path";
 export function resolveInputPath(input: string): string {
   const path = isAbsolute(input) ? input : resolve(process.cwd(), input);
   if (!existsSync(path)) {
-    throw new Error(`File not found: ${path}`);
+    throw new CLIError(`File not found: ${path}`, ErrorCode.FILE_NOT_FOUND);
   }
   return path;
 }
@@ -32,10 +32,17 @@ export function resolveInputPath(input: string): string {
  * @returns Resolved absolute output path
  */
 export function resolveOutputPath(inputPath: string, output?: string, ext = ".html"): string {
-  if (output) {
-    return isAbsolute(output) ? output : resolve(process.cwd(), output);
+  const target = output
+    ? isAbsolute(output) ? output : resolve(process.cwd(), output)
+    : inputPath.replace(/\.md$/i, ext);
+  // 输入不是 `.md` 时 replace 空转，输出路径会等于输入路径——写盘即覆盖源文件。
+  if (target === inputPath) {
+    throw new CLIError(
+      `输出路径与输入文件相同，拒绝覆盖源文件: ${inputPath}（请用 -o 指定输出路径）`,
+      ErrorCode.INVALID_INPUT
+    );
   }
-  return inputPath.replace(/\.md$/i, ext);
+  return target;
 }
 
 /**

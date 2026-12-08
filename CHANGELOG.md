@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.20] - 2026-12-08
+
+### Security — CSS injection and SSRF hardening
+
+- **Shared SSRF guard** (`src/net-guard.ts`, new): `isPrivateAddress()` handles IPv4 dotted, `::ffff:`-mapped (dotted and hex-tail forms, e.g. `::ffff:7f00:1`), loopback, `fc00::/7`, `fe80::/10` and multicast; `isPrivateHost()` resolves DNS and checks every returned address.
+- **Per-hop redirect validation** (`src/extractors/url-extractor.ts`): `from-url` follows redirects manually (≤3 hops) and re-checks every target through the guard, so a public URL can no longer bounce axios past the private-address check into link-local endpoints.
+- **Remote asset fetching** (`src/dsh-assets.ts`): `fetchRemote()` applies protocol + private-address checks with manual redirects, and streams the response with a cumulative byte-cap abort instead of buffering the whole body.
+- **Image sniffing** (`src/dsh-assets.ts`): `dataUrlFor` only inlines files whose magic bytes are a real image (PNG / JPEG / GIF / WEBP / BMP / AVIF / ICO / SVG), closing an arbitrary-file-read chain through preview data URLs.
+- **CSS injection** (`src/color-utils.ts`, `src/generator.ts`): `sanitizeCssString` strips newlines, `<>{};@\`, block comments and `url(` / `expression(` / `javascript:`; `seedTypography.*` font fields are sanitized alongside `typography.*`; generated header comments pass through `commentSafe()` (newline stripping + `*/` closure escape).
+- **Generator contract gate** (`src/generator.ts`): `generateCss` throws `ThemeContractError` on MUST-level contract violations instead of silently writing the file; extraction commands accept `--force` to override deliberately.
+
+### Fixed — blocking defects and diagnosability
+
+- Deck markdown with a YAML frontmatter no longer fails validation with a bogus SLIDES-01, and `exportDeckChunks` locates the deck block past the frontmatter so chrome and pagination stay intact.
+- `validate` on a seed with non-hex colors (e.g. `rgb(17,17,17)`) reports a CSS-06 issue instead of crashing; legal `rgba()` seeds still pass.
+- Extraction commands emit a machine-readable failure (`ok: false`, exit 1) when they cannot fetch or parse the source — previously pipes and the MCP server saw silence and exit code 0.
+- `normalizeColor` returns `""` for named colors / `hsl()` / modern `rgb()` syntaxes instead of leaking the raw value into hex parsing and crashing extraction.
+- `to-slides` / `ppt` page counting uses the real deck-page counter instead of counting `---` separators.
+- `check-pdf -d <missing deck>` reports `deck-not-found` (exit 1) instead of a raw stack, and the `ppt` spinner task is stopped on failure paths.
+
+### Fixed — export correctness and resources
+
+- KaTeX font stripping only removes `data:` `@font-face` blocks whose family is `KaTeX_*` — theme fonts that merely mention the string are kept.
+- Renderer `init()` closes the headless browser and local HTTP server on a failed startup instead of leaking both and returning a dead instance.
+- Export HTML template replacements assert a match (no more silently missing sections); PDF page setup closes its page on failure; slides print-layout re-entry is verified rather than assumed.
+- Custom CSS handed to `applyTheme` is escaped against `</style>` closure injection.
+- `check-pdf` child process: UTF-8-safe stdout decoding, a 60 s watchdog, and stdin EPIPE tolerance — no more hangs or garbled JSON on multi-byte chunk boundaries.
+- Missing inputs raise `CLIError(FILE_NOT_FOUND)`; export commands refuse to overwrite the source file when the output path resolves to the input (use `-o`).
+- `export-pdf` on a document carrying deck directives no longer runs the deck page-count check against a document paper size and points to `export-slides` instead.
+- Unknown themes raise the semantic `THEME_ERROR` (exit 2); unexpected fallback failures map to exit code 99 consistently.
+
+### Changed — config, client and MCP hygiene
+
+- `~/.colamd-themes/config.json` writes are file-locked (2 s deadline), normalized on read, and reject `__proto__` / `constructor` / `prototype` keys (prototype pollution); theme lookup uses own-property checks.
+- `colamd-allow:` waivers are parsed from the file-header comment region only — waiver text quoted in a body comment no longer silences rules.
+- Platform root resolution falls back to `createRequire().resolve()`, so pnpm / nested installs are found; unparseable platform versions compare as older instead of satisfying the minimum.
+- DSH client: stale catalog responses are dropped by a generation counter; the file-picker dialog settles through a focus fallback on engines without a `cancel` event; import failures reset the button state; preview presentation is forced per tab; card delete stops keyboard propagation; plugin `apply` cleanup closes overlays, timers, observers and stale state.
+- MCP server: child output capped at 1 MB with a truncation marker, a 10-minute timeout kills wedged exports, a literal NUL byte inside a character class is gone, and the server reports its real package version.
+- Gallery / social-preview scripts count themes dynamically instead of hardcoding counts.
+
+> Full per-change detail with audit notes: `docs/code-review-remediation.md`.
+
 ## [0.8.16] - 2026-12-08
 
 ### Added — import third-party themes from the DSH theme picker

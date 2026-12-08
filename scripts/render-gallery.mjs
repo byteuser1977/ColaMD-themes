@@ -10,7 +10,7 @@
  *   node scripts/render-gallery.mjs --limit 3  # first N (smoke test)
  *   node scripts/render-gallery.mjs --only elegant,swiss-design
  */
-import { readdir, readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import { readdir, readFile, writeFile, mkdir, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ const tmpDir = join(root, ".tmp-dsh", "gallery");
 const demoPath = join(root, "themes-preview", "gallery.md");
 
 // Thumbnail geometry. 760×620 at DSF 1 keeps a full-bleed document crop small
-// enough that 58 of them don't bloat the repo, while staying ~2x the width a
+// enough that the whole set doesn't bloat the repo, while staying ~2x the width a
 // README table cell actually renders at. 620 is the height that lands the crop
 // just past the demo's table so no theme gets sliced through a table row —
 // a cut mid-row reads as a rendering bug, a cut into the code block reads as
@@ -43,8 +43,8 @@ async function main() {
   const markdown = await readFile(demoPath, "utf8");
 
   // Two theme families ship in this repo:
-  //   themes/*.css        → the 57 generated contract themes
-  //   themes/core/*.css   → the 12 ColaMD built-ins (small :root patches, so
+  //   themes/*.css        → the generated contract themes
+  //   themes/core/*.css   → the ColaMD built-ins (small :root patches, so
   //                          they get a `builtin-` prefix to stay unique —
   //                          `elegant` and `builtin-elegant` both exist)
   const top = (await readdir(themesDir)).filter((f) => f.endsWith(".css")).sort();
@@ -154,9 +154,7 @@ async function main() {
   let total = 0;
   const rows = [];
   for (const { out: name } of done) {
-    const { size } = await import("node:fs/promises").then((fs) =>
-      fs.stat(join(outDir, `${name}.png`))
-    );
+    const { size } = await stat(join(outDir, `${name}.png`));
     total += size;
     rows.push([name, size]);
   }

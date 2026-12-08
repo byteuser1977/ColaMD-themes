@@ -66,7 +66,7 @@ function registerSetTheme(program: Command): void {
         // Set as default (built-in or already registered)
         if (!BUILTIN_THEMES.includes(name as any)) {
           const config = await getConfig();
-          if (!(name in config.themes)) {
+          if (!Object.prototype.hasOwnProperty.call(config.themes, name)) {
             throw new CLIError(
               `Unknown theme "${name}". ` +
               chalk.dim(`Built-in: ${BUILTIN_THEMES.join(", ")}. `) +
@@ -154,7 +154,8 @@ function registerExportHTML(program: Command): void {
         if (err instanceof CLIError) {
           emit(options, { ok: false, summary: err.message, exitCode: err.code });
         } else {
-          emit(options, { ok: false, summary: (err as Error).message, exitCode: ErrorCode.FILE_NOT_FOUND });
+          // 兜底只用于真正意外的错误；主题解析 / 输入文件缺失已经各自抛 CLIError。
+          emit(options, { ok: false, summary: (err as Error).message, exitCode: ErrorCode.UNKNOWN });
         }
       }
     });
@@ -214,15 +215,17 @@ function registerExportPDF(program: Command): void {
 
           // Artifact-side contract: content-check the produced PDF
           // (paper size / page count / blank pages / deck chrome).
+          // 文档式导出走 A4 语义 DOM：即使源文件带 deck 指令也不传 deckMd，
+          // 否则 PDF-02（16:9）与 PDF-03（页数=deck 页数）必然失败。
           const { checkExportedPdf } = await import("./pdf-check.js");
           const isDeck = /<!--\s*(?:deck|slide[\s:])/.test(md);
-          const check = await checkExportedPdf(pdfBuffer, isDeck ? { deckMd: md } : {});
+          const check = await checkExportedPdf(pdfBuffer, {});
           const pdfFailed = hasFailures(check.issues);
           const paper = check.paperSizes.map((s) => `${s.w.toFixed(0)}×${s.h.toFixed(0)}pt`).join(" / ") || "?";
           task.succeed();
           emit(options, {
             ok: !pdfFailed,
-            summary: `Exported: ${outputPath} · ${check.pageCount} 页 · ${paper}${isDeck ? " · slide deck" : ""}${pdfFailed ? " · PDF 契约失败" : ""}`,
+            summary: `Exported: ${outputPath} · ${check.pageCount} 页 · ${paper}${isDeck ? " · 含 deck 指令（16:9 幻灯片请用 export-slides）" : ""}${pdfFailed ? " · PDF 契约失败" : ""}`,
             details: [...formatFailures(check.issues), ...formatWarnings(check.issues)],
             data: {
               ok: !pdfFailed,
@@ -246,7 +249,7 @@ function registerExportPDF(program: Command): void {
         if (err instanceof CLIError) {
           emit(options, { ok: false, summary: err.message, exitCode: err.code });
         } else {
-          emit(options, { ok: false, summary: (err as Error).message, exitCode: ErrorCode.FILE_NOT_FOUND });
+          emit(options, { ok: false, summary: (err as Error).message, exitCode: ErrorCode.UNKNOWN });
         }
       }
     });
@@ -290,6 +293,13 @@ function registerExportSlides(program: Command): void {
           : /\.slides\.md$/i.test(inputPath)
             ? inputPath.replace(/\.md$/i, ".pdf")
             : inputPath.replace(/\.md$/i, ".slides.pdf");
+        // 输入不是 `.md` 时 replace 空转，输出路径会等于输入路径——写盘即覆盖源文件。
+        if (outputPath === inputPath) {
+          throw new CLIError(
+            `输出路径与输入文件相同，拒绝覆盖源文件: ${inputPath}（请用 -o 指定输出路径）`,
+            ErrorCode.INVALID_INPUT
+          );
+        }
 
         const theme = await resolveTheme(options.theme);
         const task = startTask(`Rendering ${title} → 16:9 PDF (${theme.themeName})...`, options);

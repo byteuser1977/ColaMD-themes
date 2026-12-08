@@ -5,11 +5,12 @@
  * Uses async file I/O to avoid blocking the event loop.
  */
 
-import { mkdir, readFile, writeFile, access, rename } from "node:fs/promises";
-import { statSync, unlink } from "node:fs";
+import { mkdir, readFile, writeFile, access, rename, open, unlink } from "node:fs/promises";
+import { statSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
+import { CLIError, ErrorCode } from "./utils/cli-utils.js";
 
 const CONFIG_DIR = join(homedir(), ".colamd-themes");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
@@ -28,11 +29,31 @@ export interface ThemeConfig {
   themes: Record<string, string>;
 }
 
+/** 归一化配置：任何形状异常都回退到安全默认，避免后续属性访问抛 TypeError。 */
+function normalizeConfig(raw: unknown): ThemeConfig {
+  const fallback: ThemeConfig = { defaultTheme: "elegant", themes: {} };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return fallback;
+  const obj = raw as { defaultTheme?: unknown; themes?: unknown };
+  const themes: Record<string, string> = {};
+  if (typeof obj.themes === "object" && obj.themes !== null && !Array.isArray(obj.themes)) {
+    for (const [key, value] of Object.entries(obj.themes as Record<string, unknown>)) {
+      // 拒绝原型链相关的键名，避免 `toString` / `constructor` 被当成已注册主题。
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+      if (typeof value === "string") themes[key] = value;
+    }
+  }
+  return {
+    defaultTheme:
+      typeof obj.defaultTheme === "string" && obj.defaultTheme !== "" ? obj.defaultTheme : fallback.defaultTheme,
+    themes,
+  };
+}
+
 async function readConfig(): Promise<ThemeConfig> {
   try {
     await access(CONFIG_FILE);
     const data = await readFile(CONFIG_FILE, "utf-8");
-    return JSON.parse(data) as ThemeConfig;
+    return normalizeConfig(JSON.parse(data));
   } catch {
     return { defaultTheme: "elegant", themes: {} };
   }
@@ -49,6 +70,30 @@ async function writeConfig(config: ThemeConfig): Promise<void> {
   await rename(tmpPath, CONFIG_FILE);
 }
 
+/**
+ * 读-改-写之间加一把跨进程锁（独占创建 `.lock`），避免并发 `set-theme` 丢更新。
+ * 抢不到锁时退化为无锁写——配置写入不能因为锁竞争而卡住用户。
+ */
+async function withConfigLock<T>(fn: () => Promise<T>): Promise<T> {
+  const lockPath = `${CONFIG_FILE}.lock`;
+  const deadline = Date.now() + 2000;
+  for (;;) {
+    try {
+      const handle = await open(lockPath, "wx");
+      await handle.close();
+      break;
+    } catch {
+      if (Date.now() > deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    await unlink(lockPath).catch(() => {});
+  }
+}
+
 /** Get the full config. */
 export async function getConfig(): Promise<ThemeConfig> {
   return readConfig();
@@ -56,9 +101,11 @@ export async function getConfig(): Promise<ThemeConfig> {
 
 /** Set the default theme (built-in name or registered custom name). */
 export async function setDefaultTheme(name: string): Promise<void> {
-  const config = await readConfig();
-  config.defaultTheme = name;
-  await writeConfig(config);
+  await withConfigLock(async () => {
+    const config = await readConfig();
+    config.defaultTheme = name;
+    await writeConfig(config);
+  });
 }
 
 /**
@@ -67,18 +114,22 @@ export async function setDefaultTheme(name: string): Promise<void> {
  * @param cssPath  Absolute path to the CSS file
  */
 export async function registerTheme(name: string, cssPath: string): Promise<void> {
-  const config = await readConfig();
-  config.themes[name] = cssPath;
-  await writeConfig(config);
+  await withConfigLock(async () => {
+    const config = await readConfig();
+    config.themes[name] = cssPath;
+    await writeConfig(config);
+  });
 }
 
 /** Remove a registered custom theme. */
 export async function unregisterTheme(name: string): Promise<boolean> {
-  const config = await readConfig();
-  if (!(name in config.themes)) return false;
-  delete config.themes[name];
-  await writeConfig(config);
-  return true;
+  return withConfigLock(async () => {
+    const config = await readConfig();
+    if (!Object.prototype.hasOwnProperty.call(config.themes, name)) return false;
+    delete config.themes[name];
+    await writeConfig(config);
+    return true;
+  });
 }
 
 /**
@@ -139,7 +190,7 @@ export async function resolveTheme(name?: string): Promise<{
   const resolved = name ?? config.defaultTheme;
 
   // Check if it's a registered custom theme
-  if (config.themes[resolved]) {
+  if (Object.prototype.hasOwnProperty.call(config.themes, resolved)) {
     const cssPath = config.themes[resolved];
     await validateCssFile(cssPath);
     const customCSS = await readFile(cssPath, "utf-8");
@@ -167,9 +218,10 @@ export async function resolveTheme(name?: string): Promise<{
   try {
     await access(resolved);
   } catch {
-    throw new Error(
+    throw new CLIError(
       `Unknown theme: "${resolved}". Use a built-in theme (${BUILTIN_THEMES.join(", ")}), ` +
-      `a registered custom theme, or a path to a .css file.`
+      `a registered custom theme, or a path to a .css file.`,
+      ErrorCode.THEME_ERROR
     );
   }
 

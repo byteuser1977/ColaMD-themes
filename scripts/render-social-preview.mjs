@@ -12,7 +12,7 @@
  *
  *   node scripts/render-social-preview.mjs
  */
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile, mkdir, writeFile, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,16 @@ import puppeteer from "puppeteer";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const galleryDir = join(root, "assets", "gallery");
 const outPath = join(root, "assets", "social-preview.png");
+
+/** 实际可选主题数：themes/*.css（去掉 template.css）+ themes/core/*.css。 */
+async function countThemes() {
+  const top = (await readdir(join(root, "themes"))).filter(
+    (f) => f.endsWith(".css") && f !== "template.css"
+  );
+  const core = (await readdir(join(root, "themes", "core"))).filter((f) => f.endsWith(".css"));
+  return top.length + core.length;
+}
+const themeCount = await countThemes();
 
 const W = 1280;
 const H = 640;
@@ -103,7 +113,7 @@ const html = `<!doctype html>
   <header>
     <div>
       <h1>ColaMD Themes</h1>
-      <p class="tag"><b>69 themes</b> for Markdown — export to HTML, PDF,
+      <p class="tag"><b>${themeCount} themes</b> for Markdown — export to HTML, PDF,
         16:9 slides, DOCX and PPTX. Extract a theme from any URL, DOCX or PDF.</p>
     </div>
     <div class="count">4.8k+ downloads / month</div>

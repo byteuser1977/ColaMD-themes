@@ -391,14 +391,18 @@ const WAIVABLE_RULE = /^(SL|CR|NT)-\d{2}$/;
 /**
  * 解析主题文件的机器可读豁免声明：`/* colamd-allow: SL-01, CR-04 *\/`。
  * 对应 SKILL 中「范式偏差只允许写入文件头的身份项」这条约定。
+ *
+ * 只认文件头（第一个非注释、非空白内容之前的注释区），且汇总该区域内的**全部**
+ * 声明——写在正文或 CSS 值里的 `colamd-allow:` 不生效。
  */
 export function parseIssueWaivers(css: string): Set<string> {
   const waivers = new Set<string>();
-  const match = css.match(/colamd-allow\s*:\s*([^*\n]+)/i);
-  if (!match) return waivers;
-  for (const raw of match[1].split(/[,\s]+/)) {
-    const id = raw.trim().toUpperCase();
-    if (WAIVABLE_RULE.test(id)) waivers.add(id);
+  const header = /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*/.exec(css)?.[0] ?? "";
+  for (const match of header.matchAll(/colamd-allow\s*:\s*([^*\n]+)/gi)) {
+    for (const raw of (match[1] ?? "").split(/[,\s]+/)) {
+      const id = raw.trim().toUpperCase();
+      if (WAIVABLE_RULE.test(id)) waivers.add(id);
+    }
   }
   return waivers;
 }

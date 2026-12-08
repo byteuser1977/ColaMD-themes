@@ -247,6 +247,7 @@ function addExtractOptions(cmd: Command): Command {
     .option("-d, --themes-dir <dir>", "Themes directory", "themes")
     .option("-c, --color-system <id>", "Force a color system (use `color-systems` to list)")
     .option("-A, --auto-match", "Auto-match a color system from the extracted palette")
+    .option("--force", "Write the theme even when the generated CSS fails the 2.8.3 contract")
     .option("--ppt [style]", "Also emit PPT --slide-* tokens (ColaMD 2.7.13+ slides); optional preset: serif|sans|mono");
 }
 
@@ -291,7 +292,9 @@ async function runExtraction(
     }
     if (options.autoMatch) style.colorSystemId = "";
     spinner.setText("Generating CSS (2.8.3 contract)...");
-    const outputPath = writeThemeFile(style, options.output || options.themesDir);
+    const outputPath = writeThemeFile(style, options.output || options.themesDir, {
+      allowContractIssues: Boolean(options.force),
+    });
     spinner.succeed(chalk.green(`Theme "${style.name}" generated: ${outputPath}`));
     printSummary(style);
   } catch (err) {
