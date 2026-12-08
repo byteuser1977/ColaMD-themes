@@ -421,7 +421,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         name: "ppt",
         description:
           "ONE-SHOT: markdown → slide-deck markdown → validated 16:9 PDF. Generates <input>.slides.md, " +
-          "runs the directive/content contract, exports a 1440×810pt PDF and content-checks it (PDF-01~05). " +
+          "runs the directive/content contract, exports a 1440×810pt PDF and content-checks it (PDF-01~06). " +
           "Preferred over chaining to_slides + export_slides + check_pdf. Returns one line of JSON by default.",
         inputSchema: {
           type: "object",
@@ -479,7 +479,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "check_pdf",
         description:
-          "Content-check an exported PDF: PDF-01~05 (parses, paper size consistency, 16:9 for decks, " +
+          "Content-check an exported PDF: PDF-01~06 (parses, paper size consistency, 16:9 for decks, " +
           "page count vs deck, blank pages, deck chrome). Pass deck to enable page-count/chrome checks.",
         inputSchema: {
           type: "object",

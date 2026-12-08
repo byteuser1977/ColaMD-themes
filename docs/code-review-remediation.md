@@ -14,7 +14,7 @@
 >
 > 另有更早一批 Critical 安全修复已随 `a81317a` 提交（命令注入 + XSS 链），不属于本批范围，但与批次 B 同源，文档末尾一并列出供追溯。
 >
-> 0.8.20 之后的两次独立复审又发现 2 项高危与若干中低危问题，已按 F1–F11 修复，详见 §10（工作区未提交）。
+> 0.8.20 之后的独立复审又发现 2 项高危与若干中低危问题，已按 F1–F13 修复：F1–F12 随 `e56f951` 提交，F13（第五轮审计）在工作区。
 
 ---
 
@@ -201,9 +201,9 @@ npx tsx src/cli.ts validate <任意主题.css> --json
 
 ---
 
-## 10. 复审追加修复（F1–F11，工作区未提交）
+## 10. 复审追加修复（F1–F12 已提交 `e56f951`，F13 工作区）
 
-0.8.20 提交后经过两次独立复审，除本文档已列条目外又发现 2 项高危可复现缺陷与若干中低危问题，按 F1–F11 修复，尚未提交。
+0.8.20 提交后经过多轮独立复审，除本文档已列条目外又发现 2 项高危可复现缺陷与若干中低危问题，按 F1–F13 修复。
 
 | # | 严重度 | 文件 | 变更点 | 修改原因 | 验证 |
 |---|---|---|---|---|---|
@@ -219,6 +219,7 @@ npx tsx src/cli.ts validate <任意主题.css> --json
 | F10 | 中 | `src/slides-markdown.ts` | `stripFrontmatter` 入口统一剥离 `\uFEFF`；无 frontmatter 时返回去 BOM 后的原文 | Windows 工具保存的 deck 常带 BOM，平台认不出首行 deck 块，会把它当正文打印到幻灯片（chrome 丢失、页面出现 `<!-- deck … -->`） | 实测：带 BOM deck 页面文本由 `|<!--|DECK|封面标题|…` 恢复为 `|封面标题|导语一句` |
 | F11 | 低 | `src/pdf-check.ts`、`.trae/rules/colamd-themes.md` | 新增 **PDF-06**（SHOULD）：页面文本出现字面 `<!-- deck` 即提示；规则文档同步 | PDF-05 标题匹配对「指令块被当正文」会假阴性（字面注释里含标题），需要独立判据；定为 SHOULD 是因为演示指令语法的页面会合法出现字面量 | 与 F10 同批复测；规则文档更新为 PDF-01…06 |
 | F12 | 低 | `src/dsh-preview.ts`、`src/slides-markdown.ts` | 删除 dsh-preview 的本地 `stripFrontmatter`（不剥 BOM、不认 `...` 收尾），改用 slides-markdown 的导出版；后者无 frontmatter 时也统一返回归一化文本（剥 BOM + LF） | 双实现并存会漂移：DSH 预览的 deck 解析此前对 BOM 文件仍会把指令块当正文 | 实测：BOM deck 经 `splitDeck` 解析后首页不再含字面 `<!-- deck`，页数正确 |
+| F13 | 中 | `src/cli.ts` | `check-pdf -d <deck>` 的 deck 读取改为经 `stripFrontmatter(...)`；成功文案 `PDF-01~05` 更正为 `PDF-01~06` | 带 BOM 的 deck 令 `extractDeckChrome` 取不到标题，PDF-05 假阴性；文案未反映 PDF-06 | 实测：BOM deck 走 check-pdf 后 PDF-05 不再因 BOM 假阴性，文案与规则集一致 |
 
 ### 10.1 复审验证记录
 

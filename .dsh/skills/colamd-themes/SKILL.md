@@ -15,6 +15,10 @@ prerequisites:
 
 Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.3 anchor — variable set unchanged since 2.7.7; slide export realigned to the presenting view in 2.8.0; 2.8.3 adds chapter / statement / stat / table, 15 layouts total). Extract formatting from URLs, DOCX, or PDF sources (optionally with PPT `--slide-*` styling); convert Markdown into slide-deck Markdown — structural fast path (`ppt`) or plan-first 总到分 condensed conversion for long documents; export Markdown to standalone HTML/PDF **or a 16:9 slide PDF** with themes applied; batch export; manage theme configuration.
 
+## Documentation Language Convention (MUST)
+
+`CHANGELOG.md` and `RELEASENOTE.md` are release-facing documents and **must be written entirely in English**. When adding or editing entries in these two files, do not introduce Chinese prose. Exceptions: literal proper nouns where the Chinese term is the subject itself (CJK font names such as 宋体 / Noto Serif SC, section titles quoted from README_CN such as 快速开始, CJK-specific terminology that has no distinct English counterpart) may stay Chinese, but all surrounding prose must be English. Other docs (README_CN, docs/*.md, rules) keep their existing language.
+
 ## Quick tasks — one command, no back-and-forth
 
 | 任务 | 命令 |
@@ -29,7 +33,7 @@ Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.3
 
 ### Invocation rules (important for agents)
 
-1. **One command per task.** `ppt` already chains to-slides → directive/content contract → 16:9 PDF → PDF-01~05. Do not call `to-slides` + `export-slides` + `check-pdf` yourself unless the user explicitly wants the intermediate deck.
+1. **One command per task.** `ppt` already chains to-slides → directive/content contract → 16:9 PDF → PDF-01~06. Do not call `to-slides` + `export-slides` + `check-pdf` yourself unless the user explicitly wants the intermediate deck.
    1a. **Condensed (总到分) decks have a fixed sequence:** `validate <deck>.slides.md` once → fix only reported items (at most one fix pass) → `export-slides <deck>.slides.md` once (PDF checks run inside). Never run `ppt`/`to-slides` on an agent-authored deck.
 2. **Do not re-validate.** Every producing command validates internally and only reports failures; a second `validate` call costs tokens and time without adding information.
 3. **Do not read the artifacts back.** Use `--json` and read the one-line result (`ok`, paths, pages, `issues`). Only open the PDF/markdown when the user asks to inspect the content.
@@ -123,6 +127,7 @@ colamd-themes check-pdf <file.pdf> [-d <deck.md>]
 | `-d, --themes-dir` | Themes directory (default: `themes/`) |
 | `-c, --color-system` | Force a color system |
 | `-A, --auto-match` | Auto-match a color system from the extracted palette |
+| `--force` | Write the theme even when the generated CSS fails the 2.8.3 contract (MUST/MUST_NOT). The generator throws `ThemeContractError` by default; legitimate paradigm deviations (e.g. contrast boundary) can be force-written after human confirmation |
 | `--ppt [style]` | Also emit PPT `--slide-*` tokens (2.7.13+ slides); optional preset `serif` (default) / `sans` / `mono`. Off by default. A valueless `--ppt` keeps the preset auto-detected by the extractor (from-html templates) |
 
 ### Export options
@@ -307,7 +312,7 @@ colamd-themes check-pdf report.slides.pdf -d report.slides.md
 
 ```bash
 npx tsx src/cli.ts validate <name>.slides.md --json                 # 第 1 次 — 只修报告项（至多一轮）
-npx tsx src/cli.ts export-slides <name>.slides.md -t <theme> --json # PDF-01…05 内嵌
+npx tsx src/cli.ts export-slides <name>.slides.md -t <theme> --json # PDF-01…06 内嵌
 ```
 
 - **不反复拉锯**：从已确认 plan 单次生成；validate 至多两次（首轮 + 一轮修复），第二次仍失败即停并报告（Stop on failure），只补丁报告行、绝不整篇重生成；export 仅一次。**禁止**对手写 deck 调用 `ppt`/`to-slides`（会重复生成指令块）。
@@ -326,7 +331,7 @@ colamd-themes validate deck.md
 - **SLIDES-07** (SHOULD)：版式内容不匹配——项数超出契约、缺少 `**行标题**`、kpi 无数字、timeline 无日期、figure/quote/two-col 缺少对应主体
 - **SLIDES-08** (SHOULD)：估算单页内容超容量，导出时可能把一页挤出两张纸
 
-### Export PDF content checks (PDF-01…05, v0.6.2)
+### Export PDF content checks (PDF-01…06, v0.6.2)
 
 导出产物的内容契约（CSS 契约管「进渲染器的」，PDF 契约管「出渲染器的」）。
 `export-pdf` 每次导出后**自动执行**并打印报告；也可对任何已有 PDF 单独检查：
@@ -344,6 +349,9 @@ colamd-themes check-pdf out.pdf -d deck.md         # 提供配对 deck → 页�
 - **PDF-04** (SHOULD)：无空白页（某页文本抽取 < 5 字符）
 - **PDF-05** (SHOULD)：deck 标题（chrome）出现在 PDF 文本中（去空白比对，
   规避 Chromium 字形切分插空格）
+- **PDF-06** (SHOULD)：页面文本不得出现字面 `<!-- deck`（deck 指令块被当正文
+  打印，常见于源文件带 BOM 或非 UTF-8 编码）。`export-slides` 会自动剥离 BOM，
+  应用内导出需自行检查编码；有意演示指令语法的页面可忽略该提示
 
 实现要点：pdf-parse 必须跑在**干净的 `node -e` 子进程**里——pdf.js v1.10 的
 worker 在 tsx/esbuild 转换环境下会确定性误报 `bad XRef entry`（对真实

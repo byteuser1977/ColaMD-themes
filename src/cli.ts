@@ -19,7 +19,7 @@ import type { ThemeStyle } from "./models.js";
 import { registerExportCommands } from "./export-cli.js";
 import { BUILTIN_THEMES, resolveTheme } from "./theme-store.js";
 import { getColamdCompat, formatColamdCompat } from "./compat.js";
-import { markdownToSlides, validateSlidesMarkdown, countDeckPages } from "./slides-markdown.js";
+import { markdownToSlides, validateSlidesMarkdown, countDeckPages, stripFrontmatter } from "./slides-markdown.js";
 import { emit, startTask, formatFailures, formatWarnings, hasFailures, printStarHint } from "./utils/output.js";
 
 /**
@@ -553,13 +553,15 @@ program
     }
     const { checkExportedPdf } = await import("./pdf-check.js");
     const buffer = readFileSync(file);
-    const deckMd = options.deck && existsSync(options.deck) ? readFileSync(options.deck, "utf-8") : undefined;
+    // 与 export-slides 同源：先剥 frontmatter / BOM，否则带 BOM 的 deck
+    // 会让 extractDeckChrome 取不到标题，PDF-05 假阴性。
+    const deckMd = options.deck && existsSync(options.deck) ? stripFrontmatter(readFileSync(options.deck, "utf-8")) : undefined;
     const check = await checkExportedPdf(buffer, { deckMd });
     const failed = hasFailures(check.issues);
     const paper = check.paperSizes.map((s) => `${s.w.toFixed(0)}×${s.h.toFixed(0)}pt`).join(" / ") || "?";
     emit({ json: options.json, verbose: options.verbose }, {
       ok: !failed,
-      summary: `${file}: ${failed ? "PDF 内容契约失败" : "PDF-01~05 内容契约通过"} · ${check.pageCount} 页 · ${paper}`,
+      summary: `${file}: ${failed ? "PDF 内容契约失败" : "PDF-01~06 内容契约通过"} · ${check.pageCount} 页 · ${paper}`,
       details: [...formatFailures(check.issues), ...formatWarnings(check.issues)],
       data: {
         ok: !failed,
