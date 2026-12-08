@@ -1561,30 +1561,22 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 内容比纸面高时按一次定值缩放（transform，不用 zoom：zoom 会改动纸面的
-     * 容器查询尺寸，cqw/cqh 跟着重算，字号会越缩越小）。
+     * 内容比纸面高时按一次定值缩放：与全屏（fitPage）和导出（SLIDE_FIT_SCRIPT）
+     * 同一套 zoom 方案——对整页内容做 zoom，字体、px 元素（步骤序号、引号）、
+     * 间距一起缩，比例不走样；只改 font-size 会让装饰保持原大，非全屏明显失真。
+     * scrollHeight 与 zoom 无关，清零后量一次算出比例即可。
      */
     function fitDeckPages(stage) {
       const pages = stage.querySelectorAll('.cm-page');
       for (const page of pages) {
         const content = page.querySelector('.cm-content');
         if (!content) continue;
+        content.style.zoom = '';
         content.style.fontSize = '';
-        const base = parseFloat(getComputedStyle(content).fontSize) || 0;
-        if (!base) continue;
-        const floor = base * 0.5;
-        for (let i = 0; i < 8; i += 1) {
-          const room = page.clientHeight;
-          const need = content.scrollHeight;
-          if (!room || need <= room + 1) break;
-          const current = parseFloat(getComputedStyle(content).fontSize) || base;
-          const next = current * (room / need) * 0.98;
-          if (next < floor) {
-            content.style.fontSize = floor.toFixed(2) + "px";
-            break;
-          }
-          content.style.fontSize = next.toFixed(2) + "px";
-        }
+        const room = page.clientHeight;
+        const need = content.scrollHeight;
+        if (!room || !need || need <= room + 1) continue;
+        content.style.zoom = Math.max(0.2, (room / need) * 0.995).toFixed(4);
       }
     }
 

@@ -613,6 +613,8 @@ export interface Slide {
   blocks: MdBlock[];
   /** 是否为一个 section 的首屏（续页为 false，two-col 的导出规则依赖它）。 */
   pageStart: boolean;
+  /** 指令块后源文件是否有空行（app 的 CM6 DOM 会渲染成真实空行，隔开指令行与正文）。 */
+  blankAfterDirective?: boolean;
 }
 
 /** deck 级页眉页脚（`<!-- deck-brand: … -->` 一类指令）。 */
@@ -746,6 +748,10 @@ function buildSlide(
     lead,
     blocks: body,
     pageStart,
+    // pageLines 首行是指令块后紧跟的内容时为非空；源文件在指令块后留了空行
+    // （deck 约定的标准写法）时为 ""。渲染时据此补一个空行，让
+    // `directive + blockquote` 相邻选择器与 app 的 DOM 命中情况一致。
+    blankAfterDirective: (pageLines[0]?.trim() ?? "") === "",
   };
 }
 
@@ -919,6 +925,11 @@ function adaptSlidesCss(css: string): string {
     // （用户反馈「侧边栏幻灯片模式字体不对」）。主题与 slides.css 预设声明的
     // --slide-title-font 原样保留，侧边栏与 CLI 导出、ColaMD 应用放映一致。
     .replace(/body\.slides-printing/g, ".ct-stage.printing")
+    // 上游与主题的全部版式规则都限定在 body.presenting / body.slides-printing
+    // 作用域。flow（侧边栏/页签的非全屏预览）由 deckStageHtml 直接挂
+    // `presenting` 作用域类 + `data-flow` 属性命中同一套规则（文本替换无法
+    // 复制复合选择器），否则表格不撑满、引言缩成正文、字号掉档——正是
+    // 「DSH 显示与 ColaMD 应用不一致」的根源。
     .replace(/body\.presenting/g, ".ct-stage.presenting")
     .replace(/#editor/g, ".cm-page")
     .replace(/:has\(\.cm-page\[data-slide-layout='([a-z0-9-]+)'\]\)/g, "[data-slide-layout='$1']")
@@ -957,9 +968,9 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
   font-family: var(--slide-title-font, var(--font-body, sans-serif));
 }
 .ct-stage .cm-line { box-sizing: border-box; }
-/* 纸面 = 上游导出同一条路线：视口派生的 8 个令牌按 1920×1080 设计空间钉成 px，
-   正文基准取主题编辑字号（pink-script-dark 为 16px，与 extend 参考 PDF 一致）。
-   主题对这些令牌的覆盖只在全屏放映生效，纸面恒为上游值。 */
+/* 纸面 = 上游导出同一条路线：视口派生的 8 个令牌按 1920×1080 设计空间钉成 px。
+   正文基准不在此钉定——slides.css 的 --slide-body-size（25.92px @1920）与
+   主题的后续覆盖按级联生效，与 ColaMD 应用放映一致。 */
 .ct-stage.printing .cm-page {
   --slide-page-pad-x: 115.2px;
   --slide-kicker-size: 13.824px;
@@ -970,11 +981,13 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
   --slide-img-max-h: 777.6px;
   --slide-figure-max-h: 712.8px;
 }
-/* 放映与纸面同一基准：全屏也取主题编辑字号（pink-script-dark 为 16px），
-   与 extend 放映/导出一致；不再让 1.6.0 的 28px 只在全屏生效而放大一整档。 */
+/* 正文行距。字号不在此钉定：上游 slides.css 以 --slide-body-size（1920 纸面
+   = 25.92px）设定正文基准，主题可在其后覆盖（如 pink-script §1.6.0 的 28px）
+   ——与 ColaMD 应用放映同一套级联。此前这里钉 var(--editor-font-size, 16px)
+   且排在主题 CSS 之后，把主题的基准压回去，是「DSH 比应用小一号」的根源。 */
 .ct-stage.presenting .cm-page .cm-content,
-.ct-stage.printing .cm-page .cm-content {
-  font-size: var(--editor-font-size, 16px);
+.ct-stage.printing .cm-page .cm-content,
+.ct-stage[data-flow] .cm-page .cm-content {
   line-height: 1.7;
 }
 /* cover / closing 与上游 spacer 同构整页居中；section 与普通页保持顶部对齐。 */
@@ -988,6 +1001,9 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 /* table 版式：上游编辑面是就地编辑的 .cm-md-table-row / .cm-md-table-cell，
    这里渲染的是真实 <table>，所以按页版式属性再补一份，放映与纸面都能命中。 */
 .ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget { width: 100%; font-size: 0.95em; }
+/* DSH 渲染的是真实 <table>（app 是 100% 宽的 BlockWrapper 行）——table 版式页
+   的表格要撑满 widget，否则缩在版心一角，与 app 观感不一致。 */
+.ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget table { width: 100%; }
 .ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget th {
   background: var(--table-header-bg);
   font-weight: 700;
@@ -1089,6 +1105,11 @@ function slidePageHtml(slide: Slide, index: number, active: boolean): string {
      quote 的 `directive + blockquote::before`、steps 的 counter-reset 才有落点。 */
   if (slide.layout !== "" || slide.kicker !== "" || slide.label !== "" || slide.chapter !== "") {
     push(["cm-md-slide-directive"], "", ' aria-hidden="true"');
+    // 源文件指令块后的空行在 app（CM6）里是一个真实空行，隔开了指令行与首个
+    // 正文行——上游 `directive + blockquote::before` 小引号因此不命中。
+    // DSH 合成 DOM 默认紧邻，会多画一个引号；补一个裸空行（不带版式类，
+    // 避免主题规则误命中），相邻性与 app 一致。
+    if (slide.blankAfterDirective === true) rows.push(cmLine([], "", pageNo, ' aria-hidden="true"'));
   }
   if (slide.title !== "") {
     const attr = slide.kicker === "" ? "" : ` data-slide-kicker="${escapeAttr(slide.kicker)}"`;
@@ -1169,13 +1190,16 @@ function slidePageHtml(slide: Slide, index: number, active: boolean): string {
 /** 舞台：三种模式共用同一份内容结构，均不带渲染层页眉/页脚。 */
 function deckStageHtml(slides: readonly Slide[], mode: "flow" | "presenting" | "printing"): string {
   // 纸面（导出 / 分页预览）只走 printing 作用域，presenting-only 规则不再泄漏；
-  // 全屏放映挂 presenting，但同样只显示 Markdown 内容。
+  // 全屏放映挂 presenting。flow 挂同一个 presenting 作用域类——上游与主题的
+  // 版式规则（表格撑满、引言声部、字号基准）对非全屏预览原样生效，与 app 一致；
+  // flow 自身的舞台行为（整册缩放、页盒堆叠）由 DECK_CSS 的 [data-flow] 规则
+  // 后到覆盖 presenting 的舞台规则。
   const pages = slides
     .map((slide, index) => slidePageHtml(slide, index, mode !== "presenting" || index === 0))
     .join("\n");
   const first = slides[0];
   const layout = first === undefined || first.layout === "" ? "default" : first.layout;
-  const stageClass = mode === "presenting" ? "presenting" : "printing";
+  const stageClass = mode === "printing" ? "printing" : "presenting";
   const flowAttr = mode === "flow" ? ' data-flow="1"' : "";
   return `<div class="ct-stage ${stageClass}" data-slide-layout="${escapeAttr(layout)}"${flowAttr}>${pages}</div>`;
 }
@@ -1329,7 +1353,9 @@ export const SLIDE_FIT_SCRIPT = `(function () {
   // 与上游一致：页面装不下时对整页内容做 zoom（字体、px 元素、间距一起缩），
   // 不再只改字号——96px 步骤序号、320px 引号这类 px 值不会跟着字号缩，比例会走样。
   // scrollHeight 与 zoom 无关，一次算出比例即可，避免循环里越缩越小。
-  var pages = [].slice.call(document.querySelectorAll('.ct-stage.printing .cm-page'));
+  // flow（侧边栏/页签非全屏预览）与 printing/presenting 用同一套收敛，
+  // 否则同一页在非全屏下被裁切、全屏下正常，观感不一致。
+  var pages = [].slice.call(document.querySelectorAll('.ct-stage.printing .cm-page, .ct-stage[data-flow] .cm-page'));
 
   function fitPaper(paper) {
     var content = paper.querySelector('.cm-content');
@@ -1347,6 +1373,7 @@ export const SLIDE_FIT_SCRIPT = `(function () {
   };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { window.__colamdFitSlides(); });
   window.addEventListener('load', function () { window.__colamdFitSlides(); });
+})();
 `;
 
 /** 独立幻灯片文档：预览页签、全屏演示、幻灯片 PDF 都走这里。 */
@@ -1779,6 +1806,9 @@ const PRESENT_SCRIPT = `<script data-colamd-present>
   });
   document.addEventListener('mousemove', paint);
   window.addEventListener('resize', paint);
+  // webfont 加载会改变行高：字体就绪后重算缩放，否则首屏 fit 用的是回退字体的
+  // 度量，与字体就绪后的 flow / 纸面收敛值不一致。
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { paint(); });
   paint();
 })();
 </script>`;
