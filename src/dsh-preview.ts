@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
+import { isSafeUrl, sanitizeBlockHtml } from "./html-sanitize.js";
 
 /** 语义标签白名单之外的内容一律转义。 */
 const ESCAPE_MAP: Record<string, string> = {
@@ -28,6 +29,14 @@ function escapeHtml(value: string): string {
 
 function escapeAttr(value: string): string {
   return value.replace(/[&<>"]/g, (ch) => (ch === '"' ? "&quot;" : ESCAPE_MAP[ch] ?? ch));
+}
+
+/**
+ * 主题 CSS 会被拼进 `<style>`：转义 `</style`，防止第三方主题借此逃逸出样式块
+ * 注入脚本（片段里的 CSS 走 `textContent` 不受影响，独立文档必须转义）。
+ */
+function escapeStyleClose(css: string): string {
+  return css.replace(/<\/style/gi, "<\\/style");
 }
 
 /** 允许作为行内 HTML 透传的标签（浏览器默认样式即可，无需额外 CSS）。 */
@@ -53,12 +62,6 @@ function unescapeHtmlEntity(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-/** 只放行 http(s) / data:image / 相对路径等常规地址，挡掉脚本伪协议。 */
-function safeUrl(value: string): boolean {
-  const trimmed = value.trim().toLowerCase();
-  return !/^(?:javascript|vbscript|data:text\/html|data:application\/xhtml)/.test(trimmed);
-}
-
 /**
  * 已转义的行内 HTML 标签 → 清洗后的真实标签。
  *
@@ -78,7 +81,7 @@ function inlineHtmlTag(closing: boolean, name: string, rawAttrs: string): string
     const key = match[1].toLowerCase();
     if (allowed !== undefined && !allowed.has(key)) continue;
     const value = match[2] ?? match[3] ?? match[4] ?? "";
-    if ((key === "src" || key === "href") && !safeUrl(value)) continue;
+    if ((key === "src" || key === "href") && !isSafeUrl(value, key === "src")) continue;
     parts.push(`${key}="${escapeAttr(value)}"`);
   }
   return `<${name}${parts.length > 0 ? " " + parts.join(" ") : ""}>`;
@@ -102,13 +105,18 @@ function renderInline(text: string): string {
   });
   out = out.replace(
     /!\[([^\]]*)\]\(([^)\s]+?)(?:\s+"([^"]*)")?\)/g,
-    (_all, alt: string, src: string, title: string | undefined) =>
-      `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(title)}"` : ""}>`
+    (_all, alt: string, src: string, title: string | undefined) => {
+      // 脚本伪协议不生成 <img>，降级成 alt 文本（alt 已是转义后的文本）。
+      if (!isSafeUrl(src, true)) return alt;
+      return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(title)}"` : ""}>`;
+    }
   );
   out = out.replace(
     /\[([^\]]+)\]\(([^)\s]+?)(?:\s+"([^"]*)")?\)/g,
-    (_all, label: string, href: string, title: string | undefined) =>
-      `<a href="${escapeAttr(href)}"${title ? ` title="${escapeAttr(title)}"` : ""}>${label}</a>`
+    (_all, label: string, href: string, title: string | undefined) => {
+      if (!isSafeUrl(href, false)) return label;
+      return `<a href="${escapeAttr(href)}"${title ? ` title="${escapeAttr(title)}"` : ""}>${label}</a>`;
+    }
   );
   out = out.replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "<strong>$2</strong>");
   // 边界除了 ASCII 空白/标点，还要允许中文、全角标点紧邻（`**粗体**、*斜体*、`），
@@ -267,15 +275,15 @@ export function parseBlocksLines(lines: string[]): MdBlock[] {
       continue;
     }
 
-    // 块级 HTML：以 `<` 开头的行到空行为止原样透传（内联 SVG、figure 容器等）。
-    // 之前这些行落进段落分支被转义成字面量源码，图全部显示不出来。
+    // 块级 HTML：以 `<` 开头的行到空行为止收集，整体过白名单清洗后再透传
+    // （内联 SVG、figure 容器等保留；script/on*/style/iframe 之类一律丢弃）。
     if (/^\s*<[a-zA-Z!]/.test(line)) {
       const buffer: string[] = [];
       while (index < lines.length && !/^\s*$/.test(lines[index] ?? "")) {
         buffer.push(lines[index] ?? "");
         index += 1;
       }
-      out.push({ kind: "html", text: buffer.join("\n") });
+      out.push({ kind: "html", text: sanitizeBlockHtml(buffer.join("\n")) });
       continue;
     }
 
@@ -1361,7 +1369,7 @@ export function renderSlidesDocument(
   options: { title?: string; width?: number; print?: boolean; present?: boolean } = {},
 ): string {
   const fragment = renderSlidesFragment(entry, css, markdown, options);
-  const standaloneCss = fragment.css.replace(/:host\b/g, ":root");
+  const standaloneCss = escapeStyleClose(fragment.css.replace(/:host\b/g, ":root"));
   const title = options.title ?? entry.title;
   const bodyClass =
     options.print === true ? "colamd-slidesprinting" : options.present === true ? "colamd-slidespresenting" : "colamd-slidesflow";
@@ -1609,7 +1617,7 @@ export function renderThemePreviewDocument(
   markdown: string = DEMO_MARKDOWN,
   options: PreviewOptions = {}
 ): string {
-  const safeCss = css.replace(/<\/style/gi, "<\\/style");
+  const safeCss = escapeStyleClose(css);
   const widthRule =
     options.width !== undefined && options.width > 0
       ? `\n.colamd-document { max-width: ${Math.round(options.width)}px; }`

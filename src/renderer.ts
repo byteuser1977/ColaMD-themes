@@ -100,6 +100,15 @@ function stripMathFonts(html: string): string {
  * verbatim and would leak them into every export. Line-based removal matches
  * the generator's one-token-per-line emission.
  */
+/**
+ * Escape `</style` in theme CSS handed to the platform. The export artifact
+ * serializes the document stylesheets into a `<style>` block, so a theme
+ * carrying `</style><script>` would otherwise break out of that block.
+ */
+function escapeStyleClose(css: string): string {
+  return css.replace(/<\/style/gi, "<\\/style");
+}
+
 function stripSlideTokenDeclarations(css: string): string {
   if (!css.includes("--slide-")) return css;
   return css
@@ -355,9 +364,11 @@ export class ColamdRenderer {
     // consume them and the platform collector would leak them. Slide export
     // keeps them so --slide-* styling actually applies to the deck.
     if (input.themeName) {
-      const css = options.keepSlideTokens
-        ? input.customCSS
-        : stripSlideTokenDeclarations(input.customCSS || "");
+      const css = escapeStyleClose(
+        options.keepSlideTokens
+          ? input.customCSS || ""
+          : stripSlideTokenDeclarations(input.customCSS || "")
+      );
       await page.evaluate(
         (name: string, customCSS: string | undefined) => {
           (window as any).__colamdHandle.applyTheme(name, customCSS || undefined);

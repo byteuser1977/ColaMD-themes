@@ -419,10 +419,12 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       .slice(0, 48);
 
   /**
-   * 导入第三方主题：请求体 `{ name?, css }`，样式表落到 ~/.colamd-themes/themes/<id>.css。
+   * 导入第三方主题：请求体 `{ name?, css }`，样式表落到包内 `themes/custom/<id>.css`。
    *
-   * 只挡「不像一份主题」的输入（解析失败 / 没有 :root / 与自带主题重名）；契约偏差
-   * （死变量、pt 单位等）作为 warnings 回传但不阻止导入——第三方主题常按旧契约写。
+   * 只挡「不像一份主题」的输入（解析失败 / 没有 :root / 与自带主题重名）以及
+   * 含 `<style>` / `<script>` 标记的样式表（主题 CSS 会被拼进独立文档的 `<style>`，
+   * 这类标记没有合法用途，放行等于给脚本注入开门）；契约偏差（死变量、pt 单位等）
+   * 作为 warnings 回传但不阻止导入——第三方主题常按旧契约写。
    */
   const importHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     if (request.method !== "POST") {
@@ -451,6 +453,15 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     }
     if (issues.some((issue) => issue.ruleId === "CSS-05")) {
       sendJson(response, 400, { ok: false, error: "missing-root", hint: "主题变量需声明在 :root 上" });
+      return;
+    }
+    // 主题 CSS 会被拼进 <style>：含 </style> / <script 标记即可逃逸出样式块执行脚本，直接拒收。
+    if (/<\s*\/?\s*(?:style|script)\b/i.test(css)) {
+      sendJson(response, 400, {
+        ok: false,
+        error: "unsafe-css",
+        hint: "主题样式表不能包含 <style> / <script> 标记",
+      });
       return;
     }
     const id =

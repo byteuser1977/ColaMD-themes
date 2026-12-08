@@ -4,7 +4,7 @@ import { Command } from "commander";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, isAbsolute, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import chalk from "chalk";
 import { UrlExtractor } from "./extractors/url-extractor.js";
 import { LocalHtmlExtractor } from "./extractors/local-html.js";
@@ -98,12 +98,15 @@ function getBuiltinFontStacks(): Record<string, string[]> {
  * system_profiler (macOS), universal directory scan fallback.
  */
 function checkFont(fontName: string): string | null {
+  // 字体名来自 CSS 文本（可能是抓取来的不可信页面或第三方主题），一律按参数/环境变量
+  // 传给子进程，绝不拼进 shell 命令字符串。
   // ── try fc-match first (Linux, WSL, macOS with fontconfig) ──
   try {
-    const out = execSync(`fc-match "${fontName}" 2>/dev/null`, {
+    const out = execFileSync("fc-match", [fontName], {
       encoding: "utf8",
       maxBuffer: 1024,
-      shell: "/bin/sh",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "ignore"],
     }).trim();
     if (out && !out.startsWith("fontconfig error")) {
       const parts = out.split(":").slice(1).join(":").trim();
@@ -114,12 +117,17 @@ function checkFont(fontName: string): string | null {
   // ── Windows: PowerShell registry query ──
   if (process.platform === "win32") {
     try {
-      const safe = fontName.replace(/'/g, "''");
-      const ps = `$n='${safe}';$p=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts' 2>$null;foreach($v in $p.PSObject.Properties){if($v.Value -like"*$n*"){Write-Output $v.Value;exit 0}}`;
-      const out = execSync(
-        `powershell -NoProfile -Command "${ps.replace(/"/g, '\\"')}"`,
-        { encoding: "utf8", timeout: 5000 }
-      ).trim();
+      // 字体名走环境变量，脚本里不再出现可被引号闭合的插值。
+      const ps =
+        "$n=$env:COLAMD_FONT_NAME;" +
+        "$p=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts' 2>$null;" +
+        "foreach($v in $p.PSObject.Properties){if($v.Value -like ('*'+$n+'*')){Write-Output $v.Value;exit 0}}";
+      const out = execFileSync("powershell", ["-NoProfile", "-Command", ps], {
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["ignore", "pipe", "ignore"],
+        env: { ...process.env, COLAMD_FONT_NAME: fontName },
+      }).trim();
       if (out && out !== "NOT_FOUND") return out;
     } catch {}
   }
@@ -128,11 +136,14 @@ function checkFont(fontName: string): string | null {
   if (process.platform === "darwin") {
     try {
       const kw = fontName.toLowerCase();
-      const out = execSync(
-        `system_profiler SPFontsDataType 2>/dev/null | grep -i "${kw}"`,
-        { encoding: "utf8", maxBuffer: 1024 * 1024, timeout: 10000 }
-      ).trim();
-      if (out) return out.split("\n")[0].trim();
+      const out = execFileSync("system_profiler", ["SPFontsDataType"], {
+        encoding: "utf8",
+        maxBuffer: 1024 * 1024,
+        timeout: 10000,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const hit = out.split("\n").find((line) => line.toLowerCase().includes(kw));
+      if (hit) return hit.trim();
     } catch {}
   }
 
