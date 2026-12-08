@@ -925,6 +925,18 @@ function adaptSlidesCss(css: string): string {
     // （用户反馈「侧边栏幻灯片模式字体不对」）。主题与 slides.css 预设声明的
     // --slide-title-font 原样保留，侧边栏与 CLI 导出、ColaMD 应用放映一致。
     .replace(/body\.slides-printing/g, ".ct-stage.printing")
+    // 换底页（cover/matrix/quote/steps/closing 等）的 stage 级 :has() 背景规则：
+    // app 放映一次一页，#editor 的 layout 属性跟当前页走；DSH 的舞台 DOM 里
+    // 全部页共存（flow 堆叠、presenting 隐藏非活动页），:has() 只要在场一页
+    // 换底就命中，底色会泄漏给非换底页。改为绑定 **活动页**（[data-active]），
+    // 与 app「当前页决定舞台底色」同语义；flow 整册预览没有「当前页」概念，
+    // 由 :not([data-flow]) 排除（页级换底由 .cm-page[data-slide-layout] 规则
+    // 自己画）。必须在链首运行（晚了输入已被改写）；产出用**不带引号**的属性
+    // 值，避开下方 :has(.cm-page[data-slide-layout='…']) 映射的二次改写。
+    .replace(
+      /body\.presenting:has\(#editor\[data-slide-layout=('|")([a-z0-9-]+)\1\]\)/g,
+      ".ct-stage.presenting:not([data-flow]):has(.cm-page[data-slide-layout=$2][data-active])",
+    )
     // 上游与主题的全部版式规则都限定在 body.presenting / body.slides-printing
     // 作用域。flow（侧边栏/页签的非全屏预览）由 deckStageHtml 直接挂
     // `presenting` 作用域类 + `data-flow` 属性命中同一套规则（文本替换无法
@@ -999,7 +1011,10 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 }
 .ct-stage .cm-md-table-widget table { border-collapse: collapse; }
 /* table 版式：上游编辑面是就地编辑的 .cm-md-table-row / .cm-md-table-cell，
-   这里渲染的是真实 <table>，所以按页版式属性再补一份，放映与纸面都能命中。 */
+   这里渲染的是真实 <table>，所以按页版式属性再补一份，放映与纸面都能命中。
+   画法对齐应用 slides.css 的 table 版式（表头深底加粗、斑马纹、无边框）；
+   真实 <table> 还要显式压掉浏览器 UA 的 th 居中、上游兜底规则的 2px
+   --pele-accent 下划线与标题字体栈——app 的 DOM 里这些规则根本不存在。 */
 .ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget { width: 100%; font-size: 0.95em; }
 /* DSH 渲染的是真实 <table>（app 是 100% 宽的 BlockWrapper 行）——table 版式页
    的表格要撑满 widget，否则缩在版心一角，与 app 观感不一致。 */
@@ -1007,10 +1022,16 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 .ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget th {
   background: var(--table-header-bg);
   font-weight: 700;
+  font-family: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
   padding: 0.6em 0.9em;
+  border: none;
 }
 .ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget td {
   padding: 0.6em 0.9em;
+  border: none;
 }
 .ct-stage .cm-page[data-slide-layout="table"] .cm-md-table-widget tbody tr:nth-child(even) td {
   background: color-mix(in srgb, var(--text-color) 4%, transparent);
@@ -1047,8 +1068,36 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 .ct-stage.presenting .cm-page:not([data-active]) { display: none; }
 /* 纸面（导出与分页预览）与全屏放映共用一个舞台，只是舞台与页流回到文档流。 */
 .ct-stage.printing { display: block !important; width: auto !important; height: auto !important; overflow: visible !important; }
-/* 放映：一次一页，整页按容器缩放（flow 不走这条，它在舞台层缩放）。 */
-.ct-stage.presenting:not([data-flow]) .cm-page[data-active] { display: block; zoom: var(--deck-scale, 1); }
+/* 放映 = ColaMD 应用 base.css + slides.css 的 presenting 结构：
+   页盒（#editor 等价物）是普通块级容器，.cm-scroller 才是 flex 滚动容器
+   （safe center 垂直居中），.cm-content 由 slides.css 的全出血规则撑满
+   （width:100% !important + padding: 0 var(--slide-page-pad-x)）。
+   此前把页盒设成 flex：.cm-scroller 成了 flex 项、宽度塌缩到 fit-content，
+   全出血的 width:100% 只能等于塌缩后的父宽——整列（表格、标题）缩在
+   左侧 ~38%，与应用「表格撑满版心」完全对不上。
+   字号基准挂在 --slide-font-size 上，由 PRESENT_SCRIPT 按 slideshow.ts
+   layout() 的同一公式 round(clamp(24 × min(w/1440, h/900), 20, 44)) 解出。
+   没有 1920 纸面、没有 zoom；container-type(size) 保留，页高钉 100vh
+   使版式里的 cqh 与应用的 vh 同值。 */
+.ct-stage.presenting:not([data-flow]) .cm-page[data-active] {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  zoom: 1;
+}
+.ct-stage.presenting:not([data-flow]) .cm-page[data-active] .cm-scroller {
+  display: flex;
+  align-items: safe center;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+}
+.ct-stage.presenting:not([data-flow]) .cm-page[data-active] .cm-content {
+  flex: 0 0 auto;
+  height: auto;
+}
 .ct-stage.printing .cm-page { break-after: page; }
 .ct-stage.printing .cm-page:last-of-type { break-after: auto; }
 @media print {
@@ -1317,6 +1366,49 @@ function splitBlock(block: MdBlock, budget: number): MdBlock[] {
   return [block];
 }
 
+/**
+ * 放映路径的主题收敛：与 ColaMD 应用的契约一致，主题只带字体、配色与版式
+ * 细节进放映面；字号阶梯走 slides.css 的上游默认（封面 6.8em、页题 4.2em），
+ * 基准字号挂在 --slide-font-size 上由脚本按屏幕分辨率解出。主题的
+ * --slide-*-size 令牌与 §1.6.0 的固定 28px 基准会把巨题推到 302px 固定值，
+ * 任何窗口都放不下（应用对主题 CSS 也只消费 :root 契约变量与 @font-face）。
+ */
+const PRESENT_SIZE_FALLBACKS: Record<string, string> = {
+  "--slide-title-size": "4.2em",
+  "--slide-cover-title-size": "6.8em",
+  "--slide-section-title-size": "5.2em",
+  "--slide-closing-title-size": "4.2em",
+  "--slide-lead-size": "1.25em",
+  "--slide-kicker-size": "clamp(11px, 0.72vw, 15px)",
+  "--slide-kpi-number-size": "3.8em",
+  "--slide-quote-size": "2.4em",
+  "--slide-stat-number-size": "3.8em",
+};
+
+function sanitizePresentTheme(css: string): string {
+  return (
+    css
+      // 主题声明的幻灯片字号令牌全部移除（slides.css 自己的 :root 默认不受影响）。
+      .replace(/--slide-[a-z0-9-]+-size\s*:[^;]*;?/g, "")
+      // 页边距令牌同样回落上游默认（页顶安全区随窗口高度、左右 6vw）。
+      .replace(/--slide-page-(?:top-pad|pad-x)\s*:[^;]*;?/g, "")
+      // §1.6.0 的固定 28px 基准改挂 --slide-font-size：放映由脚本按分辨率写入；
+      // printing 作用域没有该变量，回落 28px，导出纸面不受影响。
+      .replace(/font-size:\s*28px\s*;/g, "font-size: var(--slide-font-size, 28px);")
+      // 主题里裸引用字号令牌的地方补上游默认——令牌已删，不给 fallback 会
+      // invalid-at-computed-value 退化成继承，页题会掉到正文字号。
+      .replace(/var\((--slide-[a-z0-9-]+-size)\)/g, (match, token: string) =>
+        PRESENT_SIZE_FALLBACKS[token] ? `var(${token}, ${PRESENT_SIZE_FALLBACKS[token]})` : match,
+      )
+      // 主题的文档式表格/分隔线样式（mono 大写表头、粉色分隔线）不进放映面：
+      // 应用契约下这些 #editor 文档规则不会命中放映 DOM，表格观感由
+      // DECK_CSS 的 table 版式规则给出（表头深底加粗、斑马纹、左对齐）。
+      .replace(/([^{}]+)\{[^{}]*\}/g, (rule: string, sel: string) =>
+        sel.includes(".cm-md-table-widget") || sel.includes(".cm-md-hr") ? "" : rule,
+      )
+  );
+}
+
 /** 幻灯片片段：交给 shadow DOM / 预览页，`css` 已含主题与上游版式表。 */
 export function renderSlidesFragment(
   entry: ThemeEntry,
@@ -1338,7 +1430,11 @@ export function renderSlidesFragment(
   const slidesCss = shadowRoot(adaptSlidesCss(loadUpstreamSlidesCss()));
   // 主题自己的幻灯片规则同样写在 body.presenting / #editor 作用域里，
   // 不一起映射就会丢掉分版式的配色（例如 pink-script-dark 的品红封面标题）。
-  const themeCss = shadowRoot(adaptSlidesCss(css));
+  const adaptedTheme = shadowRoot(adaptSlidesCss(css));
+  // 放映路径再做一次收敛：字号阶梯走上游默认，基准随屏幕分辨率（见
+  // sanitizePresentTheme）。flow / printing 保持主题全量（侧栏预览与导出纸面
+  // 仍是 1920×1080 设计空间，主题令牌在那里成立）。
+  const themeCss = stageMode === "presenting" ? sanitizePresentTheme(adaptedTheme) : adaptedTheme;
   const widthRule = options.width === undefined ? "" : `.ct-stage { width: ${options.width}px; margin: 0 auto; }`;
   return {
     // 上游的顺序是「先 slides.css 基础份，后主题覆盖」，反过来会把主题的
@@ -1716,33 +1812,26 @@ const PRESENT_SCRIPT = `<script data-colamd-present>
   hud.className = 'present-hud';
   body.appendChild(hud);
   var index = 0;
-  function scaleToViewport() {
+  // 与 ColaMD 应用 slideshow.ts layout() 同一公式：基准字号按屏幕实际分辨率
+  // 等比缩放（1440×900 设计基准，clamp [20,44]px），版式字号全部 em 派生。
+  // 没有 zoom——缩放只发生在字号层，任何窗口下与应用放映同一比例。
+  function layout() {
     if (!stage) return;
-    var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-    stage.style.setProperty('--deck-scale', String(scale));
-  }
-  // 隐藏页量不到高度，所以只在激活时把这一页的内容缩到纸面以内（纸面尺寸不变）。
-  // 与纸面/上游一致：对内容整体 zoom，而不是只改字号。
-  function fitPage(page) {
-    if (!page) return;
-    var content = page.querySelector('.cm-content');
-    if (!content) return;
-    content.style.zoom = '';
-    var room = page.clientHeight;
-    var need = content.scrollHeight;
-    if (!room || !need || need <= room + 1) return;
-    content.style.zoom = Math.max(0.2, (room / need) * 0.995).toFixed(4);
+    var scale = Math.min(window.innerWidth / 1440, window.innerHeight / 900);
+    var size = Math.round(Math.min(Math.max(24 * scale, 20), 44));
+    // 必须带 px 单位：无单位的自定义属性值会让 font-size 的 var() 替换后
+    // 非法（invalid at computed-value time），整层字号回落到 body 的 16px。
+    stage.style.setProperty('--slide-font-size', String(size) + 'px');
   }
   function paint() {
-    scaleToViewport();
+    layout();
     if (isSlides) {
       for (var i = 0; i < pages.length; i++) {
         if (i === index) pages[i].setAttribute('data-active', '');
         else pages[i].removeAttribute('data-active');
       }
-      fitPage(pages[index]);
-      var layout = pages[index].getAttribute('data-slide-layout') || 'default';
-      stage.setAttribute('data-slide-layout', layout);
+      var pageLayout = pages[index].getAttribute('data-slide-layout') || 'default';
+      stage.setAttribute('data-slide-layout', pageLayout);
       hud.textContent = (index + 1) + ' / ' + pages.length + '  \\u2190/\\u2192 \\u7ffb\\u9875 \\u00b7 F \\u5168\\u5c4f' +
         (isFullscreen() ? '' : ' \\u00b7 \\u70b9\\u51fb\\u8fdb\\u5165\\u5168\\u5c4f');
     } else {
@@ -1806,8 +1895,7 @@ const PRESENT_SCRIPT = `<script data-colamd-present>
   });
   document.addEventListener('mousemove', paint);
   window.addEventListener('resize', paint);
-  // webfont 加载会改变行高：字体就绪后重算缩放，否则首屏 fit 用的是回退字体的
-  // 度量，与字体就绪后的 flow / 纸面收敛值不一致。
+  // webfont 加载会改变行高：字体就绪后重算 fit，否则首屏 fit 用的是回退字体的度量。
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { paint(); });
   paint();
 })();

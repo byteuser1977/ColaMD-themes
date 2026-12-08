@@ -1625,6 +1625,33 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * @font-face 注册只发生在文档级：主题 webfont（Barlow / Inter / DM Serif
+     * Display…）留在 shadow root 里不会生效，Latin 标题掉进中文衬线兜底——
+     * 字形变宽后 10.8em 巨题从两行挤成三行，封面观感全错。抽到宿主 head
+     * 全局注册（按内容去重，只注册一次），shadow 内容照常引用。
+     */
+    const injectedFontFaces = new Set();
+    function hoistFontFaces(cssText) {
+      const blocks = cssText.match(/@font-face\s*\{[^{}]*\}/g) || [];
+      let rest = cssText;
+      for (const block of blocks) {
+        rest = rest.replace(block, '');
+        const sig = block.replace(/\s+/g, ' ').trim();
+        if (injectedFontFaces.has(sig)) continue;
+        injectedFontFaces.add(sig);
+        try {
+          const tag = document.createElement('style');
+          tag.setAttribute('data-colamd-fontface', '');
+          tag.textContent = block;
+          document.head.appendChild(tag);
+        } catch (error) {
+          console.warn('[colamd-themes] font-face hoist failed', error);
+        }
+      }
+      return rest;
+    }
+
+    /**
      * DSH 文档预览里的 ColaMD 实现：从 owner 拿到已加载的 Markdown 文本，
      * 交给宿主 `/render` 渲染成「主题样式 + `<article class="colamd-document">`」片段，
      * 再塞进 shadow root。
@@ -1705,7 +1732,7 @@ window.__ModuleLoader__.load({
                 style &&
                 (data.css !== viewRef.current.css || data.theme !== viewRef.current.theme || data.mode !== viewRef.current.mode)
               ) {
-                style.textContent = String(data.css || '');
+                style.textContent = hoistFontFaces(String(data.css || ''));
                 viewRef.current.css = data.css;
                 viewRef.current.theme = data.theme;
                 viewRef.current.mode = data.mode;
