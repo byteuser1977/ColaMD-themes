@@ -14,11 +14,12 @@ import type { Extractor } from "./extractors/base.js";
 import { writeThemeFile } from "./generator.js";
 import { COLOR_SYSTEMS, getColorSystem } from "./color-systems.js";
 import { validateSeedPalette, validateThemeCss, summarizeIssues, parseIssueWaivers } from "./validators.js";
+import type { ValidationIssue } from "./validators.js";
 import type { ThemeStyle } from "./models.js";
 import { registerExportCommands } from "./export-cli.js";
 import { BUILTIN_THEMES, resolveTheme } from "./theme-store.js";
 import { getColamdCompat, formatColamdCompat } from "./compat.js";
-import { markdownToSlides, validateSlidesMarkdown } from "./slides-markdown.js";
+import { markdownToSlides, validateSlidesMarkdown, countDeckPages } from "./slides-markdown.js";
 import { emit, startTask, formatFailures, formatWarnings, hasFailures, printStarHint } from "./utils/output.js";
 
 /**
@@ -255,6 +256,13 @@ async function runExtraction(
   options: Record<string, string>
 ) {
   const spinner = startTask("Extracting styles...", {});
+  // spinner 在管道 / CI / MCP 下是静默 no-op，失败必须再走 emit()，否则调用方
+  // 只看到退出码 1、没有任何原因（违反「失败只打印失败项」的输出契约）。
+  const fail = (message: string): void => {
+    spinner.fail(chalk.red(message));
+    // 提取命令没有 --json/--verbose，按默认契约打印一行失败摘要并置退出码。
+    emit({}, { ok: false, summary: message, exitCode: 1 });
+  };
   try {
     // --ppt [serif|sans|mono]: validate the preset before running extraction.
     // 显式指定预设时提前校验；无值 flag 则信任提取器自带的 slidePreset（如按模板字体自动判定）。
@@ -263,8 +271,8 @@ async function runExtraction(
       const { parseSlidePreset } = await import("./slides.js");
       const preset = parseSlidePreset(options.ppt);
       if (!preset) {
-        spinner.fail(chalk.red(`Unknown PPT preset: "${options.ppt}". Valid presets: serif, sans, mono`));
-        process.exit(1);
+        fail(`Unknown PPT preset: "${options.ppt}". Valid presets: serif, sans, mono`);
+        return;
       }
       slidePreset = preset;
     }
@@ -274,7 +282,10 @@ async function runExtraction(
     else if (options.ppt && !style.slidePreset) style.slidePreset = "serif";
     if (options.colorSystem) {
       const cs = getColorSystem(options.colorSystem);
-      if (!cs) { spinner.fail(`Unknown color system: ${options.colorSystem}`); process.exit(1); }
+      if (!cs) {
+        fail(`Unknown color system: ${options.colorSystem}`);
+        return;
+      }
       style.seed = { ...cs.palette };
       style.colorSystemId = cs.id;
     }
@@ -284,8 +295,7 @@ async function runExtraction(
     spinner.succeed(chalk.green(`Theme "${style.name}" generated: ${outputPath}`));
     printSummary(style);
   } catch (err) {
-    spinner.fail(chalk.red(`Failed: ${(err as Error).message}`));
-    process.exit(1);
+    fail(`Failed: ${(err as Error).message}`);
   }
 }
 
@@ -373,7 +383,8 @@ program
 
     const outputPath = options.output || input.replace(/\.md$/i, "") + ".slides.md";
     writeFileSync(outputPath, slides, "utf-8");
-    const pageCount = slides.split("\n").filter((l) => /^ {0,3}---\s*$/.test(l)).length + 1;
+    // 与 PDF-03 同口径（排除 frontmatter 与代码围栏里的 `---`），避免 pages 与 pdfPages 打架。
+    const pageCount = countDeckPages(slides);
 
     emit({ json: options.json, verbose: options.verbose }, {
       ok: !failed,
@@ -410,6 +421,9 @@ program
     const out = { json: options.json, verbose: options.verbose };
     if (!existsSync(input)) { console.error(chalk.red(`File not found: ${input}`)); process.exit(1); }
 
+    // task 提到 try 外：失败分支必须收掉 spinner，否则交互终端下 ora 的定时器
+    // 会让进程一直挂住（失败信息已经通过 emit 打印）。
+    let task: ReturnType<typeof startTask> | undefined;
     try {
       const inputPath = isAbsolute(input) ? input : resolve(process.cwd(), input);
       const base = basename(inputPath, ".md");
@@ -418,7 +432,7 @@ program
       const mdPath = join(outDir, `${base}.slides.md`);
       const pdfPath = join(outDir, `${base}.slides.pdf`);
 
-      const task = startTask(`Generating deck from ${base}.md...`, out);
+      task = startTask(`Generating deck from ${base}.md...`, out);
       const source = readFileSync(inputPath, "utf-8");
       const slides = markdownToSlides(source, {
         brand: options.deckBrand,
@@ -442,7 +456,7 @@ program
         return;
       }
 
-      const pages = slides.split("\n").filter((l) => /^ {0,3}---\s*$/.test(l)).length + 1;
+      const pages = countDeckPages(slides);
       if (options.mdOnly) {
         task.succeed();
         emit(out, {
@@ -505,6 +519,7 @@ program
         exitCode: pdfFailed ? 1 : 0,
       });
     } catch (err) {
+      task?.stop();
       emit(out, {
         ok: false,
         summary: `PPT 导出失败: ${(err as Error).message}`,
@@ -523,6 +538,16 @@ program
   .option("--verbose", "Print detail lines")
   .action(async (file: string, options: { deck?: string; json?: boolean; verbose?: boolean }) => {
     if (!existsSync(file)) { console.error(chalk.red(`File not found: ${file}`)); process.exit(1); }
+    // -d 指定了 deck 却不存在：静默跳过 PDF-03/PDF-05 会让「通过」失去意义，直接报错。
+    if (options.deck && !existsSync(options.deck)) {
+      emit({ json: options.json, verbose: options.verbose }, {
+        ok: false,
+        summary: `Deck 文件不存在: ${options.deck}`,
+        data: { ok: false, file, error: "deck-not-found", deck: options.deck },
+        exitCode: 1,
+      });
+      return;
+    }
     const { checkExportedPdf } = await import("./pdf-check.js");
     const buffer = readFileSync(file);
     const deckMd = options.deck && existsSync(options.deck) ? readFileSync(options.deck, "utf-8") : undefined;
@@ -628,7 +653,23 @@ program
       borderStrong: extract("--seed-border-strong"),
     };
     const cssIssues = validateThemeCss(css);
-    const seedIssues = seed.accent ? validateSeedPalette(seed) : [];
+    // 种子色板里非 hex 的值（如 --seed-ink: rgb(...)）会让 validateSeedPalette
+    // 抛错崩溃；转成一条不可豁免的契约问题而不是堆栈。注意不能一刀切要求 hex：
+    // 现存主题里 --seed-accent-light 之类的字段合法使用 rgba() 且不参与对比度计算。
+    let seedIssues: ValidationIssue[] = [];
+    if (seed.accent) {
+      try {
+        seedIssues = validateSeedPalette(seed);
+      } catch (err) {
+        seedIssues = [
+          {
+            ruleId: "CSS-06",
+            level: "MUST",
+            message: `种子色板无法解析：${(err as Error).message}（参与对比度计算的 --seed-* 需为 #rgb / #rrggbb）`,
+          },
+        ];
+      }
+    }
     const allIssues = [...cssIssues, ...seedIssues];
     const waivers = parseIssueWaivers(css);
     const issues = allIssues.filter((i) => !waivers.has(i.ruleId));

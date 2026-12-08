@@ -272,6 +272,9 @@ export function validateSlidesMarkdown(md: string): ValidationIssue[] {
     if (!text.trim()) continue;
     if (/^ {0,3}(?:---|\*\*\*|___)\s*$/.test(text)) continue;
     if (scan.commentLines.has(n)) continue;
+    // YAML frontmatter 是文档元数据，不算「首页首个内容」——否则它后面的
+    // `<!-- slide: … -->` 会被误判成 SLIDES-01（页头块出现在内容之后）。
+    if (scan.front && n >= scan.front.from && n <= scan.front.to) continue;
     firstContent.set(page, n);
   }
 

@@ -853,7 +853,8 @@ export class UrlExtractor implements Extractor {
       return "";
     }
 
-    // 返回原值（可能是 named color 等）
-    return trimmed;
+    // 其余写法（named color、hsl()、rgb(0 0 0 / 50%) 等新语法）无法在这里可靠换算成 hex。
+    // 返回空串让范式默认值兜底——原样透传会让后续 hexToRgb 直接抛错，整个提取失败。
+    return "";
   }
 }
