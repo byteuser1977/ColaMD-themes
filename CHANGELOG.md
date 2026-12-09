@@ -5,9 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.8.20] - 2026-12-08
+## [0.8.20] - 2026-12-09
 
 > Version numbering note: 0.8.17 – 0.8.19 were internal version increments that were never released separately and have no standalone entries; all code changes in between are folded into this entry.
+
+### Fixed — DSH slides rendering parity with the ColaMD app
+
+- Fullscreen presentation adopts the app's presenting model: pages are fluid full-window scroll containers (no 1920×1080 paper, no page zoom), and the base font size is derived from the actual screen resolution with the app's own `layout()` formula — `round(clamp(24 × min(w/1440, h/900), 20, 44))` — so every window size shows the same proportions as the app. The present path sanitizes theme CSS down to fonts, colors and layout details: slide size tokens and the fixed 28 px base no longer enter the fullscreen surface, and the upstream size ladder (cover 6.8em, page title 4.2em) applies instead — matching the app's contract behaviour where document-scoped theme rules never reach the presenting DOM.
+- Present pages nest exactly like the app (`page → .cm-scroller → .cm-content`): the scroller is the flex scroll container with `safe center` vertical centering and `.cm-content` is full-bleed via the upstream `width: 100% !important` rules. Table layout pages now stretch across the whole type area instead of collapsing to fit-content, and every page passes a full-bleed / base-size / centering sweep.
+- Table layout rendering is aligned with the app on the real `<table>` DOM: header row uses `--table-header-bg` with bold left-aligned text, zebra rows, no borders. The browser's default centered `<th>`, the upstream 2 px `--pele-accent` underline and the title font stack are explicitly reset, and theme document-style table rules (mono uppercase headers, pink hairlines) no longer enter the fullscreen path.
+- Mermaid diagrams keep their theme colors in DSH: the HTML sanitizer allows `style` attributes inside `<svg>` subtrees, so pele's root-level CSS custom property mapping (`--_bg: var(--pele-bg, …)`) survives sanitization and node fill / stroke / text resolve from the theme's `--pele-*` overrides in both the standalone present document and the shadow-DOM preview. Document-level `<style>` tags are still dropped, so the CSS-injection surface is unchanged.
+- DSH sidebar preview hoists theme `@font-face` declarations to the host document before rendering into the shadow root (deduplicated by content), so web fonts load in the preview exactly as in the fullscreen and export paths — no more fallback-font line wrapping in the sidebar.
+- Stage-level background selectors for full-bleed layouts (cover / matrix / quote / steps / closing) are rewritten to `[data-active]` and excluded from flow mode, so a single full-bleed page no longer tints the whole stage while scrolling and active-page backgrounds follow the current page in presenting mode.
 
 ### Security — CSS injection and SSRF hardening
 

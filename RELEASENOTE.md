@@ -1,12 +1,18 @@
 # Release Notes
 
 
-## Version 0.8.20 (2026-12-08) — Security Hardening & Export Correctness 🔒
+## Version 0.8.20 (2026-12-09) — Security Hardening, Export Correctness & DSH Slides Parity 🔒
 
 ### 🔒 Security
 - `from-url` and DSH remote asset fetching now validate **every redirect hop** against a shared private-address guard (`src/net-guard.ts`) — a public URL can no longer bounce into link-local metadata endpoints, and downloads abort past the byte cap instead of buffering whole responses.
 - Preview image inlining checks magic bytes: only real images (PNG / JPEG / GIF / WEBP / BMP / AVIF / ICO / SVG) become data URLs, closing an arbitrary-file-read chain.
 - Generated theme CSS sanitizes names, font stacks (including `seedTypography.*`) and header comments against newline / comment / closure escapes; the generator now **refuses contract-violating themes** unless you pass `--force`.
+
+### 🖥️ DSH slides — fullscreen parity with the ColaMD app
+- Fullscreen presentation now scales like the app: fluid full-window pages (no paper zoom) with the base font derived from the actual screen resolution (`round(clamp(24 × min(w/1440, h/900), 20, 44))`), and theme slide size tokens no longer enter the fullscreen surface — the upstream ladder (cover 6.8em, page title 4.2em) renders, matching the app.
+- Table layout pages stretch across the full type area again; the table look (dark bold left-aligned header, zebra rows, no borders) matches the app on the real `<table>` DOM.
+- Mermaid diagrams keep their theme colors: pele's root-level custom property mapping survives the HTML sanitizer (`style` attributes are allowed inside `<svg>` subtrees only — document-level `<style>` stays blocked).
+- The sidebar preview hoists theme `@font-face` rules to the host document, so web fonts render there exactly as in fullscreen and exports; full-bleed page backgrounds follow the active page instead of tinting the whole stage.
 
 ### 🐛 Fixed
 - Deck markdown with a YAML frontmatter validates and exports correctly (no bogus SLIDES-01; deck chrome and pagination stay intact).
