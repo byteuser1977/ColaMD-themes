@@ -151,15 +151,22 @@ function skipElement(html: string, from: number, name: string): number {
 }
 
 /** 重建一个开标签：只保留白名单属性，地址属性过协议校验。 */
-function rebuildOpenTag(name: string, rawAttrs: string): string {
+function rebuildOpenTag(name: string, rawAttrs: string, allowStyleAttr = false): string {
   const parts: string[] = [];
   ATTR_RE.lastIndex = 0;
   for (const match of rawAttrs.matchAll(ATTR_RE)) {
     const key = (match[1] ?? "").toLowerCase();
     const canonical = ATTR_LOOKUP.get(key);
-    if (canonical === undefined) continue;
+    if (canonical === undefined && !(allowStyleAttr && key === "style")) continue;
     const value = match[2] ?? match[3] ?? match[4] ?? "";
     if (URL_ATTRS.has(key) && !isSafeUrl(value, key === "src")) continue;
+    if (key === "style") {
+      // SVG 子树放行 style 属性：pele 的圆角（style="rx:var(--_r)"）等
+      // 表现层写法靠它，与 fill/stroke 属性同级的表现能力。
+      parts.push(`style="${escapeAttrValue(value)}"`);
+      continue;
+    }
+    if (canonical === undefined) continue;
     parts.push(value === "" ? canonical : `${canonical}="${escapeAttrValue(value)}"`);
   }
   const selfClosing = /\/\s*$/.test(rawAttrs) ? " /" : "";
@@ -175,6 +182,10 @@ function rebuildOpenTag(name: string, rawAttrs: string): string {
 export function sanitizeBlockHtml(html: string): string {
   let out = "";
   let index = 0;
+  // SVG 嵌套深度：pele 预渲染的 SVG 自带 <style>（--_s: var(--pele-surface)
+  // 这类私有变量映射）与表现层 style 属性，离开它们配色只剩兜底浅灰、圆角
+  // 全丢。SVG 子树内放行这两者；文档级 <style> 照旧连同内容丢弃。
+  let svgDepth = 0;
   while (index < html.length) {
     const lt = html.indexOf("<", index);
     if (lt === -1) {
@@ -208,6 +219,8 @@ export function sanitizeBlockHtml(html: string): string {
     const rawAttrs = tag[3] ?? "";
     const afterTag = TAG_RE.lastIndex;
 
+    // SVG 子树内的 style 属性放行（rebuildOpenTag 的 allowStyleAttr）；
+    // <style> 标签无论嵌套多深一律丢弃，CSS 注入口子不开。
     if (DROP_WITH_CONTENT.has(name)) {
       if (!closing && RAW_TEXT_TAGS.has(name)) {
         // script / style 的内容是原始文本，到第一个闭合标记为止（不做嵌套计数）。
@@ -226,7 +239,12 @@ export function sanitizeBlockHtml(html: string): string {
       index = afterTag;
       continue;
     }
-    out += closing ? `</${canonical}>` : rebuildOpenTag(canonical, rawAttrs);
+    if (canonical === "svg") {
+      // 自闭合写法（<svg …/>）不影响深度。
+      if (closing) svgDepth = Math.max(0, svgDepth - 1);
+      else if (!/\/\s*$/.test(rawAttrs)) svgDepth += 1;
+    }
+    out += closing ? `</${canonical}>` : rebuildOpenTag(canonical, rawAttrs, svgDepth > 0);
     index = afterTag;
   }
   return out;
