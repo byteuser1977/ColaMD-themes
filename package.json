@@ -1,16 +1,23 @@
 {
   "name": "@bytechain.cn/colamd-themes",
   "version": "0.8.20",
-  "description": "Theme development & export tool for ColaMD — extract formatting, generate themes, and export Markdown to HTML/PDF",
+  "description": "69 Markdown themes + 15 slide layouts for ColaMD/DSH — export Markdown to HTML, A4 PDF, 16:9 slides, DOCX and PPTX",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/byteuser1977/ColaMD-themes.git"
   },
-  "homepage": "https://github.com/byteuser1977/ColaMD-themes#readme",
+  "homepage": "https://colamd-themes.traesite.cn/",
   "bugs": {
     "url": "https://github.com/byteuser1977/ColaMD-themes/issues"
   },
+  "author": "byteuser1977",
   "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "dist/index.js",
   "exports": {
@@ -41,27 +48,39 @@
     "build:mcp": "cd mcp-server && npm run build",
     "build:all": "npm run build && npm run build:mcp",
     "mcp": "node mcp-server/dist/index.js",
+    "promo:baseline": "node scripts/promo-metrics.mjs baseline",
+    "promo:collect": "node scripts/promo-metrics.mjs collect",
+    "promo:report": "node scripts/promo-metrics.mjs report",
     "prepack": "npm run build:all"
   },
   "keywords": [
     "dsh",
     "dsh-plugin",
+    "dsh-market",
+    "deepseek",
     "deepseek-harness",
     "colamd",
     "themes",
     "css",
+    "css-theme",
     "markdown",
+    "markdown-theme",
+    "markdown-to-pdf",
+    "markdown-to-pptx",
+    "markdown-slides",
     "pdf",
+    "pdf-export",
     "html",
+    "slides",
+    "presentation",
+    "ppt",
+    "pptx",
+    "docx",
     "skill",
     "ai-agent",
     "agent-skill",
     "mcp-server",
-    "markdown-to-pdf",
-    "markdown-slides",
-    "theme-generator",
-    "pptx",
-    "docx"
+    "theme-generator"
   ],
   "files": [
     "dist",

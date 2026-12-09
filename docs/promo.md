@@ -1,7 +1,7 @@
 # ColaMD Themes — 推荐文案 / Promo Copy
 
 > 用于 DSH 插件社区、awesome-dsh-plugin 讨论帖与社交平台的推荐内容。
-> 所有数字与 API 名均可在仓库中核对（版本 `0.8.16`）。
+> 所有数字与 API 名均可在仓库中核对（版本 `0.8.20`）。
 
 ---
 
@@ -58,7 +58,7 @@ DSH renders Markdown fine, but "readable" is not "deliverable". Turning a note i
 不是「把 Markdown 切成一页页」那么简单 —— 版式严格照上游 ColaMD-extend 的契约渲染。
 
 - **同一份 `slides.css`**：直接使用上游样式表，只做选择器映射（`body.presenting` → `.ct-stage.presenting`、`#editor` → `.cm-page`），不维护第二套 CSS
-- **11 种版式**：`cover` `section` `agenda` `kpi` `timeline` `steps` `matrix` `two-col` `figure` `quote` `closing`（`src/templates/slides.css` 实测 11/11 齐备）
+- **15 种版式**：`cover` `section` `chapter` `statement` `agenda` `kpi` `stat` `timeline` `steps` `matrix` `two-col` `table` `figure` `quote` `closing`（`src/templates/slides.css` 实测 15/15 齐备）
 - **页头指令**：`<!-- slide: kpi label: 关键数字 -->`、`<!-- deck-brand: … -->`，支持 `kicker:` / `label:` / `chapter:` 字段与跨行块
 - **主题的分版式配色同样生效**：主题里写的「品红巨题」「左题右数字」这类规则，屏幕上和导出后一致
 - **纸面 1920×1080**，内容超页按字号收敛，不会把字缩到看不清，也不会切掉页底
@@ -137,7 +137,7 @@ dsh plugin --profile web add @bytechain.cn/colamd-themes
 >
 > 装个 `@bytechain.cn/colamd-themes`：输入框旁边多一个「主题」胶囊，69 套主题（含 12 套 ColaMD 内置）带样例卡片，选完打开 `.md` 就按那个主题渲染 —— 不导出 HTML、不另开浏览器。
 >
-> 更实用的是幻灯片：`<!-- slide: kpi label: 关键数字 -->` 写页头指令，11 种版式照 ColaMD-extend 的契约渲染；标签页里逐页流动看，全屏一页一屏讲，导出的 16:9 PDF 和屏幕一模一样。
+> 更实用的是幻灯片：`<!-- slide: kpi label: 关键数字 -->` 写页头指令，15 种版式照 ColaMD-extend 的契约渲染；标签页里逐页流动看，全屏一页一屏讲，导出的 16:9 PDF 和屏幕一模一样。
 >
 > 文稿导出 A4 PDF / Word，幻灯片导出 16:9 PDF / PPTX。运行时零外部依赖。
 >
@@ -167,8 +167,8 @@ name: byteuser1977/ColaMD-themes
 category: docs
 icon: https://raw.githubusercontent.com/byteuser1977/ColaMD-themes/main/assets/icon.png
 description:
-  en: 'Markdown themes for DSH: pick one of 69 themes beside the composer, render .md files in place, and export documents or 11-layout slide decks to PDF, Word or PPTX with the same CSS.'
-  zh: 'DSH 的 Markdown 主题工具：输入框旁选 69 套主题，按主题就地渲染 .md，并把文稿或 11 种版式的幻灯片导出为与屏幕一致的 PDF / Word / PPTX。'
+  en: 'Markdown themes for DSH: pick one of 69 themes beside the composer, render .md files in place, and export documents or 15-layout slide decks to PDF, Word or PPTX with the same CSS.'
+  zh: 'DSH 的 Markdown 主题工具：输入框旁选 69 套主题，按主题就地渲染 .md，并把文稿或 15 种版式的幻灯片导出为与屏幕一致的 PDF / Word / PPTX。'
 ```
 
 > 注意：描述里含 `: ` 时必须加引号（上面已加），否则 YAML 解析失败。
@@ -193,7 +193,7 @@ description:
 | bruc3van/awesome-dsh-plugin-pro | 作者自荐要求仓库 star > 10 | 跳过（本仓库 1★） |
 | fendouai/awesome-deepseek-harness | `data/*.json` + 生成脚本 | 跳过（近期 PR #134–#144 全部未合并，维护者不活跃） |
 | weekend-project-space/awesome-deepseek-harness-top-500 | 单文件排名榜，只收 top 500 | 跳过（本仓库不在榜内，且只接受维护者自建排名） |
-| npm | `@bytechain.cn/colamd-themes@0.8.16` | 本次发布 |
+| npm | `@bytechain.cn/colamd-themes@0.8.20` | 本次发布 |
 
 ### 各渠道的提交差异（避免重复踩坑）
 

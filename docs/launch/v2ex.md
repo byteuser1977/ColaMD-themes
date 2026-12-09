@@ -55,4 +55,4 @@ npm：https://www.npmjs.com/package/@bytechain.cn/colamd-themes
 | 「和 Marp / Slidev 有什么区别？」 | 那两个是 slide-first，有各自语法。这边 `---` 就是普通 Markdown 分隔，版式沿用上游 `slides.css` 契约，文档导出是另一半功能。 |
 | 「为什么不直接用现成的 Markdown CSS？」 | 因为目标编辑器是行级 DOM，元素选择器匹配不到东西。契约就是这个项目的核心。 |
 | 「主题能自己加吗？」 | 能，`themes/template.css` 是复制即改的模板，改完 `Theme → Import Theme` 导入。 |
-| 「 star 怎么这么少？」 | 老实说：npm 每月 4800+ 下载，GitHub 上确实没人知道。这次来发帖就是想解决这个。 |
+| 「 star 怎么这么少？」 | 老实说：npm 每月 5700+ 下载，GitHub 上确实没人知道。这次来发帖就是想解决这个。 |

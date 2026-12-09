@@ -35,11 +35,11 @@ What's in it:
 - `cthemes export-pdf report.md --theme elegant` — prints through Puppeteer
   using the exact HTML the preview renders, so there's no second stylesheet to
   drift
-- slide mode: `---` page breaks, eleven layouts, real 16:9 PDF out
+- slide mode: `---` page breaks, fifteen layouts, real 16:9 PDF out
 - zero-dependency OOXML writer for `.docx` / `.pptx` (STORE zip, CRC32, fixed
   timestamps → reproducible output)
 
-MIT, ~4.8k npm downloads a month.
+MIT, ~5.8k npm downloads a month.
 
 Repo: https://github.com/byteuser1977/ColaMD-themes
 

@@ -34,10 +34,12 @@ of them can be changed from a clone — they need the web UI:
 Verified against the npm registry API and this repository:
 
 - Repo: <https://github.com/byteuser1977/ColaMD-themes> (MIT)
-- npm: `@bytechain.cn/colamd-themes` — **4,845 downloads in the last 30 days**
-  (npm registry API, 2026-11-03 → 2026-12-02)
+- npm: `@bytechain.cn/colamd-themes` — **5,751 downloads in the last 30 days**
+  (npm registry API, 2026-11-08 → 2026-12-07)
 - **69 themes** — 57 contract CSS themes in `themes/` plus 12 ColaMD built-ins
   in `themes/core/`
+- **15 slide layouts** — cover, section, chapter, statement, agenda, kpi, stat,
+  timeline, steps, matrix, two-col, table, figure, quote, closing
 - Export: standalone HTML · A4 PDF · 16:9 slide PDF · DOCX · PPTX
 - Extract a theme from a live URL, a `.docx`, or a PDF
 - Entry points: CLI (`cthemes`), MCP server, and a DSH plugin that registers an

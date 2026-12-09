@@ -54,7 +54,7 @@ cthemes export-pdf report.md --theme elegant -o report.pdf
 
 这里的关键实现是：**PDF 打印走 Puppeteer，用的就是预览渲染的那份 HTML**，而不是重新实现一套打印样式。很多工具在这一步会分叉，结果预览和导出对不上。
 
-幻灯片模式同理——`---` 分页，十一种版式沿用上游 `slides.css` 契约，导出是真 16:9 PDF。
+幻灯片模式同理——`---` 分页，十五种版式沿用上游 `slides.css` 契约，导出是真 16:9 PDF。
 
 ### 顺手做的另外两件事
 
@@ -64,7 +64,7 @@ cthemes export-pdf report.md --theme elegant -o report.pdf
 ### 最后
 
 GitHub：https://github.com/byteuser1977/ColaMD-themes
-npm 每月 4000+ 下载，但 GitHub 上基本没人知道，欢迎来 star 也欢迎来拍砖。
+npm 每月 5700+ 下载，但 GitHub 上基本没人知道，欢迎来 star 也欢迎来拍砖。
 
 ## 配图建议
 

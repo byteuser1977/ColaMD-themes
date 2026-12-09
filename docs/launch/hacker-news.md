@@ -26,15 +26,14 @@ Three parts:
 - **Export** — `cthemes export-pdf report.md --theme elegant`. Printing runs
   through Puppeteer on the *same HTML the preview renders*, so what you see is
   what prints — there is no second CSS implementation to drift.
-- **Slides** — `---` separates pages; eleven layouts follow the upstream
+- **Slides** — `---` separates pages; fifteen layouts follow the upstream
   `slides.css` contract; output is a real 16:9 PDF (or a best-effort `.pptx`).
 
 It also ships as a DSH plugin, so an agent can generate, validate and export a
 theme without leaving the harness.
 
-It does ~4.8k npm downloads a month and has about a dozen GitHub stars, which I
-take as evidence that the npm audience and the GitHub audience are not the same
-people.
+It does ~5.8k npm downloads a month and has one GitHub star, which I take as
+evidence that the npm audience and the GitHub audience are not the same people.
 
 The part I would redo differently is the paradigm-rule set — it started as a
 lint and grew into a spec. Curious whether anyone else has hit that.

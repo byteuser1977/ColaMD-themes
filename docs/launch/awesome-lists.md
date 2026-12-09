@@ -23,11 +23,12 @@ Ordered by likelihood of acceptance.
 ```markdown
 Adds [@bytechain.cn/colamd-themes](https://github.com/byteuser1977/ColaMD-themes).
 
-- **What:** theme development and export toolkit for ColaMD — extracts visual
-  formatting from URLs/DOCX/PDF into validated CSS themes, exports Markdown to
-  HTML, A4 PDF, 16:9 slide PDF, DOCX and PPTX
+- **What:** theme development and export toolkit for ColaMD / DSH — extracts
+  visual formatting from URLs/DOCX/PDF into validated CSS themes, exports
+  Markdown to HTML, A4 PDF, 16:9 slide PDF, DOCX and PPTX
 - **Why it belongs in this section:** <one sentence tailored to the list>
-- **Stats:** MIT · 69 themes · ~4.8k npm downloads/month · actively maintained
+- **Stats:** MIT · 69 themes · 15 slide layouts · ~5.8k npm downloads/month ·
+  actively maintained
 - **Links:** [npm](https://www.npmjs.com/package/@bytechain.cn/colamd-themes) ·
   [repo](https://github.com/byteuser1977/ColaMD-themes)
 ```

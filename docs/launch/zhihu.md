@@ -54,7 +54,7 @@ cthemes export-pdf report.md --theme elegant -o report.pdf
 
 支持：独立 HTML / A4 PDF / **16:9 幻灯片 PDF** / DOCX / PPTX。
 
-幻灯片模式用 `---` 分页，十一种版式沿用上游 `slides.css` 契约，不自己发明语法。
+幻灯片模式用 `---` 分页，十五种版式沿用上游 `slides.css` 契约，不自己发明语法。
 
 ### 四、还有个副产品
 
@@ -65,7 +65,7 @@ cthemes export-pdf report.md --theme elegant -o report.pdf
 ---
 
 项目地址：https://github.com/byteuser1977/ColaMD-themes
-npm 每月 4000+ 下载，但 GitHub 上确实没什么人知道，欢迎围观。
+npm 每月 5700+ 下载，但 GitHub 上确实没什么人知道，欢迎围观。
 
 ## 注意事项
 
