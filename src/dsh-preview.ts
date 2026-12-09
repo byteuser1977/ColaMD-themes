@@ -1065,6 +1065,21 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
 }
 .ct-stage[data-flow] .cm-page:last-of-type { margin-bottom: 0; }
+/* flow（侧栏/页签非全屏预览）与全屏放映共用同一套页内结构：.cm-scroller 是
+   flex 滚动容器（safe center 垂直居中）、.cm-content 高度随内容。此前 flow 的
+   .cm-content 被钉成 height:100%，留白大的页（section / cover / closing 等）
+   内容贴着页顶，与全屏的整页居中完全对不上。 */
+.ct-stage[data-flow] .cm-page .cm-scroller {
+  display: flex;
+  align-items: safe center;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+}
+.ct-stage[data-flow] .cm-page .cm-content {
+  flex: 0 0 auto;
+  height: auto;
+}
 .ct-stage.presenting .cm-page:not([data-active]) { display: none; }
 /* 纸面（导出与分页预览）与全屏放映共用一个舞台，只是舞台与页流回到文档流。 */
 .ct-stage.printing { display: block !important; width: auto !important; height: auto !important; overflow: visible !important; }
