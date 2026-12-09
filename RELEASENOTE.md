@@ -1,6 +1,18 @@
 # Release Notes
 
 
+## Version 0.8.21 (2026-12-09) — Package Discovery & Repository Metadata
+
+### Changed
+- Refreshed the npm description and keywords for discovery: `dsh-market`, `deepseek`, `markdown-theme`, `css-theme`, `markdown-to-pptx`, `slides`, `presentation`, `ppt`, `pdf-export`.
+- `homepage` now points to <https://colamd-themes.traesite.cn/>; added `author`, `engines` (`node >=18`) and `publishConfig.access: public`.
+- Added the MIT `LICENSE` file to the repository so GitHub recognises the license declared by npm.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.21
+```
+
 ## Version 0.8.20 (2026-12-09) — Security Hardening, Export Correctness & DSH Slides Parity 🔒
 
 ### 🔒 Security

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.21] - 2026-12-09
+
+### Changed — package discovery and repository metadata
+
+- Refreshed the npm description and keywords for discovery: `dsh-market`, `deepseek`, `markdown-theme`, `css-theme`, `markdown-to-pptx`, `slides`, `presentation`, `ppt`, `pdf-export`.
+- `homepage` now points to <https://colamd-themes.traesite.cn/>; added `author`, `engines` (`node >=18`) and `publishConfig.access: public`.
+- Added the MIT `LICENSE` file to the repository so GitHub recognises the license declared by npm.
+
 ## [0.8.20] - 2026-12-09
 
 > Version numbering note: 0.8.17 – 0.8.19 were internal version increments that were never released separately and have no standalone entries; all code changes in between are folded into this entry.

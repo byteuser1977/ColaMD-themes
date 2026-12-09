@@ -30,6 +30,7 @@ Desktop.ini
 .claude/settings.local.json
 tmp/
 .tmp-export/
+.tmp-promo-samples/
 .themes/
 docs/upstream-2.7.7-requirements.md
 docs/promo/*
