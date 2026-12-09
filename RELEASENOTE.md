@@ -1,6 +1,17 @@
 # Release Notes
 
 
+## Version 0.8.22 (2026-12-09) — dsh.so Risk Badge in the README
+
+### Changed
+- Added the dsh.so risk badge to `README.md` and `README_CN.md`: the badge image (`https://cdn.dsh.so/badge/colamd-themes.svg`) links to <https://www.dsh.so/artifact/colamd-themes/?ref=badge> and shows automated security-scan and install-detection status.
+- Added a note in both READMEs clarifying that dsh.so is an independent community project with no affiliation or endorsement relationship with DeepSeek AI, that the badge is maintained by dsh.so, and that the embedded link carries a `?ref=badge` attribution parameter.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.22
+```
+
 ## Version 0.8.21 (2026-12-09) — Package Discovery & Repository Metadata
 
 ### Changed

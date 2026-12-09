@@ -9,6 +9,7 @@
 [![DSH Skill](https://img.shields.io/badge/DSH%20Skill-supported-brightgreen?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSIjZmZmZmZmIiBkPSJNOSAxNi4yIDQuOCAxMmwtMS40IDEuNEw5IDE5IDIxIDdsLTEuNC0xLjR6Ii8%2BPC9zdmc%2B)](https://github.com/deepseek-ai/deepseek-harness)
 [![Awesome DSH](https://awesome.re/badge.svg)](https://github.com/Dominic789654/awesome-deepseek-harness)
 [![Awesome DSH Plugin](https://beancookie.github.io/awesome-dsh-plugin/badge.svg)](https://github.com/beancookie/awesome-dsh-plugin)
+[![dsh.so 风险徽章](https://cdn.dsh.so/badge/colamd-themes.svg)](https://www.dsh.so/artifact/colamd-themes/?ref=badge)
 
 > **69 套主题** · Markdown → **HTML · A4 PDF · 16:9 幻灯片 PDF · DOCX · PPTX** · 可作 [DSH 插件](#dsh-插件-dsh-market) 或 CLI 使用
 
@@ -95,6 +96,10 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 
 - [项目介绍与安装使用指南](https://github.com/byteuser1977/vscode-colaview#readme)
 - [从 Visual Studio Marketplace 安装](https://marketplace.visualstudio.com/items?itemName=bytechain.vscode-colaview)
+
+### dsh.so — 插件安全扫描与安装检测
+
+[dsh.so](https://www.dsh.so/artifact/colamd-themes/?ref=badge) 提供本插件的风险徽章，展示自动安全扫描与安装检测状态。dsh.so 是独立社区项目，与 DeepSeek AI 无隶属或背书关系；徽章由 dsh.so 维护，嵌入链接带 `?ref=badge` 归因参数。
 
 ## 功能特性
 

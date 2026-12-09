@@ -9,6 +9,7 @@
 [![DSH Skill](https://img.shields.io/badge/DSH%20Skill-supported-brightgreen?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSIjZmZmZmZmIiBkPSJNOSAxNi4yIDQuOCAxMmwtMS40IDEuNEw5IDE5IDIxIDdsLTEuNC0xLjR6Ii8%2BPC9zdmc%2B)](https://github.com/deepseek-ai/deepseek-harness)
 [![Awesome DSH](https://img.shields.io/badge/Awesome-DSH-black)](https://github.com/Dominic789654/awesome-deepseek-harness)
 [![Awesome DSH Plugin](https://beancookie.github.io/awesome-dsh-plugin/badge.svg)](https://github.com/beancookie/awesome-dsh-plugin)
+[![dsh.so risk badge](https://cdn.dsh.so/badge/colamd-themes.svg)](https://www.dsh.so/artifact/colamd-themes/?ref=badge)
 
 > **69 themes** · Markdown → **HTML · A4 PDF · 16:9 slide PDF · DOCX · PPTX** · works as a [DSH plugin](#dsh-plugin-dsh-market) or a CLI
 
@@ -95,6 +96,10 @@ After installation, open a `.md` file and run **ColaView MD: Show Preview** from
 
 - [Project introduction & setup guide](https://github.com/byteuser1977/vscode-colaview#readme)
 - [Install from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=bytechain.vscode-colaview)
+
+### dsh.so — Plugin Safety & Install Checks
+
+[dsh.so](https://www.dsh.so/artifact/colamd-themes/?ref=badge) publishes this plugin's risk badge, showing automated security-scan and install-detection status. dsh.so is an independent community project with no affiliation or endorsement relationship with DeepSeek AI; the badge is maintained by dsh.so, and the embedded link carries a `?ref=badge` attribution parameter.
 
 ## Features
 
