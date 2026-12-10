@@ -1,0 +1,119 @@
+[English](DSH-Plugin-and-MCP) | **简体中文**
+
+# DSH 插件与 MCP
+
+本包既是 CLI，也是 **DSH（DeepSeek Harness）插件 bundle**。安装到 DSH Profile 后，可同时获得 Agent skill、界面集成与 CLI 命令。
+
+## 安装为 DSH 插件
+
+```bash
+dsh plugin --profile <name> add @bytechain.cn/colamd-themes
+```
+
+也可以在 dsh-market 界面添加 `@bytechain.cn/colamd-themes`。
+
+安装或更新后：
+
+1. 核对当前构建（`dist/build-info.json` 应与 `package.json` 一致）；
+2. 重启 DSH，让宿主加载新 bundle；
+3. 重新打开 Profile，确认输入框出现主题胶囊。
+
+## 插件提供的能力
+
+| 能力 | 说明 |
+|---|---|
+| Agent skill | 捆绑 `colamd-themes` skill，覆盖提取、校验、幻灯片与导出 |
+| 界面集成 | 主题胶囊、侧边栏预览页签、Markdown 就地渲染、导出、全屏放映 |
+| CLI 命令 | Profile 内可直接调用 `colamd-themes` / `cthemes` |
+
+## 架构
+
+| 组成 | 文件 | 职责 |
+|---|---|---|
+| 插件契约 | `cordis.patch.yml` | `package.json` 声明 `dsh.bundle.patch`，向 Profile 组合树插入 `colamd-themes` Cordis Entry |
+| 宿主入口 | `src/dsh-plugin.ts` | 导出 `name` / `inject: ["skills", "webServer"]` / `apply`；注册捆绑 skill provider 并挂载 HTTP 路由 |
+| 客户端入口 | `client/client.js` | 手写 React 客户端 bundle；主题胶囊与侧边栏面板 |
+| 主题目录 | `src/dsh-theme-catalog.ts` | 解析 `themes/*.css` 头注释与 `:root` 种子色，生成目录条目；15 秒 TTL 缓存 |
+| 预览渲染 | `src/dsh-preview.ts` | 自带 Markdown 渲染器、文档模板、shadow 片段与幻灯片渲染 |
+| 导出写入 | `src/dsh-export.ts` · `src/dsh-office.ts` · `src/dsh-zip.ts` | Puppeteer PDF 与零依赖 OOXML 写入器，生成 DOCX 与 PPTX |
+
+## 界面功能
+
+- **主题胶囊** —— 全部主题的卡片网格，每张缩略图都用该主题自己的种子色绘制。支持搜索，并按全部 / 浅色 / 深色 / 暖调 / 冷调 / 内置 / 导入分组。
+- **导入第三方主题** —— 选择本地 `.css` 文件后复制到 `themes/custom/`，出现在网格中并自动成为当前主题。无效文件与重名会逐条报告。
+- **侧边栏预览** —— `colamd-themes-preview` 页签用所选主题渲染示例文档，支持前后切换与窄栏/宽栏。
+- **Markdown 就地渲染** —— 在右侧边栏打开 Markdown 文件，渲染器选择 **ColaMD Theme**。宿主把主题片段渲染进 shadow root，主题 CSS 不会泄漏到应用 DOM。
+- **幻灯片模式** —— 在「文稿 / 幻灯片」之间切换。页面按 `---` 分页；15 种版式与 deck 指令遵循上游契约。
+- **导出** —— 幻灯片模式提供 16:9 幻灯片 PDF 与 PPTX；文稿模式提供 A4 PDF 与 DOCX。段落图片、裸 `<img>` 块与表格单元格图片都会嵌入（PNG / JPEG / GIF）。
+- **全屏放映** —— 打开独立窗口，支持方向键、空格、Home/End、`F` 全屏，以及左右半屏点击翻页。
+
+## HTTP API
+
+路由挂载在 Harness `webServer` 服务的 `/api/bytechain/colamd-themes` 前缀下。写接口只接受同源请求。
+
+| 路由 | 方法 | 用途 |
+|---|---|---|
+| `/catalog` | GET | 主题目录与当前选择 |
+| `/preview` | GET `?theme=&mode=&width=` | 独立预览 HTML（20 秒 mtime 缓存） |
+| `/render` | POST `{markdown, theme?, mode?}` ≤4 MiB | 供 shadow DOM 挂载的主题片段 |
+| `/selection` | GET / POST `{theme}` | 读取或写入持久化的界面选择 |
+| `/theme-import`（别名 `/themes/import`） | POST `{name?, css}` ≤1 MB | 导入第三方主题到 `themes/custom/` |
+| `/theme-remove`（别名 `/themes/remove`） | POST `{theme}` | 删除导入主题 |
+| `/export` | POST `{format, mode?, markdown, theme?, title?}` | 二进制下载（`pdf` / `docx` / `pptx`） |
+| `/present` | GET / POST | 一次性 token 的全屏交付（10 分钟 TTL） |
+
+选择持久化到 `~/.colamd-themes/dsh-ui.json`。
+
+## 兼容性
+
+- **可选 peer** —— `@deepseek-ai/dsh-skill` 声明为 optional peer，覆盖 0.2.x 的 release-candidate 线。dsh-market 按 DSH 运行时版本校验，独立 `npm install` 不受影响。
+- **只消费稳定常量** —— 运行时使用 `BUNDLED_SKILL_RANK`，对 skill 服务协议漂移以降级警告处理，不阻塞 Profile 加载。
+- **渲染器兼容** —— 同一兼容层会探测 `@bytechain.cn/colamd` 版本、`themes/contract.json` 与导出 API 面。
+
+## Bundle 内容
+
+```text
+dist/                 CLI, host entry, preview/slide renderer, OOXML writers
+client/               Client bundle
+themes/               57 contract themes + themes/core/ (12 built-in) + themes/custom/
+skills/               Bundled skill
+cordis.patch.yml      DSH bundle patch
+```
+
+## MCP 服务器
+
+本包还提供 MCP 服务器：
+
+```json
+{
+  "mcpServers": {
+    "colamd-themes": {
+      "command": "node",
+      "args": ["./mcp-server/dist/index.js"],
+      "cwd": "/path/to/ColaMD-themes"
+    }
+  }
+}
+```
+
+也可以直接运行：
+
+```bash
+npm run mcp
+```
+
+MCP 服务器把主题提取、校验与导出能力暴露给 Chatbox、Cursor、Claude Desktop 等兼容客户端。
+
+## 插件故障排查
+
+| 现象 | 检查项 |
+|---|---|
+| 主题胶囊不出现 | 确认 bundle 已列入 Profile，然后重启 DSH |
+| 预览陈旧或行为像旧版本 | 比对 `dist/build-info.json` 与 `package.json`，重新同步 `dist` |
+| 导入失败 | 文件必须包含 `:root`、可解析为 CSS，且不与自带主题重名 |
+| 导出返回 503 | Chromium 不可用；安装 Chromium 或让 Puppeteer 指向已有浏览器 |
+| Mermaid 配色异常 | 主题 CSS 必须定义 `--pele-*`；清洗器会保留 SVG 内的 `style` 属性 |
+
+---
+
+**相关页面：** [导出](Exporting-zh) · [主题与色彩系统](Themes-and-Color-Systems-zh) · [维护与版本同步](Maintenance-and-Sync-zh)
