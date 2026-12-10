@@ -42,6 +42,7 @@ chapter: Act I · Data
 - 页头块第一行是版式名，需匹配 `[a-z][a-z0-9-]*`。
 - 页字段只允许 `kicker`、`label`、`chapter`。
 - 支持单行 `<!-- slide: cover -->` 与旧写法 `<!-- slide-kicker: ... -->`。
+- deck 元数据也支持单行指令，例如 `<!-- deck-brand: ... -->`、`<!-- deck-title: ... -->`、`<!-- deck-meta: ... -->` 与 `<!-- deck-logo: ... -->`。
 
 ## 页面角色
 
@@ -231,7 +232,7 @@ MUST 违规会使命令以退出码 1 结束。
 
 - `--slide-*` 是平行变量族；2.8.3 共 31 个令牌。详见 [主题契约](Theme-Contract-zh)。
 - 针对幻灯片 DOM 的主题规则必须包裹在 `body.presenting` 或 `body.slides-printing` 作用域下。
-- 当 `--slide-title-font` 以 `serif` 结尾时，把 `var(--font-body)` 插到第一个中文衬线族之前，让中文标题跟随正文无衬线字体。
+- 作为编写约定，以 `serif` 结尾的 `--slide-title-font` 字体栈可以在第一个中文衬线族之前插入 `var(--font-body)`。当前 CLI 导出与 DSH 预览都会保留声明的字体栈，不会自动插入。
 
 ---
 

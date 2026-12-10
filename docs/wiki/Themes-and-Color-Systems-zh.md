@@ -28,7 +28,7 @@ word-contract
 
 目录中还包含 `template.css`（编写脚手架）与 `dashi-theme01-replica.css` / `dashi-theme03-replica.css`（未列入画廊的本地复刻研究）。
 
-每个文件都通过 2.8.3 契约的 `cthemes validate`。
+57 套画廊主题均通过 2.8.3 契约的 `cthemes validate`。上述脚手架与本地复刻研究不在画廊范围内，也不包含在这一结论中。
 
 ## ColaMD 内置主题
 
@@ -75,10 +75,10 @@ cthemes from-url "https://example.com" --name my-theme --auto-match
 
 ## 主题解析
 
-`-t, --theme` 接受：
+`-t, --theme` 接受以下取值，并按此顺序解析：
 
-1. **CLI 内置名称**：`light`、`dark`、`elegant`、`newsprint`
-2. **已注册的自定义名称**：通过 `set-theme --css` 创建
+1. **已注册的自定义名称**：通过 `set-theme --css` 创建
+2. **CLI 内置名称**：`light`、`dark`、`elegant`、`newsprint`
 3. **文件路径**：磁盘上的任意 `.css` 文件
 
 ```bash
@@ -102,7 +102,7 @@ cthemes list
 cthemes list -d ./themes
 ```
 
-`list` 会输出所选目录中每个 `.css` 文件的主题名、路径与基础元数据。
+`list` 会输出所选目录（默认 `themes/`）、其中每个 `.css` 主题名，以及主题总数。
 
 ## 在 ColaMD 与 VS Code 中使用主题
 

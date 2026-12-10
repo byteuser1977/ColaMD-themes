@@ -69,7 +69,7 @@ These are rejected by the validator because the 2.x renderer never reads them:
 --scrollbar-thumb*     --mermaid-*            --radius-*
 --content-width        --font-size-root       --font-scale-*
 --line-height-*        --font-heading         --font-code
---font-mermaid
+--font-mermaid         --font-size-mermaid
 ```
 
 Mermaid `themeVariables` / `classDef` presets are also gone. Never write them in a theme.
@@ -144,15 +144,15 @@ The viewport-derived tokens are pinned to fixed pixels on the 1920×1080 export 
 | SLIDE-02 | MUST_NOT | `.cm-md-page-*`, `.cm-md-slide-*`, `.slide-chrome`, `.slide-foot`, `.slide-ghost` rules must be scoped under `body.presenting` or `body.slides-printing` |
 | SLIDE-03 | SHOULD | Title font stack contains a CJK family and ends with a generic family |
 
-### CJK title fallback
+### CJK title fallback convention
 
-If `--slide-title-font` ends in `serif`, insert `var(--font-body)` before the first CJK serif family:
+When authoring a theme, a `--slide-title-font` stack ending in `serif` may insert `var(--font-body)` before the first CJK serif family:
 
 ```css
 --slide-title-font: "DM Serif Display", var(--font-body, sans-serif), "Noto Serif SC", "Songti SC", Georgia, serif;
 ```
 
-Latin titles keep the display font; Chinese titles follow the document body font. Themes whose CJK serif family is already first in the stack stay unchanged.
+Latin titles keep the display font; Chinese titles follow the document body font. Themes whose CJK serif family is already first in the stack stay unchanged. This is an authoring convention only: current CLI export and DSH preview preserve the declared stack without inserting `var(--font-body)`.
 
 ## Validation and waivers
 
@@ -178,7 +178,7 @@ Only `SL-*`, `CR-*`, and `NT-*` identity families are waivable. `CSS-*`, `SLIDE-
 
 ## Platform compatibility
 
-- Required renderer: `@bytechain.cn/colamd@^2.8.3`.
+- Recommended renderer: `@bytechain.cn/colamd@^2.8.3`. The compatibility layer accepts renderer versions 2.8.0–2.8.3 and treats 2.8.3 as the contract anchor.
 - `validate` reports the installed version, whether `themes/contract.json` matches the anchor, and whether slide layouts are supported.
 - On drift, the report lists missing live variables. Pin `@bytechain.cn/colamd@^2.8.3` or check the platform changelog.
 - The renderer API is probed at export: `applyTheme`, `setMarkdown`, `ensureAllPluginsRendered`, `buildExportHTML`.

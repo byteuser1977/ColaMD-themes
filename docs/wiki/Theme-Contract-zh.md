@@ -69,7 +69,7 @@ Pele 用这些变量渲染 Mermaid 与图表 SVG。默认值由 `--code-block-bg
 --scrollbar-thumb*     --mermaid-*            --radius-*
 --content-width        --font-size-root       --font-scale-*
 --line-height-*        --font-heading         --font-code
---font-mermaid
+--font-mermaid         --font-size-mermaid
 ```
 
 Mermaid 的 `themeVariables` / `classDef` 预设也已移除，禁止写进主题。
@@ -144,15 +144,15 @@ Mermaid 的 `themeVariables` / `classDef` 预设也已移除，禁止写进主�
 | SLIDE-02 | MUST_NOT | `.cm-md-page-*`、`.cm-md-slide-*`、`.slide-chrome`、`.slide-foot`、`.slide-ghost` 规则必须包裹在 `body.presenting` 或 `body.slides-printing` 作用域下 |
 | SLIDE-03 | SHOULD | 标题字体栈包含中文字族，并以 generic family 结尾 |
 
-### 标题中文回退
+### 标题中文回退约定
 
-当 `--slide-title-font` 以 `serif` 结尾时，把 `var(--font-body)` 插到第一个中文衬线族之前：
+编写主题时，以 `serif` 结尾的 `--slide-title-font` 字体栈可以在第一个中文衬线族之前插入 `var(--font-body)`：
 
 ```css
 --slide-title-font: "DM Serif Display", var(--font-body, sans-serif), "Noto Serif SC", "Songti SC", Georgia, serif;
 ```
 
-Latin 标题继续使用 display 字体，中文标题跟随文档正文无衬线字体。中文衬线族本来就在栈首的主题保持原样。
+Latin 标题继续使用 display 字体，中文标题跟随文档正文无衬线字体。中文衬线族本来就在栈首的主题保持原样。这只是编写约定：当前 CLI 导出与 DSH 预览都会保留声明的字体栈，不会自动插入 `var(--font-body)`。
 
 ## 校验与豁免
 
@@ -178,7 +178,7 @@ cthemes validate themes/my-theme.css
 
 ## 平台兼容性
 
-- 渲染器要求：`@bytechain.cn/colamd@^2.8.3`。
+- 推荐渲染器：`@bytechain.cn/colamd@^2.8.3`。兼容层接受 2.8.0–2.8.3，并以 2.8.3 为契约锚点。
 - `validate` 会报告已安装版本、`themes/contract.json` 是否匹配锚点，以及幻灯片版式是否受支持。
 - 出现漂移时会列出缺失的活变量。请固定 `@bytechain.cn/colamd@^2.8.3` 或查阅平台变更日志。
 - 导出时会探测渲染器 API：`applyTheme`、`setMarkdown`、`ensureAllPluginsRendered`、`buildExportHTML`。

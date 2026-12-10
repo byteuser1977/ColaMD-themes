@@ -62,11 +62,11 @@ npm ls @bytechain.cn/colamd
 
 | 现象 | 原因 | 修复 |
 |---|---|---|
-| `Theme not found` | 名称未注册且没有匹配文件 | 用 `cthemes list` 查看；传 `-t ./themes/x.css` |
-| 契约漂移警告 | 已安装的 `@bytechain.cn/colamd` 与 2.8.3 不一致 | `npm i @bytechain.cn/colamd@^2.8.3` |
+| `Unknown theme` | 名称既未注册也不是内置主题，且没有匹配文件 | 用 `cthemes list` 查看；注册名称或传入 `-t ./themes/x.css` |
+| 契约漂移警告 | 已安装的 `@bytechain.cn/colamd` 不在受支持的 2.8.0–2.8.3 范围内 | `npm i @bytechain.cn/colamd@^2.8.3` |
 | 导出启动即失败 | 渲染器 API 缺失 | 查看兼容报告；升级渲染器 |
 | Chromium 下载失败 | 网络或代理问题 | 预装 Chromium，或配置 Puppeteer |
-| 中文使用拉丁字体回退 | 字体栈缺少中文字族 | 加入 `"Noto Sans SC"` / `"PingFang SC"`，并以 generic family 结尾 |
+| 中文使用拉丁字体回退 | 字体栈缺少中文字族 | 运行 `cthemes check-fonts <theme>`；加入 `"Noto Sans SC"` / `"PingFang SC"`，并以 generic family 结尾 |
 | 幻灯片溢出后整体变小 | 仍保留旧的 1280×720 校准块 | 移除导出专用校准块 |
 | DSH 行为仍是旧版本 | 宿主加载了旧 `dist` | 同步 `dist`，核对 `dist/build-info.json`，重启 DSH |
 | 导入的 DSH 主题不出现 | CSS 无效、没有 `:root` 或重名 | 查看导入面板提示；重命名主题 |

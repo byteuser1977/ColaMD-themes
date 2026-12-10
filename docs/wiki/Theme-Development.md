@@ -17,7 +17,7 @@ This page covers hand-authoring a 2.8.3 contract theme and replicating a multi-p
 
 ## CSS file layout
 
-A generated or hand-written theme follows four sections:
+A generated or hand-written theme has four main sections, plus an optional slide-token section:
 
 | Section | Contents |
 |---|---|

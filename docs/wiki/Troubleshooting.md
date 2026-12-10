@@ -62,11 +62,11 @@ npm ls @bytechain.cn/colamd
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Theme not found` | Name not registered and no matching file | Use `cthemes list`; pass `-t ./themes/x.css` |
-| Contract drift warning | Installed `@bytechain.cn/colamd` differs from 2.8.3 | `npm i @bytechain.cn/colamd@^2.8.3` |
+| `Unknown theme` | Name is neither registered nor built-in, and no matching file exists | Use `cthemes list`; register the name or pass `-t ./themes/x.css` |
+| Contract drift warning | Installed `@bytechain.cn/colamd` is outside the supported 2.8.0–2.8.3 range | `npm i @bytechain.cn/colamd@^2.8.3` |
 | Export fails at startup | Renderer API missing | Check the compat report; upgrade the renderer |
 | Chromium download fails | Network or proxy | Pre-install Chromium or configure Puppeteer |
-| Chinese text uses a Latin fallback | Font stack lacks a CJK family | Add `"Noto Sans SC"` / `"PingFang SC"` and end with a generic family |
+| Chinese text uses a Latin fallback | Font stack lacks a CJK family | Run `cthemes check-fonts <theme>`; add `"Noto Sans SC"` / `"PingFang SC"` and end with a generic family |
 | Slide overflow shrinks everything | Old 1280×720 calibration block still present | Remove the export-only calibration block |
 | DSH still shows old behavior | Host loaded an old `dist` | Sync `dist`, verify `dist/build-info.json`, restart DSH |
 | Imported DSH theme missing | Invalid CSS, no `:root`, or name collision | Check the import panel message; rename the theme |

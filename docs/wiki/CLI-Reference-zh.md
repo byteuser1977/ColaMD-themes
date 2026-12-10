@@ -21,6 +21,7 @@
 | `export <inputs...>` | 批量导出文件或目录为 HTML 和/或 PDF |
 | `validate <file>` | 校验主题 CSS 或幻灯片 deck |
 | `check-pdf <file.pdf>` | 检查纸型、页数、空白页与 deck chrome |
+| `check-fonts [theme]` | 检查主题所需字体是否安装；省略主题时检查全部可用主题 |
 | `color-systems` | 列出 15 套内置色彩系统 |
 | `list` | 列出已生成主题 |
 | `set-theme <name>` | 设置默认主题、注册自定义 CSS 主题或移除注册 |
@@ -96,12 +97,23 @@ cthemes set-theme my-brand --css themes/swiss-design.css --default
 cthemes set-theme my-brand --remove
 ```
 
+## 字体检查
+
+```bash
+cthemes check-fonts
+cthemes check-fonts elegant
+cthemes check-fonts my-brand
+cthemes check-fonts ./themes/vellum.css
+```
+
+该命令会报告缺失的字体族。安装字体并非强制要求；缺失时会沿主题的字体栈逐级回退。
+
 ## 主题解析
 
 `-t, --theme` 按以下顺序解析：
 
-1. 内置主题：`light`、`dark`、`elegant`、`newsprint`
-2. 已注册的自定义名称（通过 `set-theme --css`）
+1. 已注册的自定义名称（通过 `set-theme --css`）
+2. 内置主题：`light`、`dark`、`elegant`、`newsprint`
 3. 磁盘上的任意 `.css` 文件路径
 
 配置保存在 `~/.colamd-themes/config.json`。

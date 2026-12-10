@@ -65,9 +65,10 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 ```bash
 cthemes list
 cthemes color-systems
+cthemes check-fonts
 ```
 
-`list` 列出配置目录中的主题；`color-systems` 列出 15 套内置色板。
+`list` 列出所选目录（默认 `themes/`）中的主题；`color-systems` 列出 15 套内置色板；`check-fonts` 报告所需字体是否已安装。
 
 ## 4. 创建第一个主题
 
@@ -82,6 +83,8 @@ cthemes from-url "https://example.com" --name my-theme
 ### 从 Word 或 PDF 提取
 
 ```bash
+# mammoth is a development dependency; install the package's dependencies first
+npm install
 cthemes from-docx report.docx --name corporate
 cthemes from-pdf paper.pdf --name academic
 ```
@@ -115,7 +118,7 @@ cthemes export-pdf report.md -t my-theme -o report.pdf
 cthemes export docs/ --format html,pdf -t elegant -d output/
 ```
 
-主题名解析顺序：内置主题（`light`、`dark`、`elegant`、`newsprint`）→ 已注册自定义名称 → `.css` 路径。
+主题名的解析顺序：已注册自定义名称 → 内置主题（`light`、`dark`、`elegant`、`newsprint`）→ `.css` 路径。
 
 ## 7. 生成幻灯片
 

@@ -21,6 +21,7 @@ The package installs two equivalent commands: `colamd-themes` and the short alia
 | `export <inputs...>` | Batch export files or a directory as HTML and/or PDF |
 | `validate <file>` | Validate theme CSS or a slide deck |
 | `check-pdf <file.pdf>` | Check paper size, pages, blank pages, and deck chrome |
+| `check-fonts [theme]` | Check whether the fonts required by a theme are installed; omit the theme to check all available themes |
 | `color-systems` | List the 15 built-in color systems |
 | `list` | List generated themes |
 | `set-theme <name>` | Set the default theme, register a custom CSS theme, or remove one |
@@ -96,12 +97,23 @@ cthemes set-theme my-brand --css themes/swiss-design.css --default
 cthemes set-theme my-brand --remove
 ```
 
+## Font checks
+
+```bash
+cthemes check-fonts
+cthemes check-fonts elegant
+cthemes check-fonts my-brand
+cthemes check-fonts ./themes/vellum.css
+```
+
+The command reports missing font families. Installing fonts is optional; missing fonts fall back through the theme's font stack.
+
 ## Theme resolution
 
 `-t, --theme` resolves in this order:
 
-1. Built-in: `light`, `dark`, `elegant`, `newsprint`
-2. Custom registered name (via `set-theme --css`)
+1. Registered custom name (via `set-theme --css`)
+2. Built-in: `light`, `dark`, `elegant`, `newsprint`
 3. Any `.css` file path on disk
 
 Configuration is stored in `~/.colamd-themes/config.json`.

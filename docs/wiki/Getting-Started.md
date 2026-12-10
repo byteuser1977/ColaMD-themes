@@ -65,9 +65,10 @@ The plugin bundles the same CLI plus an agent skill and UI previews. See [DSH Pl
 ```bash
 cthemes list
 cthemes color-systems
+cthemes check-fonts
 ```
 
-`list` prints the themes available in the configured directory; `color-systems` prints the 15 built-in palettes.
+`list` prints the themes available in the selected directory (default: `themes/`); `color-systems` prints the 15 built-in palettes; `check-fonts` reports whether the required fonts are installed.
 
 ## 4. Create your first theme
 
@@ -82,6 +83,8 @@ The theme is written to `themes/my-theme.css`. Use `-o` to choose another path a
 ### From a Word document or PDF
 
 ```bash
+# mammoth is a development dependency; install the package's dependencies first
+npm install
 cthemes from-docx report.docx --name corporate
 cthemes from-pdf paper.pdf --name academic
 ```
@@ -115,7 +118,7 @@ cthemes export-pdf report.md -t my-theme -o report.pdf
 cthemes export docs/ --format html,pdf -t elegant -d output/
 ```
 
-Theme names resolve in this order: built-in (`light`, `dark`, `elegant`, `newsprint`) → custom registered name → `.css` path.
+Theme names resolve in this order: registered custom name → built-in (`light`, `dark`, `elegant`, `newsprint`) → `.css` path.
 
 ## 7. Build a slide deck
 

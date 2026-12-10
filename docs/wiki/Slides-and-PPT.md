@@ -42,6 +42,7 @@ Rules:
 - The first line of a page block is the layout name, matching `[a-z][a-z0-9-]*`.
 - Page fields are limited to `kicker`, `label`, and `chapter`.
 - A single-line `<!-- slide: cover -->` and the legacy `<!-- slide-kicker: ... -->` form are supported.
+- Deck metadata also supports single-line directives such as `<!-- deck-brand: ... -->`, `<!-- deck-title: ... -->`, `<!-- deck-meta: ... -->`, and `<!-- deck-logo: ... -->`.
 
 ## Page roles
 
@@ -231,7 +232,7 @@ Do not add the old export-only calibration block (1280×720 at 24px divided by 3
 
 - `--slide-*` tokens are a parallel family; the 2.8.3 inventory is 31 tokens. See [Theme Contract](Theme-Contract).
 - Theme rules for slide DOM must be scoped under `body.presenting` or `body.slides-printing`.
-- If `--slide-title-font` ends in `serif`, insert `var(--font-body)` before the first CJK serif family so Chinese titles follow the body sans-serif.
+- As an authoring convention, a `--slide-title-font` stack ending in `serif` may insert `var(--font-body)` before the first CJK serif family. Current CLI export and DSH preview preserve the declared stack without inserting it.
 
 ---
 

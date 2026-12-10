@@ -74,7 +74,7 @@ cthemes from-docx report.docx --name corporate
 cthemes from-pdf paper.pdf --name academic
 ```
 
-- DOCX extraction uses mammoth and maps heading levels, table styles, and code blocks to theme variables.
+- DOCX extraction uses mammoth and maps heading levels, table styles, and code blocks to theme variables. `mammoth` is a development dependency, so a globally installed CLI needs the package's dependencies installed in the current project (for example, `npm install` in a checkout) before `from-docx` or DOCX auto-detection can load it.
 - PDF extraction uses layered heuristics on extracted text; it is intentionally conservative because PDFs carry less semantic style information than DOCX.
 
 ## Auto-detection

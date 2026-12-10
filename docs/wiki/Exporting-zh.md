@@ -137,7 +137,7 @@ cthemes check-pdf output.pdf -d deck.md
 - **异步 I/O** —— 批量导出使用非阻塞文件操作。
 - **模板缓存** —— 最多 10 个模板的 LRU 缓存，30 分钟 TTL，并按 mtime 失效。
 - **资源清理** —— 无论成功或失败都会显式关闭 Puppeteer 页面与浏览器。
-- **图片处理** —— DSH 导出会把本地图片内联为 data URL；CLI 导出的文档保留标准 Markdown 图片引用，由渲染器解析。
+- **图片处理** —— DSH 的 DOCX/PPTX 导出会把受支持的本地与远程图片内嵌为 data URL。
 
 ## 退出行为
 

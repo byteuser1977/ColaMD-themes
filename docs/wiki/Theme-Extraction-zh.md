@@ -61,9 +61,9 @@ cthemes from-html templates/vellum/template.html -n vellum --ppt -o themes/vellu
 | `typography.display` / `body` / `mono` | 基础字体栈 |
 | `typography.serif_cn` / `sans_cn` | 中文回退字体 |
 | `scheme` | 幻灯片明暗基调 |
-| `density` | 幻灯片间距与页边距 |
-| `formality` | kicker 与 chrome 的语气 |
-| `mood` | `bold`、`quiet` 或 `tech`，调校按版式分配的字号阶梯 |
+| `density` | `low` 或 `high`；其他值使用默认幻灯片间距与页边距 |
+| `formality` | 预留元数据字段；当前不影响幻灯片令牌 |
+| `mood` | 字符串数组，如 `["bold"]`、`["quiet"]` 或 `["tech"]`，调校按版式分配的字号阶梯 |
 
 颜色来自模板的 `:root` 自定义属性。语义令牌名精确匹配优先，明度与饱和度启发式兜底。色板会经过清洗，以满足明度排序（SL-04）与对比度规则（CR-02）。
 
@@ -74,7 +74,7 @@ cthemes from-docx report.docx --name corporate
 cthemes from-pdf paper.pdf --name academic
 ```
 
-- DOCX 提取使用 mammoth，将标题层级、表格样式与代码块映射为主题变量。
+- DOCX 提取使用 mammoth，将标题层级、表格样式与代码块映射为主题变量。`mammoth` 是开发依赖，因此全局安装的 CLI 需要先在当前项目中安装本包依赖（例如在仓库检出目录执行 `npm install`），才能加载它并使用 `from-docx` 或 DOCX 自动识别。
 - PDF 提取对文本使用多层启发式；由于 PDF 的语义样式信息少于 DOCX，这一路径刻意保持保守。
 
 ## 自动识别

@@ -137,7 +137,7 @@ cthemes check-pdf output.pdf -d deck.md
 - **Async I/O** — non-blocking file operations for batch export.
 - **Template cache** — LRU cache of up to 10 templates with a 30-minute TTL and mtime invalidation.
 - **Resource cleanup** — Puppeteer pages and browsers are closed explicitly on success and failure.
-- **Image handling** — DSH exports inline local images as data URLs; documents exported through the CLI keep standard Markdown image references resolved by the renderer.
+- **Image handling** — DSH DOCX/PPTX exports embed supported local and remote images as data URLs.
 
 ## Exit behavior
 

@@ -28,7 +28,7 @@ word-contract
 
 The directory also contains `template.css` (the authoring scaffold) and `dashi-theme01-replica.css` / `dashi-theme03-replica.css` (local replication studies not listed in the gallery).
 
-Every file passes `cthemes validate` against the 2.8.3 contract.
+The 57 gallery themes pass `cthemes validate` against the 2.8.3 contract. The scaffold and local replication studies listed above are outside the gallery and are not covered by that statement.
 
 ## ColaMD built-in themes
 
@@ -75,10 +75,10 @@ cthemes from-url "https://example.com" --name my-theme --auto-match
 
 ## Theme resolution
 
-`-t, --theme` accepts:
+`-t, --theme` accepts the following values, resolved in this order:
 
-1. **Built-in CLI names**: `light`, `dark`, `elegant`, `newsprint`
-2. **Registered custom names**: created with `set-theme --css`
+1. **Registered custom names**: created with `set-theme --css`
+2. **Built-in CLI names**: `light`, `dark`, `elegant`, `newsprint`
 3. **File paths**: any `.css` file on disk
 
 ```bash
@@ -102,7 +102,7 @@ cthemes list
 cthemes list -d ./themes
 ```
 
-`list` prints the theme name, path, and basic metadata for every `.css` file in the selected directory.
+`list` prints the selected directory (default: `themes/`), each `.css` theme name, and the total theme count.
 
 ## Using themes in ColaMD and VS Code
 
