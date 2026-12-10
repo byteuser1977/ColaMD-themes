@@ -119,8 +119,9 @@ function registerExportHTML(program: Command): void {
         const title = getDocumentTitle(inputPath);
         const outputPath = resolveOutputPath(inputPath, options.output, ".html");
 
-        // Read markdown content
-        const md = readFileSync(inputPath, "utf-8");
+        // Read markdown content. 剥 YAML frontmatter / BOM：否则渲染器会把
+        // 收尾 `---` 与键值对当正文打印到文档顶部（与 export-slides 同源处理）。
+        const md = stripFrontmatter(readFileSync(inputPath, "utf-8"));
 
         // Resolve theme with async API
         const theme = await resolveTheme(options.theme);
