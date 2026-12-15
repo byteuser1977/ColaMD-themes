@@ -1,4 +1,4 @@
-/** CSS theme file generator — v4.0 seed palette pipeline (ColaMD 2.8.3 contract). */
+/** CSS theme file generator — v4.0 seed palette pipeline (ColaMD 2.8.4 contract). */
 
 import Handlebars from "handlebars";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
@@ -148,10 +148,10 @@ function commentSafe(value: string): string {
     .replace(/[<>]/g, "");
 }
 
-/** 生成的 CSS 未通过 2.8.3 契约（仅 MUST / MUST_NOT）。 */
+/** 生成的 CSS 未通过 2.8.4 契约（仅 MUST / MUST_NOT）。 */
 export class ThemeContractError extends Error {
   constructor(readonly issues: ValidationIssue[]) {
-    super(`生成的 CSS 未通过 2.8.3 契约：${summarizeIssues(issues)}`);
+    super(`生成的 CSS 未通过 2.8.4 契约：${summarizeIssues(issues)}`);
     this.name = "ThemeContractError";
   }
 }
@@ -190,7 +190,7 @@ export function generateCss(style: ThemeStyle, options: { allowContractIssues?: 
     slideTokens: style.slidePreset ? buildFullSlideTokens(style, style.slidePreset) : undefined,
   });
 
-  // 6. Self-check the rendered CSS against the 2.8.3 contract
+  // 6. Self-check the rendered CSS against the 2.8.4 contract
   const cssIssues = validateThemeCss(css).filter(
     (i) => i.level === "MUST" || i.level === "MUST_NOT"
   );

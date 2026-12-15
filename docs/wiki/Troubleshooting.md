@@ -63,7 +63,7 @@ npm ls @bytechain.cn/colamd
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Unknown theme` | Name is neither registered nor built-in, and no matching file exists | Use `cthemes list`; register the name or pass `-t ./themes/x.css` |
-| Contract drift warning | Installed `@bytechain.cn/colamd` is outside the supported 2.8.0–2.8.3 range | `npm i @bytechain.cn/colamd@^2.8.3` |
+| Contract drift warning | Installed `@bytechain.cn/colamd` is outside the supported 2.8.0–2.8.4 range | `npm i @bytechain.cn/colamd@^2.8.4` |
 | Export fails at startup | Renderer API missing | Check the compat report; upgrade the renderer |
 | Chromium download fails | Network or proxy | Pre-install Chromium or configure Puppeteer |
 | Chinese text uses a Latin fallback | Font stack lacks a CJK family | Run `cthemes check-fonts <theme>`; add `"Noto Sans SC"` / `"PingFang SC"` and end with a generic family |

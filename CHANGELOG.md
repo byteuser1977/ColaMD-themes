@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.23] - 2026-12-15
+
+### Changed — ColaMD 2.8.4 compatibility
+
+- `@bytechain.cn/colamd` bumped to `^2.8.4`; `src/compat.ts` now accepts contract 2.8.4. The contract itself is unchanged (same 27 live / 18 dead variables, 78 hooks and 31 slide tokens as 2.8.3), so no theme needed a variable-level rewrite.
+- `src/templates/slides.css` re-synced byte-for-byte with upstream 2.8.4: `section` is flex-centered again in the presenting view, and the printing pass zeroes the page-start safety padding only for cover / section / closing.
+- DSH slide preview (`src/dsh-preview.ts`) follows the 2.8.4 paper model: every printed page is vertically centered like the presenting view (previously only cover / closing were), matching the platform spacer.
+- Removed the 2.8.3-era fixed-pixel centering compensations from six themes. They were written when the export spacer only covered cover / closing; under 2.8.4 the spacer covers every page, so the extra offsets stacked on top of it and pushed content below the optical centre: `cartesian` (section `margin-top: 300px`), `dashi-theme01-replica` (section 360px / chapter 380px / statement 300px paddings), `dashi-theme03-replica` (section / chapter / statement 160px paddings), `pink-script` (section 300px margin), `soft-editorial` (print-only section 190px margin) and `grove` (quote page-start `--slide-page-top-pad: 300px`). `dashi-theme03`'s native upper-third section anchor is documented as no longer expressible on the centered paper. The 2.8.4 app renderer supplies the per-page spacer; this package's CLI/headless export still uses colamd's `dist/lib` entry whose bundled renderer carries the 2.8.3 rule (spacer only for cover / closing, no section page-start print padding reset), so `src/renderer.ts` now installs a print-time compatibility layer that resets the section page-start padding and adds the same per-page spacer before the PDF pass, clearing it on retry and exit. Presenting still only flex-centers container-level pages, so presenting and print geometry is not universally identical.
+- `docs/slide-theme-replication.md` §6-10, §6-16 and §6-18 updated: the export spacer now centers **every** page, so fixed-pixel export offsets are forbidden, and page-start `::before` is documented as reserved for the platform spacer (decorations must live on another line or pseudo-element).
+- CLI help, MCP / DSH tool descriptions, contract messages and current wiki / skill docs now say 2.8.4; historical 2.8.3 change records are left untouched.
+
+### Fixed — theme layer
+
+- `mat`: document-level heading margins (`h1 1.6em`, `h2 1.5em`) leaked into slide page titles because title lines also carry `.cm-md-atxheading*`. The top margin resolves against the title's own font size (≈396 px on the 8.86em cover title), so cover / section / closing content sat far below the paper block the platform centers. The slide page-title rule now pins `margin-top: 0`; the cover block moved from a ~200 px downward offset (half of the leaked 396 px margin inside the centered block) back to a symmetric position.
+- `dashi-theme03-replica`: removed five `--slide-*` declarations the platform never consumes (`--slide-lead-color`, `--slide-kicker-weight`, `--slide-kicker-color`, `--slide-listmark-color`, `--slide-listmark-font`). Their values are already expressed directly in the layout rules, and the dead tokens only produced SLIDE-01 warnings.
+- `academic-style`: the document heading rhythm is written with padding (`h1 1.2em/0.8em`, `h2 0.9em/0.45em`) and leaked onto slide page titles the same way. A new slide-only section pins the page-title padding to 0 in both scopes; the cover gap went from ~155 px of asymmetry to under 60 px without touching the document look.
+- `pink-script`: the export-side giant quote mark moved from the quote page's `page-start::before` (reserved for the platform spacer) to the quoting line's `blockquote::before`; the presenting rule stays on `page-start::before`. Quote pages now center correctly in CLI export while keeping the mark in the left column.
+
+### Verified
+
+- All 60 themes validate against the 2.8.4 contract with no MUST / MUST_NOT violations.
+- 16:9 export smoke tests (21-page deck, `cartesian` and `dashi-theme03-replica`) return 1440×810 pt sheets with `issues: []`.
+- 6-page CLI export probes across the six modified themes show every page centered on the paper, and the pink-script quote page was checked visually after moving the mark; the print-time compatibility styles are cleared from the DOM after export.
+
 ## [0.8.22] - 2026-12-09
 
 ### Changed — README badges

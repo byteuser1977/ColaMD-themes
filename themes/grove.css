@@ -732,13 +732,11 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote::be
                                                  （落纸面/暗页都是一条横带）——清掉 */
   margin-bottom: 0.46em;                      /* .quote-mark 下距 30.24px ÷66 */
 }
-/* 模板 P7 整页垂直居中（flex center）：编辑器没有页容器，居中只能让页首行让位。
-   平台用 `padding-top: var(--slide-page-top-pad) !important` 锁死页首行，
-   主题改不动 padding 本身，改在行上重设该令牌即可（属性值随元素解析） */
-body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-page-start,
-body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-start {
-  --slide-page-top-pad: 300px;
-}
+/* 2.8.4 注（原「页首让位」写法已删）：模板 P7 整页垂直居中，2.8.4 起导出由平台
+   给每一页撑（纸高 − 内容高）/2 的 spacer，纸面已经居中；2.8.3 及更早只居中
+   cover/closing，那时在页首行把 --slide-page-top-pad 抬到 300px 才能把引用压到
+   中线——现在原地抬高会让整块比中线低 150px，2026-12 升级时删除。 */
+
 body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-blockquote + .cm-line,
 body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote + .cm-line {
   margin-top: 3.6em;                          /* .quote-attr 上距 gap-lg 48.6px ÷13.4px 行字号

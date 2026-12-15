@@ -329,13 +329,8 @@
   --slide-quote-size: 2.6em;
   --slide-kpi-number-size: 4.2em;
   --slide-lead-size: 1.15em;
-  --slide-lead-color: var(--text-secondary);
   --slide-kicker-size: clamp(12px, 0.7vw, 15px);
-  --slide-kicker-weight: 700;
   --slide-kicker-tracking: 0.1em;
-  --slide-kicker-color: #f3f5ff;         /* --rd-blue-ink */
-  --slide-listmark-color: var(--seed-accent);
-  --slide-listmark-font: var(--font-mono);
   --slide-chrome-opacity: 1;
   --highlight-bg: rgba(39, 66, 236, 0.18);
 }
@@ -865,14 +860,16 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote .cm-md-li-bullet {
   display: none;
 }
 
-/* ── 6.10 section 页标题放大 + px 内距推到上三分之一（native n022 实证：
-   theme03 章节页上锚定，非 theme01 的垂直居中）── */
+/* ── 6.10 section 页标题放大（native n022 实证：theme03 章节页上锚定，
+   非 theme01 的垂直居中）──
+   ⚠️ 2.8.4 起放映 section 由上游容器级 flex 居中、导出每页撑
+   （纸高 − 内容高）/2 的 spacer，纸面已经居中；2.8.3 时代这里垫的
+   padding-top 160px 会叠在 spacer 上（把标题压到中线以下），升级时删除。
+   native 的"上三分之一"锚定因此无法保留，实际由 §6.2 的 120px 内距
+   （给 chrome 顶栏让位）留出一点偏下笔触。 */
 body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title {
   font-size: 2.6em;
-  /* 导出端视口被钉到 paperHeight+1200（renderer.ts:559），vh 会放大；
-     用 px 把 tag+标题推到页面上三分之一（native tag ≈13%、标题 21-37%）。 */
-  padding-top: 160px;
 }
 
 /* 6.10b closing 页无序圆点：▸ 已由上游 ::before 提供，再显示 • 就成 "▸ ·" */
@@ -1065,7 +1062,8 @@ body.slides-printing #editor .cm-content .cm-md-slide-figure .cm-md-image {
 
 /* §8.1 chapter 章节隔页：蓝 tag 由 §5.2/§6.2b 的 page-title 通用选择器
    自动覆盖；标题吃 section 档位再收到 3em。
-   导出用 px 内距推到视觉中线——同 §6.10，不能用 vh（导出视口被钉）。 */
+   纵向：放映 chapter 由上游容器级 flex 居中、导出 2.8.4 起每页撑 spacer，
+   主题不再垫固定 px（2.8.3 时代垫的 160px 会叠在 spacer 上）。 */
 body.presenting #editor .cm-content .cm-md-slide-chapter.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-chapter.cm-md-page-title {
   font-family: var(--slide-title-font);
@@ -1075,9 +1073,6 @@ body.slides-printing #editor .cm-content .cm-md-slide-chapter.cm-md-page-title {
   letter-spacing: -0.02em;
   color: var(--text-color);
   text-align: left;
-}
-body.slides-printing #editor .cm-content .cm-md-slide-chapter.cm-md-page-title {
-  padding-top: 160px;
 }
 
 /* §8.2 statement 大字主张：主张本身当标题（h2-only 页），行长放宽、行距
@@ -1092,9 +1087,6 @@ body.slides-printing #editor .cm-content .cm-md-slide-statement.cm-md-page-title
   color: var(--text-color);
   max-width: 84%;
   text-align: left;
-}
-body.slides-printing #editor .cm-content .cm-md-slide-statement.cm-md-page-title {
-  padding-top: 160px;
 }
 
 /* §8.3 stat 单条英雄数字：native 无卡片（n026 实证）——巨号电光蓝左对齐

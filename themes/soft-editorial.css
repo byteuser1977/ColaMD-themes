@@ -330,10 +330,9 @@ body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title {
   letter-spacing: -0.015em;
   max-width: 57%;
   padding-bottom: 0.3em;
-  /* 导出没有 flex 舞台可垂直居中：条目共 654px，居中于 1080 需上下各 ~213px，
-     页首行自带的平台安全区只有 24px（--slide-page-top-pad 且 !important），
-     用外边距把差值补在标题行上，标题不再与 chrome 相撞。 */
-  margin-top: 190px;
+  /* 纵向居中不需要主题补：2.8.4 起导出由 slides-export.ts 给每页撑
+     （纸高 − 内容高）/2 的 spacer（2.8.3 及更早只居中 cover/closing，早先的
+     margin-top: 190px 会叠在 spacer 上，2026-12 升级时删除）。 */
 }
 body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-lead,
 body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-lead {

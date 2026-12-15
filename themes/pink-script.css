@@ -545,13 +545,14 @@ body.slides-printing #editor .cm-content .cm-md-slide-kpi .cm-md-listmark {
 
 /* 1.6.7 section · Movements（P4 s-section）：粉 kicker + 88px 纸色标题 + 24px 压淡
    导语。模板这页是满幅构图（左 600px 巨号撑满画面、右栏贴中线），我们只剩标题 +
-   一行导语，若贴页顶会空掉整页下缘，所以给标题行一个固定顶距把它压到画面中线
-   （垫在页首行上不行：平台的 .cm-md-slide-directive 用加强声明锁死 padding）。
+   一行导语。纵向居中：2.8.4 起放映 section 由上游容器级 flex 居中、导出每页撑
+   spacer（纸高 − 内容高）/2 同样居中，主题不再垫固定上距（早先的 300px 会叠在
+   spacer 上，2026-12 升级时删除）。垫在页首行上也不行：平台的
+   .cm-md-slide-directive 用加强声明锁死 padding。
    模板左侧 600px 粉色衬线巨号靠 CSS 计数器跨页计数，放映逐页 display:none 会让计数
    恒为 01（§6-18）—— 两侧无法同构，未复刻。 */
 body.presenting #editor[data-slide-layout='section'] .cm-content .cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title {
-  margin-top: 300px;            /* 内容 390px 高，压到 1080 的中线 */
   font-size: 3.38em;            /* 88px ÷26 */
   line-height: 1.06;
   max-width: 10em;
@@ -682,10 +683,11 @@ body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-listmark {
 
 /* 1.6.11 quote · Voices（P8 s-voices）：320px 粉色衬线引号压左栏，引用 92px 纸色
    衬线（em 切粉），尾部署名 48px 纸色 + 1px 粉线。
-   引号挂在 page-start::before：纵向与页框脱钩（绝对定位），横向 22% 列，不参与行流；
-   引用块让出左 26%，与模板 320px + 80px 的双栏对齐。 */
-body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-page-start::before,
-body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-start::before {
+   引号绝对定位、横向 22% 列，不参与行流；引用块让出左 26%，与模板 320px + 80px
+   的双栏对齐。导出不能挂在 page-start::before 上——那是平台 spacer 的挂载点（§6-16，
+   2.8.4 起每页居中都要用它），否则 spacer 与引号互相覆盖；导出改挂引用行
+   blockquote::before，按 26%/68% 换算成行内坐标，纵向随居中后的引用块一起走。 */
+body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-page-start::before {
   content: "\201C";
   visibility: visible;
   position: absolute;
@@ -695,6 +697,20 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-start::be
   font-family: var(--slide-title-font);
   font-size: 344px;             /* 320px ÷26 → 绝对 px：directive 行 font-size:0，
                                    继承 em 会算成 0，这里必须写死 */
+  font-weight: 400;
+  line-height: 0.65;
+  color: #ed3d8c;
+  pointer-events: none;
+}
+body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote::before {
+  content: "\201C";
+  position: absolute;
+  top: 102px;                   /* 相对引用行，等于原先相对页顶的 140px（上距 24 + 空行 14） */
+  left: -38.2353%;              /* 26% ÷ 68%：回到页面左边距 */
+  width: 32.3529%;              /* 22% ÷ 68%：维持页宽的 22% 列宽 */
+  z-index: auto;
+  font-family: var(--slide-title-font);
+  font-size: 344px;
   font-weight: 400;
   line-height: 0.65;
   color: #ed3d8c;

@@ -940,11 +940,9 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote .cm-md-li-bullet {
 body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title {
   font-size: 2.6em;
-  /* 导出是流式分纸、没有容器级 flex 居中（slides.css:522 注释：cover/closing 靠 slides-export.ts
-     撑 spacer）；section 页只有 chip+标题+导语，顶部对齐空半页 → 用 px 把整块推到页面中线。
-     不能用 vh —— 导出端视口被钉到 paperHeight+1200（renderer.ts:559），vh 会放大；
-     px 在放映/导出同值。 */
-  padding-top: 360px;
+  /* 纵向居中两侧同构：放映由上游容器级 flex 居中；导出 2.8.4 起每页撑
+     （纸高 − 内容高）/2 的 spacer。2.8.3 及更早只居中 cover/closing，这里曾垫
+     padding-top 360px 把 section 推到中线，升级后会叠在 spacer 上，已删除。 */
 }
 
 /* 6.10b closing 页无序圆点：▸ 已由上游 ::before 提供，再显示 • 就成 "▸ ·"（b42 实证） */
@@ -1186,9 +1184,9 @@ body.slides-printing #editor .cm-content .cm-md-slide-stat {
 
 /* §8.1 chapter 章节隔页：蓝 chip kicker 由 §5.2/§6.2b 的 page-title 通用
    选择器自动覆盖；标题吃 section 大标题档位再收到 3em。
-   导出是流式分纸、没有容器级 flex 居中（presenting 才有，见 slides.css 基线），
-   用 px 内距把整块推到视觉中线——与 §6.10 同理，不能用 vh：导出视口被钉到
-   paperHeight+1200，vh 会放大到两千像素级；px 在放映/导出同值。 */
+   纵向居中两侧同构：放映 chapter 由上游容器级 flex 居中，导出 2.8.4 起每页撑
+   spacer；2.8.3 时代的 padding-top 380px 会叠在 spacer 上（视口被钉到
+   paperHeight+1200 也待不了 vh），已删除。 */
 body.presenting #editor .cm-content .cm-md-slide-chapter.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-chapter.cm-md-page-title {
   font-family: var(--slide-title-font);
@@ -1198,9 +1196,6 @@ body.slides-printing #editor .cm-content .cm-md-slide-chapter.cm-md-page-title {
   letter-spacing: -0.02em;
   color: var(--text-color);
   text-align: left;
-}
-body.slides-printing #editor .cm-content .cm-md-slide-chapter.cm-md-page-title {
-  padding-top: 380px;
 }
 
 /* §8.2 statement 大字主张：主张本身当标题（h2-only 页），行长放宽、行距收紧
@@ -1215,9 +1210,6 @@ body.slides-printing #editor .cm-content .cm-md-slide-statement.cm-md-page-title
   color: var(--text-color);
   max-width: 84%;
   text-align: left;
-}
-body.slides-printing #editor .cm-content .cm-md-slide-statement.cm-md-page-title {
-  padding-top: 300px;
 }
 
 /* §8.3 stat 单条英雄数字：单张白卡居中，巨号用 accent 蓝；

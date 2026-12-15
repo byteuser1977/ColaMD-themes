@@ -230,7 +230,7 @@ MUST 违规会使命令以退出码 1 结束。
 
 ## 幻灯片样式
 
-- `--slide-*` 是平行变量族；2.8.3 共 31 个令牌。详见 [主题契约](Theme-Contract-zh)。
+- `--slide-*` 是平行变量族；2.8.4 共 31 个令牌。详见 [主题契约](Theme-Contract-zh)。
 - 针对幻灯片 DOM 的主题规则必须包裹在 `body.presenting` 或 `body.slides-printing` 作用域下。
 - 作为编写约定，以 `serif` 结尾的 `--slide-title-font` 字体栈可以在第一个中文衬线族之前插入 `var(--font-body)`。当前 CLI 导出与 DSH 预览都会保留声明的字体栈，不会自动插入。
 

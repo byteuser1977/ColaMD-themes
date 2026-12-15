@@ -2,7 +2,7 @@
 
 # Theme Extraction
 
-Extraction turns an existing design source into a ColaMD **2.8.3 contract** CSS theme. Four source types are supported, plus an auto-detecting `extract` command.
+Extraction turns an existing design source into a ColaMD **2.8.4 contract** CSS theme. Four source types are supported, plus an auto-detecting `extract` command.
 
 ## Source types
 

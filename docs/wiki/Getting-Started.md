@@ -103,7 +103,7 @@ A sibling `template.json` supplies authoritative name, tagline, fonts, and slide
 cthemes validate themes/my-theme.css
 ```
 
-The command checks the 2.8.3 CSS contract, design-paradigm rules, slide token rules, and prints a platform compatibility line. A non-zero exit code means at least one MUST/MUST_NOT rule failed. See [Theme Contract](Theme-Contract).
+The command checks the 2.8.4 CSS contract, design-paradigm rules, slide token rules, and prints a platform compatibility line. A non-zero exit code means at least one MUST/MUST_NOT rule failed. See [Theme Contract](Theme-Contract).
 
 ## 6. Export a document
 

@@ -2,7 +2,7 @@
 
 # Theme Development
 
-This page covers hand-authoring a 2.8.3 contract theme and replicating a multi-page PPT template with strict fidelity.
+This page covers hand-authoring a 2.8.4 contract theme and replicating a multi-page PPT template with strict fidelity.
 
 ## Design principles
 
@@ -22,7 +22,7 @@ A generated or hand-written theme has four main sections, plus an optional slide
 | Section | Contents |
 |---|---|
 | 1 | Design tokens: seed palette, 14 semantic colors, fonts and metrics, 9 `--pele-*` variables |
-| 1.5 | Optional slide tokens (`--slide-*`, 31 in 2.8.3) |
+| 1.5 | Optional slide tokens (`--slide-*`, 31 in 2.8.4) |
 | 2 | Editor DOM: `#editor .cm-content` and `.cm-md-*` rules |
 | 3 | Export DOM: `.colamd-document` semantic tags |
 | 4 | `@media print`: print-only fidelity |

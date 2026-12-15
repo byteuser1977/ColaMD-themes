@@ -5,7 +5,7 @@
 > §6-15~19 的导出一致性规则来自 2.8.0 升级后 pink-script-dark（字号/颜色/位置
 > 不一致）与 broadside（换底页跨页污染）的复盘。
 > 适用：对 `beautiful-html-templates/templates/<slug>/template.html` 类多页 PPT 模板，
-> 把每页视觉严格还原进 ColaMD 2.8.3 主题 CSS（幻灯片版式）。2.8.0 起放映与导出
+> 把每页视觉严格还原进 ColaMD 2.8.4 主题 CSS（幻灯片版式）。2.8.0 起放映与导出
 > 同标度（1920×1080 设计空间），**导出一致性规则**集中在 §6-1、§6-15~21
 > （同标度 / 换底页画布 / 配色行级化 / 两侧同构 / fixed chrome / webfont 镜像与
 > 正文基准 / 页题选择器权重）。
@@ -124,9 +124,15 @@
    justify-content:safe center;min-height:92vh}`；多列卡片页（kpi/matrix/steps/timeline）
    **不能**用 flex 列（每张卡会拆成一行）→ `flex-wrap:wrap` + `align-content:safe center`，
    卡片 `flex:0 0 auto`，其余行 `flex:0 0 100%`；同时 `display:none` 页头指令行、
-   把页首行 `padding-top` 归零。只挂 `body.presenting`，导出不跟随——平台只对
-   cover/section/closing 在纸面出 spacer 居中，其余版式导出为顶部排版（两侧差异
-   属平台行为；强行两侧居中见 §6-18 的同构要求）。
+    把页首行 `padding-top` 归零。只挂 `body.presenting`，导出不跟随——**平台 2.8.4 起
+    导出给每一页撑（纸高 − 内容高）/2 的 spacer**（2.8.3 及更早只居中 cover/closing，
+    其余版式纸面顶部排版），因此主题**禁止**再写「导出侧固定 px 垫高/上距」来伪造
+    居中：那截高度会与 spacer 叠加，把内容压到中线以下（§6-18 ③）。
+    本仓库 CLI/headless 导出走 `@bytechain.cn/colamd` 的 `dist/lib` 入口，其内置渲染逻辑
+    仍是 2.8.3 行为（只给 cover/closing 加 spacer，且没有归零 section 打印页首 padding）；
+    `src/renderer.ts` 在进入打印布局前注入兼容层——归零 section 页首 padding，并按同一
+    公式为每页补 spacer，重试/退出时清理。放映与导出的差异只剩「放映只对容器级 page
+    做 flex 居中，其余版式顶对齐」。
 11. **同级卡片取色**：第 N 张卡的颜色用 `:nth-child(N of .cm-md-slide-x.cm-md-li)`
    命中（Chrome 111+），旧内核自然回落首色——比"只取首色"忠实，且不需要 nth-of-type。
 12. **校验器不认伪类里的逗号**：`:nth-child(1 of A, B)` 会被逗号拆成两个选择器，
@@ -157,7 +163,9 @@
    position:absolute; top:0; left:-115.2px; right:-115.2px; height:1080px;
    background:<底色>; z-index:-1`。负 z 落在链层底色之上、全部行内容之下，
    行间距、页尾余量、页顶 spacer 全由它兜底（不刷画布的话居中页下半会露暗底）。
-   细节：`::before` 已被平台 spacer 占用，必须用 `::after`；页首指令行是
+    细节：`::before` 已被平台 spacer 占用，必须用 `::after`；页首行 `::before` 也不能
+    挂装饰（`pink-script` 的引用页巨号引号因此在导出改挂引用行 `blockquote::before`，
+    放映仍挂 page-start::before）；页首指令行是
    `visibility:hidden`，画布要显式 `visibility:visible`；出血量 = 纸面 pad-x
    钉死值 115.2px（不是主题自己的 --slide-page-pad-x）；换底页里显式
    `background:transparent` 的行（卡片/引用/清单）要在导出补刷底色，否则落到
@@ -177,9 +185,11 @@
    同理禁止三类旧写法：① 导出纸面校准块（§6-15，二次缩小）；② 仅导出生效的
    装饰——CSS 计数器跨页计数在放映逐页 `display:none` 下恒为 01，无法与导出
    一致（pink-script-dark section 巨号案例 → 两侧都不做，文件头备案"未复刻"）；
-   ③ 导出 padding-top 垫高 / 对齐覆盖（2.8.0 纸面对 cover/section/closing 由平台
-   按放映同款规则整页居中，垫高会让巨题位置与放映不一致，且 `!important`
-   垫高违反契约）。拿不准时问一句：这条规则删掉后两侧是否长得一样？
+    ③ 导出 padding-top / margin-top 垫高或对齐覆盖（2.8.4 起导出按纸面高度对**每一页**
+    居中——spacer =（纸高 − 内容高）/2；平台 app 用逐页 spacer，CLI 用 `src/renderer.ts`
+    兼容层按同公式补齐。主题再垫一截固定 px 会与之叠成双倍偏移，2.8.3 时代为
+    section/chapter/statement 补的 160–380px 上距必须删除；`!important` 垫高同样违反
+    契约）。拿不准时问一句：这条规则删掉后两侧是否长得一样？
 19. **chrome/foot/ghost 是全文档一份的 fixed 元素**：放映按当前页换内容/换色/隐藏；
    导出时 Chromium 把 fixed 元素**逐纸复刻**——单元素无法按页隐藏或换墨
    （`:has` 隐藏会把 chrome 从每一张纸上删掉）。ghost 与 foot-num 平台已在打印域

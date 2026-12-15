@@ -3,7 +3,7 @@ name: colamd-themes
 description: Generate, validate, and export ColaMD contract CSS themes with PPT slide layout support — extract from URLs, DOCX or PDF (optionally with PPT --slide-* styling), convert Markdown to slide-deck Markdown, plan-first 总到分 condensed conversion for long documents, export Markdown to HTML or PDF. Use when the user asks to create, validate, export, or manage ColaMD themes, or to generate PPT slides from Markdown (including long-document condensed slides).
 ---
 
-Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.3 anchor — variable set unchanged since 2.7.7; slide export realigned to the presenting view in 2.8.0; 2.8.3 adds chapter / statement / stat / table, 15 layouts total). Extract formatting from URLs, DOCX, or PDF sources (optionally with PPT `--slide-*` styling); convert Markdown into slide-deck Markdown — structural fast path (`ppt`) or plan-first 总到分 condensed conversion for long documents; export Markdown to standalone HTML/PDF **or a 16:9 slide PDF** with themes applied; batch export; manage theme configuration.
+Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.4 anchor — variable set unchanged since 2.7.7; slide export realigned to the presenting view in 2.8.0; 2.8.3 adds chapter / statement / stat / table, 15 layouts total). Extract formatting from URLs, DOCX, or PDF sources (optionally with PPT `--slide-*` styling); convert Markdown into slide-deck Markdown — structural fast path (`ppt`) or plan-first 总到分 condensed conversion for long documents; export Markdown to standalone HTML/PDF **or a 16:9 slide PDF** with themes applied; batch export; manage theme configuration.
 
 ## Documentation Language Convention (MUST)
 
@@ -104,7 +104,7 @@ colamd-themes validate <file.css | file.md>
 colamd-themes check-pdf <file.pdf> [-d <deck.md>]
 ```
 
-`validate` accepts theme CSS **and** slides markdown (`.md` → directive contract checks). It prints a **platform compat line** ("平台兼容") — it reports the installed `@bytechain.cn/colamd` version, whether its `themes/contract.json` matches the theme contract (2.8.3 is the accepted anchor; 2.8.0–2.8.3 share the identical 27-live / 18-dead variable set), and whether the **slide layout system** is available (幻灯片版式: 支持/不支持). On drift it lists missing live variables; treat that as a signal to check the platform changelog or pin `@bytechain.cn/colamd@^2.8.3`.
+`validate` accepts theme CSS **and** slides markdown (`.md` → directive contract checks). It prints a **platform compat line** ("平台兼容") — it reports the installed `@bytechain.cn/colamd` version, whether its `themes/contract.json` matches the theme contract (2.8.4 is the accepted anchor; 2.8.0–2.8.4 share the identical 27-live / 18-dead variable set), and whether the **slide layout system** is available (幻灯片版式: 支持/不支持). On drift it lists missing live variables; treat that as a signal to check the platform changelog or pin `@bytechain.cn/colamd@^2.8.4`.
 
 ## Options
 
@@ -117,7 +117,7 @@ colamd-themes check-pdf <file.pdf> [-d <deck.md>]
 | `-d, --themes-dir` | Themes directory (default: `themes/`) |
 | `-c, --color-system` | Force a color system |
 | `-A, --auto-match` | Auto-match a color system from the extracted palette |
-| `--force` | Write the theme even when the generated CSS fails the 2.8.3 contract (MUST/MUST_NOT). The generator throws `ThemeContractError` by default; legitimate paradigm deviations (e.g. contrast boundary) can be force-written after human confirmation |
+| `--force` | Write the theme even when the generated CSS fails the 2.8.4 contract (MUST/MUST_NOT). The generator throws `ThemeContractError` by default; legitimate paradigm deviations (e.g. contrast boundary) can be force-written after human confirmation |
 | `--ppt [style]` | Also emit PPT `--slide-*` tokens (2.7.13+ slides); optional preset `serif` (default) / `sans` / `mono`. Off by default. A valueless `--ppt` keeps the preset auto-detected by the extractor (from-html templates) |
 
 ### Export options
@@ -359,7 +359,7 @@ colamd-themes from-url <URL> -n my-brand --ppt sans   # presets: serif | sans | 
 
 - serif = 上游杂志衬线默认；sans = Notion 气质（无衬线、居中封面）；mono = Writer 气质（等宽标题）。品牌层只派生 `--slide-title-font` / `--slide-mono` / `--slide-title-weight`，版式字号阶梯保持上游默认。
 - **v0.6.1 全量版式令牌**：`from-html` 模板来源提供设计提示（`--sz-*` 字号阶梯 + template.json 的 mood/density/formality/scheme）时，生成 **24 个按页类型定制的令牌**——封面/章节/收页字号阶梯取自模板 display/body 比例，页标题 / KPI / 引言 / kicker / chrome / 页边距按气质（bold/quiet/tech）与密度调校；`--ppt` 不带值时信任按 display 字体自动判定的预设。无设计提示的主题保持仅品牌层输出（向后兼容）。
-- 自定义主题 CSS 在 slides.css 之后加载，`:root` 同权重后到先赢；不要写 `body.theme-custom`（文档契约死选择器）。**2.8.3 令牌清单 31 个**（与 2.8.0 相同；新增 `--slide-body-size` `--slide-chrome-pad-y` `--slide-chrome-logo-h` `--slide-foot-pad-y` `--slide-img-max-h` `--slide-figure-max-h`，移除 `--slide-page-top-pad-print`）；其中视口派生的 8 个令牌在导出时被平台按纸面（1920×1080 设计空间）钉成固定 px，主题对这些令牌的覆盖只在放映视图生效，纸面恒为上游值。
+- 自定义主题 CSS 在 slides.css 之后加载，`:root` 同权重后到先赢；不要写 `body.theme-custom`（文档契约死选择器）。**2.8.4 令牌清单 31 个**（与 2.8.0 相同；新增 `--slide-body-size` `--slide-chrome-pad-y` `--slide-chrome-logo-h` `--slide-foot-pad-y` `--slide-img-max-h` `--slide-figure-max-h`，移除 `--slide-page-top-pad-print`）；其中视口派生的 8 个令牌在导出时被平台按纸面（1920×1080 设计空间）钉成固定 px，主题对这些令牌的覆盖只在放映视图生效，纸面恒为上游值。
 - 手写主题里的幻灯片规则须遵守：**SLIDE-01** (SHOULD) 只用已知令牌；**SLIDE-02** (MUST_NOT) `.cm-md-page-*` / `.cm-md-slide-*` / `.slide-chrome|foot|ghost` 必须包裹在 `body.presenting` 或 `body.slides-printing` 作用域下（裸写污染编辑视图）；**SLIDE-03** (SHOULD) 标题字体栈含中文字族并以 generic family 结尾。
 - **标题中文回退**：`--slide-title-font` 以 `serif` 结尾时，把 `var(--font-body)` 插到第一个中文衬线族之前（例：`"DM Serif Display", var(--font-body, sans-serif), "Noto Serif SC", "Songti SC", Georgia, serif`）。中文标题跟随文档正文无衬线字体，不再命中 Noto Serif SC / Songti SC / 宋体；Latin 仍用主题 display 字体；中文衬线排在栈首的主题保持原样。DSH 渲染层会自动做同样的插入，手写主题显式写入可让应用放映与 CLI 导出保持一致。
 - 平台需 ≥ 2.7.13 才消费这些令牌（compat 行「幻灯片版式」）；旧平台下令牌惰性。文档式 `export-html` / `export-pdf` 仍是文章排版；需要真正的 16:9 幻灯片 PDF 用 `export-slides` / `ppt`（compat 行「PPT 导出」，要求 lib 暴露 `enterSlidesPrintLayout` / `exitSlidesPrintLayout` 且 ≥ 2.8.0 —— 2.8.0 起导出与放映同标度并整页 zoom 压页，旧平台会给出可操作的升级命令）。
@@ -494,9 +494,9 @@ once over every theme at the end.
 ## Architecture
 
 ```
-Source → Extractor → ThemeStyle → Color System + Pele + Validators → CSS (2.8.3 contract)
+Source → Extractor → ThemeStyle → Color System + Pele + Validators → CSS (2.8.4 contract)
 
 Markdown → Puppeteer + ColaMD renderer → HTML / PDF
 ```
 
-> Export runs the ColaMD 2.x library renderer (`@bytechain.cn/colamd@^2.8.3` ships `dist/lib/colamd-renderer.js` + `colamd.css`); the same CM6 editor as the app runs headless via Puppeteer. Theme CSS is consumed directly as `:root` declarations and `buildExportHTML({ title })` serializes only contract live variables. Generated CSS targets the 2.8.3 contract (variable set unchanged since 2.7.7, machine-readable as `themes/contract.json` in the npm package), so it carries over unchanged. Platform upgrades are handled by a compat layer (`src/compat.ts`): contract drift is reported by `validate` and non-fatally at export, and the renderer API surface is probed at init — upgrades produce actionable diagnostics, not crashes.
+> Export runs the ColaMD 2.x library renderer (`@bytechain.cn/colamd@^2.8.4` ships `dist/lib/colamd-renderer.js` + `colamd.css`); the same CM6 editor as the app runs headless via Puppeteer. The `dist/lib` entry still carries the 2.8.3 print-spacer behavior (only cover / closing pages get a spacer, and section page-start print padding is not reset), so `src/renderer.ts` installs a temporary print-time compatibility layer that resets the section padding and adds the 2.8.4 per-page spacer, then clears it after export. Theme CSS is consumed directly as `:root` declarations and `buildExportHTML({ title })` serializes only contract live variables. Generated CSS targets the 2.8.4 contract (variable set unchanged since 2.7.7, machine-readable as `themes/contract.json` in the npm package), so it carries over unchanged. Platform upgrades are handled by a compat layer (`src/compat.ts`): contract drift is reported by `validate` and non-fatally at export, and the renderer API surface is probed at init — upgrades produce actionable diagnostics, not crashes.

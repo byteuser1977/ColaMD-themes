@@ -201,6 +201,11 @@ body.slides-printing #editor .cm-content .cm-md-page-title {
   color: var(--text-color);
   border-bottom: none;
   padding-bottom: 0;
+  /* §2.2 的文档式标题外边距会漏到幻灯片：页题行同时带 .cm-md-atxheading1/2，
+     1.6em 上距按页题字号解析（封面 8.86em ≈ 396px@28px 基准），会把整块推离
+     平台已居中的位置（封面实测偏下 300px+）。页内纵向位置交给页首安全区与
+     spacer，标题上下距只在这里声明。 */
+  margin-top: 0;
   margin-bottom: 0.45em;
   text-indent: 0;
 }

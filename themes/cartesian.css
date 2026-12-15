@@ -272,13 +272,11 @@ body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-atxheading2 {
    声部），下距 3vh 32.4px ÷72px = 0.45em；说明行 = P10 p 声部（Inter 14.4px taupe
    大写 .2em，0.55em ÷26），max-width 40em。P4 左栏正文并入同一 lead 声部，右栏
    bar chart 无行内挂点未复刻；P10 的 geo-ring 同心环、contact 行未复刻。
-   ⚠️ 纵向居中：平台 2.8.0 的纸面 spacer 只居中 cover/closing（上游 section 自
-   2026-11-27 起也是顶对齐），给 section 垫 !important 上距会违反契约、只给一侧
-   加又会与另一侧分裂（陷阱 §6-18）。故纵向不依赖容器 flex，用两侧同值的固定
-   上距 300px（纸面 1080px 设计空间，不随 vh 缩放；放映窗口接近 1080p 时同值）
-   近似模板的整页垂直居中——300px = 目标块顶 446px − 页顶安全区 117px（P10 内容
-   块约 220px、居中于 1080），只调位置不调字号，超长 section 页由平台整页 zoom
-   兜底。横向居中两侧一致。 */
+   纵向居中：2.8.4 起纸面与放映同一观感——放映 section 由上游容器级 flex 居中，
+   导出由 slides-export.ts 给每一页撑（纸高 − 内容高）/2 的 spacer（2.8.3 及更早
+   只居中 cover/closing，主题那时垫的 300px 固定上距会叠在 spacer 上把整块压偏，
+   2026-12 升级时删除）。只调位置不调字号，超长 section 页由平台整页 zoom 兜底。
+   横向居中两侧一致。 */
 body.presenting #editor[data-slide-layout='section'] .cm-content {
   text-align: center;                         /* P10 text-align center */
 }
@@ -286,7 +284,6 @@ body.presenting #editor .cm-content .cm-md-slide-section.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-section.cm-md-page-title {
   font-size: var(--slide-section-title-size);
   line-height: 1.1;
-  margin-top: 300px;                          /* 近似 P10 整页居中（两侧同值，见 1.6.2b 注释） */
   margin-bottom: 0.45em;                      /* P10 h1 下距 3vh 32.4px ÷72px */
   max-width: 18em;                            /* 上游 section 的 14em 窄栏会左偏 */
   margin-left: auto;
@@ -316,8 +313,10 @@ body.slides-printing #editor .cm-content .cm-md-slide-section {
    放映 = 导出完全一致）：
      ① 左题右列网格——模板 .content 是 grid 1fr 1fr（左栏 label+h2+说明、
         右栏列表），列表行在全宽下呈现；要真网格请手动改用 two-col 版式；
-     ② 整页垂直居中——平台导出 spacer 仅覆盖 CENTERED_LAYOUTS（cover/section/
-        closing），agenda 在导出侧顶对齐，放映随之顶对齐；
+     ② 整页垂直居中——放映只对容器级 page（cover/section/chapter/
+        statement/closing/two-col）做 flex 居中，agenda 放映顶对齐；导出 2.8.4
+        起给每一页撑 spacer，纸面居中——两侧不同构，属上游版式分层，不再用固定
+        px 伪造（陷阱 §6-18）；
      ③ 序号 01 式补零——listmark 文本由 markdown 序号决定，CSS 无法 zero-pad。 */
 body.presenting #editor .cm-content .cm-md-slide-agenda.cm-md-page-title,
 body.slides-printing #editor .cm-content .cm-md-slide-agenda.cm-md-page-title {
@@ -352,10 +351,10 @@ body.slides-printing #editor .cm-content .cm-md-slide-agenda .cm-md-strong {
 }
 
 /* 1.6.4 quote · P3（statement）：整页双向居中声明页。模板 .slide-statement 是
-   flex column 双向居中 + text-align center；上游只给 cover/section/closing/two-col
-   配容器级 flex，quote 没配——主题补齐（否则 justify-content 是死代码，放映
-   实际顶对齐）。导出 spacer 仅覆盖 CENTERED_LAYOUTS（cover/section/closing），
-   quote 在纸面顶对齐——用户决策保留（2026-11-28）：放映居中、导出顶对齐。
+   flex column 双向居中 + text-align center；上游只给 cover/section/chapter/
+   statement/closing/two-col 配容器级 flex，quote 没配——主题补齐（否则
+   justify-content 是死代码，放映实际顶对齐）。导出 2.8.4 起每页撑 spacer，
+   纸面同样垂直居中，两侧在纵向也一致了（2.8.3 及更早是放映居中、导出顶对齐）。
    引用主体 48px Playfair 400 正体墨色、无轨无底（模板无左轨无面板）、
    max-width 24em（.content max-width 60vw @1920）；
    quote-mark 80px 发丝线色 .5 透明度（::before 继承引用行 1.85em 缩放 →
@@ -374,8 +373,9 @@ body.presenting #editor[data-slide-layout='quote'] .cm-content {
 body.slides-printing #editor .cm-content .cm-md-slide-quote {
   text-align: center;                         /* 导出无容器级 flex，行级补齐横向居中 */
 }
-/* 容器级 flex 居中的页，页首安全区交还布局（对齐上游 cover/section/closing
-   的处理）：指令行 display:none、page-start 上内距归零；导出顶对齐页保留安全区。 */
+/* 容器级 flex 居中的页（cover/section/chapter/statement/closing/quote），页首
+   安全区交还布局：指令行 display:none、page-start 上内距归零；导出侧上游只对
+   cover/section/closing 归零（其他页保留安全区，spacer 已把整块居中）。 */
 body.presenting #editor .cm-content .cm-md-slide-directive {
   display: none;
 }
@@ -433,7 +433,8 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote + .
    占满版心（压掉上游 70% 居中窄档），高度上限 --slide-figure-max-h 75vh；
    图表声部由 Pele 承接模板 chart 约定（ink 主系列、taupe 网格线、零圆角，
    见 1.4）。figure←P7 line chart；P4 bar chart 已归 section（图表无行内挂点）。
-   整页垂直居中导出 spacer 不覆盖（figure ∉ CENTERED_LAYOUTS），双作用域顶对齐备案。 */
+   整页垂直居中：figure 不在放映的容器级居中名单里（顶对齐），导出 2.8.4 起每页
+   撑 spacer（纸面居中）——双作用域只在字号/横向对齐上同构。 */
 body.presenting #editor .cm-content .cm-md-slide-figure.cm-md-page-lead,
 body.slides-printing #editor .cm-content .cm-md-slide-figure.cm-md-page-lead {
   max-width: 25vw;                            /* header 右侧说明 max-width 25vw */
@@ -462,7 +463,8 @@ body.slides-printing #editor .cm-content .cm-md-slide-figure .cm-md-image {
    19.2px 墨色（h4 下距 0.5vh 5.4px ÷19.2px = 0.28em），角色 12.8px taupe 大写
    .08em（1px ÷13px）。四列 21.7% 等分 + 4.35% 列距铺满版心（模板 12vw 列宽聚中
    排布需容器级居中，导出行级流式无容器——铺满式两侧同构；3/5+ 项折行靠左备案）；
-   整页垂直居中导出 spacer 不覆盖（kpi ∉ CENTERED_LAYOUTS），双作用域顶对齐备案。 */
+   整页垂直居中：kpi 不在放映的容器级居中名单里（顶对齐），导出 2.8.4 起每页
+   撑 spacer（纸面居中）。 */
 body.presenting #editor .cm-content .cm-md-slide-kpi.cm-md-li,
 body.slides-printing #editor .cm-content .cm-md-slide-kpi.cm-md-li {
   counter-increment: kpi-item;
@@ -651,7 +653,8 @@ body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-strong {
    模板 year 12px ÷13.6px = 0.88em、下距 1vh 10.8px ÷12px = 0.9em）；列题 Playfair
    400 19.2px 墨色——压掉上游胶囊画法（display/border/padding/背景全量复位）；
    文 13.6px。steps 契约 3-5 项：4 项精确铺满，3 项顶线 75%、5 项折行——备案。
-   整页垂直居中导出 spacer 不覆盖（steps ∉ CENTERED_LAYOUTS），双作用域顶对齐。 */
+   整页垂直居中：steps 不在放映的容器级居中名单里（顶对齐），导出 2.8.4 起每页
+   撑 spacer（纸面居中）。 */
 body.presenting #editor .cm-content .cm-md-slide-steps.cm-md-li,
 body.slides-printing #editor .cm-content .cm-md-slide-steps.cm-md-li {
   display: inline-block;
@@ -703,7 +706,8 @@ body.slides-printing #editor .cm-content .cm-md-slide-steps .cm-md-strong {
    故未采用，记为已知缺口。 */
 
 /* 1.6.11 closing · 未被用户映射点名（P10 已归 section）——保留 P10 同形镜像：
-   整页居中（closing ∈ CENTERED_LAYOUTS，导出 spacer 与放映 flex 双侧垂直居中）；
+   整页居中：closing 在放映的容器级居中名单里，导出 2.8.4 起每页 spacer 同样
+   垂直居中，两侧同构；
    h1 72px、下距 3vh 32.4px ÷72px = 0.45em；落款声部按模板 .slide-closing p 覆盖
    全部非清单段落（含 contact 行，14.4px taupe 大写 .2em，段距 4vh 43.2px ÷14.3px
    = 3em）；清单行（若有）留上游 ▸ 声部；geo-ring 同心环未复刻。 */

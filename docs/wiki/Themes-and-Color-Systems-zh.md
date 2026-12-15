@@ -28,7 +28,7 @@ word-contract
 
 目录中还包含 `template.css`（编写脚手架）与 `dashi-theme01-replica.css` / `dashi-theme03-replica.css`（未列入画廊的本地复刻研究）。
 
-57 套画廊主题均通过 2.8.3 契约的 `cthemes validate`。上述脚手架与本地复刻研究不在画廊范围内，也不包含在这一结论中。
+57 套画廊主题均通过 2.8.4 契约的 `cthemes validate`。上述脚手架与本地复刻研究不在画廊范围内，也不包含在这一结论中。
 
 ## ColaMD 内置主题
 

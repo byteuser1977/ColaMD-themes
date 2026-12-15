@@ -28,7 +28,7 @@ word-contract
 
 The directory also contains `template.css` (the authoring scaffold) and `dashi-theme01-replica.css` / `dashi-theme03-replica.css` (local replication studies not listed in the gallery).
 
-The 57 gallery themes pass `cthemes validate` against the 2.8.3 contract. The scaffold and local replication studies listed above are outside the gallery and are not covered by that statement.
+The 57 gallery themes pass `cthemes validate` against the 2.8.4 contract. The scaffold and local replication studies listed above are outside the gallery and are not covered by that statement.
 
 ## ColaMD built-in themes
 

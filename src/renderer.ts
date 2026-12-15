@@ -4,7 +4,7 @@
  * Uses the @bytechain.cn/colamd 2.x library build (dist/lib/colamd-renderer.js +
  * colamd.css, requires ≥2.7.8-rc.2) to create a headless editor, apply themes,
  * render mermaid/math, and export standalone HTML or PDF. Theme CSS targets the
- * ColaMD 2.8.3 contract (machine-readable as themes/contract.json in the
+ * ColaMD 2.8.4 contract (machine-readable as themes/contract.json in the
  * npm package) and is consumed directly as `:root` declarations.
  *
  * Architecture:
@@ -21,6 +21,18 @@ import { readFileSync, existsSync, createReadStream } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatColamdCompat, getColamdCompat, MIN_RENDERER_VERSION, REQUIRED_RENDERER_API, REQUIRED_SLIDES_API, SLIDES_EXPORT_MIN_VERSION, SUPPORTED_CONTRACT } from "./compat.js";
+
+/**
+ * Compatibility shims for the 2.8.4 published lib entry. The app renderer
+ * centers every slide sheet with a per-page `::before` spacer and zeroes the
+ * section page-start safety padding, but the published `dist/lib` bundle still
+ * only spaces cover/closing and keeps the generic section padding. Keep the
+ * CLI on the 2.8.4 paper model by installing those missing pieces here.
+ */
+const SLIDE_PRINT_BASE_STYLE_ID = "colamd-themes-slide-print-base";
+const SLIDE_CENTER_SHIM_STYLE_ID = "colamd-themes-slide-center";
+const SLIDE_PAGE_HEIGHT_PX = 1080;
+const SLIDE_PAGE_SAFETY_PX = 4;
 
 // ── Types ──
 
@@ -409,6 +421,107 @@ export class ColamdRenderer {
   }
 
   /**
+   * Mirror the 2.8.4 app stylesheet's print-only section rule. The published
+   * lib CSS still leaves the generic page-start safety padding on section
+   * pages, which would be measured as content before the centering spacer is
+   * added. Install this before `enterSlidesPrintLayout()` so the platform's
+   * own zoom measurement matches 2.8.4.
+   */
+  private async installSlidePrintBaseCSS(): Promise<void> {
+    if (!this.page) return;
+    await this.page.evaluate((styleId: string) => {
+      document.getElementById(styleId)?.remove();
+      const style = document.createElement("style");
+      style.id = styleId;
+      style.textContent =
+        "body.slides-printing #editor .cm-md-slide-section.cm-md-page-start { padding-top: 0 !important; }";
+      document.head.appendChild(style);
+    }, SLIDE_PRINT_BASE_STYLE_ID);
+  }
+
+  /**
+   * Mirror the 2.8.4 app bundle's per-page centering spacer. Measure after
+   * `enterSlidesPrintLayout()` with the platform's formula — target paper
+   * height minus its safety margin, half of the remaining space — and leave
+   * pages the platform already spaced (cover / closing) untouched.
+   */
+  private async applySlidePageCentering(): Promise<void> {
+    if (!this.page) return;
+    await this.page.evaluate(
+      (styleId: string, pageHeight: number, safety: number) => {
+        document.getElementById(styleId)?.remove();
+        const root = document.querySelector("#editor .cm-content");
+        if (!root) return;
+
+        const pagePattern = /(?:^|\s)cm-md-page-(\d+)(?:\s|$)/;
+        const pageNumbers = new Set<number>();
+        for (const el of Array.from(root.children)) {
+          const match = pagePattern.exec(el.className);
+          if (match) pageNumbers.add(Number(match[1]));
+        }
+
+        const target = pageHeight - safety;
+        const rules: string[] = [];
+
+        for (const pageNumber of pageNumbers) {
+          const first = root.querySelector(`.cm-md-page-${pageNumber}.cm-md-page-start`);
+          if (!first) continue;
+          const lines = Array.from(root.children).filter(
+            (el) =>
+              el.classList.contains(`cm-md-page-${pageNumber}`) &&
+              !el.classList.contains("cm-md-hr")
+          );
+          const last = lines[lines.length - 1];
+          if (!last) continue;
+
+          // Pages the platform already spaced would count that spacer as
+          // content if measured again; keep the platform's value.
+          const before = getComputedStyle(first, "::before");
+          if (
+            before.content !== "none" &&
+            before.content !== "normal" &&
+            before.display !== "none"
+          ) {
+            continue;
+          }
+
+          const marginTop = parseFloat(getComputedStyle(first).marginTop);
+          const used =
+            last.getBoundingClientRect().bottom -
+            first.getBoundingClientRect().top +
+            (Number.isFinite(marginTop) ? marginTop : 0);
+          const spacer = Math.max(0, Math.floor((target - used) / 2));
+          if (spacer <= 0) continue;
+          const zoom = parseFloat((getComputedStyle(first) as any).zoom);
+          const cssHeight = zoom > 0 && zoom < 1 ? spacer / zoom : spacer;
+          rules.push(
+            `body.slides-printing #editor .cm-content > .cm-md-page-${pageNumber}.cm-md-page-start::before { content: ''; display: block; height: ${cssHeight}px; }`
+          );
+        }
+
+        if (rules.length === 0) return;
+        const style = document.createElement("style");
+        style.id = styleId;
+        style.textContent = rules.join("\n");
+        document.head.appendChild(style);
+      },
+      SLIDE_CENTER_SHIM_STYLE_ID,
+      SLIDE_PAGE_HEIGHT_PX,
+      SLIDE_PAGE_SAFETY_PX
+    );
+  }
+
+  /** Remove the slide-print compatibility styles before leaving/retrying layout. */
+  private async clearSlidePrintOverrides(): Promise<void> {
+    if (!this.page) return;
+    await this.page
+      .evaluate((styleIds: string[]) => {
+        for (const styleId of styleIds) document.getElementById(styleId)?.remove();
+      }, [SLIDE_CENTER_SHIM_STYLE_ID, SLIDE_PRINT_BASE_STYLE_ID])
+      .catch(() => {});
+  }
+
+  /**
    * Render markdown to a standalone HTML document.
    */
   async render(input: RenderInput): Promise<RenderResult> {
@@ -581,65 +694,73 @@ export class ColamdRenderer {
     });
     await new Promise((r) => setTimeout(r, 300));
 
-    const sheet = await page.evaluate(() => (window as any).__colamdHandle.enterSlidesPrintLayout());
-    if (!sheet) {
-      throw new Error(
-        "这份文档没有幻灯片分页（`---`），无法按 deck 导出。先用 to-slides 生成 deck，或检查分页是否符合契约"
-      );
-    }
-
-    // The paper layout re-scales every line, so CM6's first measure inside
-    // enterSlidesPrintLayout runs against a stale height map and can keep only
-    // a prefix of the flattened document — pages past that prefix never reach
-    // the DOM and lose their sheet breaks (PDF-03 page loss). The flattened
-    // document is ~1080px per sheet (a 12-page deck is ~13000px), so re-pin the
-    // viewport to it before the measure retries below.
-    const paperHeight = (await page.evaluate(() => {
-      const root = document.querySelector("#editor .cm-content");
-      return root ? Math.ceil(root.scrollHeight) : 0;
-    })) as number;
-    if (paperHeight > 1200) {
-      await this.page!.setViewport({
-        width: 1920,
-        height: Math.min(paperHeight + 1200, 65536),
-        deviceScaleFactor: 1,
-      });
-      await new Promise((r) => setTimeout(r, 600));
-    }
-
-    const { countDeckPages } = await import("./slides-markdown.js");
-    const expectedPages = countDeckPages(input.markdown);
-    const countDomPages = () => page.evaluate(() => {
-      const root = document.querySelector("#editor .cm-content");
-      if (!root) return 0;
-      const pages = new Set();
-      for (const el of Array.from(root.children)) {
-        const m = /(?:^|\s)cm-md-page-(\d+)(?:\s|$)/.exec(el.className);
-        if (m) pages.add(m[1]);
-      }
-      return pages.size;
-    }) as Promise<number>;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if ((await countDomPages()) >= expectedPages) break;
-      await page.evaluate(() => {
-        const view = (window as any).__getView();
-        if (view) {
-          view.viewState.printing = true;
-          view.measure();
-        }
-      });
-      await new Promise((r) => setTimeout(r, 300));
-      if ((await countDomPages()) >= expectedPages) break;
-      await page.evaluate(() => (window as any).__colamdHandle.exitSlidesPrintLayout());
-      const reentered = await page.evaluate(() => (window as any).__colamdHandle.enterSlidesPrintLayout());
-      if (!reentered) {
-        // 布局丢了还继续 page.pdf() 只会产出错误纸型/页数，PDF-03 报出误导性错误。
-        throw new Error("重试期间无法重新进入幻灯片打印布局，已放弃导出");
-      }
-      await new Promise((r) => setTimeout(r, 300));
-    }
+    // Must be in place before the platform measures the paper: 2.8.4 zeroes
+    // the section page-start padding, the published lib CSS does not.
+    await this.installSlidePrintBaseCSS();
 
     try {
+      const sheet = await page.evaluate(() => (window as any).__colamdHandle.enterSlidesPrintLayout());
+      if (!sheet) {
+        throw new Error(
+          "这份文档没有幻灯片分页（`---`），无法按 deck 导出。先用 to-slides 生成 deck，或检查分页是否符合契约"
+        );
+      }
+
+      // The paper layout re-scales every line, so CM6's first measure inside
+      // enterSlidesPrintLayout runs against a stale height map and can keep only
+      // a prefix of the flattened document — pages past that prefix never reach
+      // the DOM and lose their sheet breaks (PDF-03 page loss). The flattened
+      // document is ~1080px per sheet (a 12-page deck is ~13000px), so re-pin the
+      // viewport to it before the measure retries below.
+      const paperHeight = (await page.evaluate(() => {
+        const root = document.querySelector("#editor .cm-content");
+        return root ? Math.ceil(root.scrollHeight) : 0;
+      })) as number;
+      if (paperHeight > 1200) {
+        await this.page!.setViewport({
+          width: 1920,
+          height: Math.min(paperHeight + 1200, 65536),
+          deviceScaleFactor: 1,
+        });
+        await new Promise((r) => setTimeout(r, 600));
+      }
+
+      const { countDeckPages } = await import("./slides-markdown.js");
+      const expectedPages = countDeckPages(input.markdown);
+      const countDomPages = () => page.evaluate(() => {
+        const root = document.querySelector("#editor .cm-content");
+        if (!root) return 0;
+        const pages = new Set();
+        for (const el of Array.from(root.children)) {
+          const m = /(?:^|\s)cm-md-page-(\d+)(?:\s|$)/.exec(el.className);
+          if (m) pages.add(m[1]);
+        }
+        return pages.size;
+      }) as Promise<number>;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if ((await countDomPages()) >= expectedPages) break;
+        await page.evaluate(() => {
+          const view = (window as any).__getView();
+          if (view) {
+            view.viewState.printing = true;
+            view.measure();
+          }
+        });
+        await new Promise((r) => setTimeout(r, 300));
+        if ((await countDomPages()) >= expectedPages) break;
+        await page.evaluate(() => (window as any).__colamdHandle.exitSlidesPrintLayout());
+        const reentered = await page.evaluate(() => (window as any).__colamdHandle.enterSlidesPrintLayout());
+        if (!reentered) {
+          // 布局丢了还继续 page.pdf() 只会产出错误纸型/页数，PDF-03 报出误导性错误。
+          throw new Error("重试期间无法重新进入幻灯片打印布局，已放弃导出");
+        }
+        await new Promise((r) => setTimeout(r, 300));
+      }
+
+      // The published 2.8.4 lib still centers only cover/closing; supplement
+      // the missing per-page spacers now that the final layout is settled.
+      await this.applySlidePageCentering();
+
       const domPages = await countDomPages();
       // No CLI-side fitting: the platform's export layout already zooms each
       // overflowing page back onto one sheet (whole-page zoom, measured on
@@ -651,6 +772,7 @@ export class ColamdRenderer {
       });
       return { buffer: Buffer.from(pdfBuffer), domPages };
     } finally {
+      await this.clearSlidePrintOverrides();
       await page
         .evaluate(() => {
           const view = (window as any).__getView?.();

@@ -35,7 +35,7 @@ The package installs two equivalent commands: `colamd-themes` and the short alia
 | `-d, --themes-dir` | Themes directory (default: `themes/`) |
 | `-c, --color-system` | Force a specific color system |
 | `-A, --auto-match` | Auto-match a color system from the extracted palette |
-| `--force` | Write the CSS even when it fails the 2.8.3 contract (MUST / MUST_NOT) |
+| `--force` | Write the CSS even when it fails the 2.8.4 contract (MUST / MUST_NOT) |
 | `--ppt [style]` | Also emit `--slide-*` tokens; optional preset `serif` (default), `sans`, `mono` |
 
 `--ppt` without a value keeps the preset auto-detected by the extractor (for `from-html` templates).

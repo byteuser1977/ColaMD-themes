@@ -35,7 +35,7 @@
 | `-d, --themes-dir` | 主题目录（默认：`themes/`） |
 | `-c, --color-system` | 强制指定色彩系统 |
 | `-A, --auto-match` | 根据提取色板自动匹配色彩系统 |
-| `--force` | 即使未通过 2.8.3 契约（MUST / MUST_NOT）也写出 CSS |
+| `--force` | 即使未通过 2.8.4 契约（MUST / MUST_NOT）也写出 CSS |
 | `--ppt [style]` | 同时生成 `--slide-*` 令牌；可选预设 `serif`（默认）、`sans`、`mono` |
 
 `--ppt` 不带值时，保留提取器自动判定的预设（用于 `from-html` 模板）。

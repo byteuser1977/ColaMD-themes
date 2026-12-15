@@ -1002,12 +1002,16 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 .ct-stage[data-flow] .cm-page .cm-content {
   line-height: 1.7;
 }
-/* cover / closing 与上游 spacer 同构整页居中；section 与普通页保持顶部对齐。 */
-.ct-stage.printing .cm-page[data-slide-layout="cover"] .cm-content,
-.ct-stage.printing .cm-page[data-slide-layout="closing"] .cm-content {
+/* 纸面居中（2.8.4 起上游 slides-export 给每一页补 (纸高 − 内容高)/2 的空白，
+   不再只居中 cover/closing）。这里沿用放映的 scroller 居中结构：内容高度回落到
+   自身高度，块流内的 margin 照常合并，与上游 spacer 的观感一致。 */
+.ct-stage.printing .cm-page .cm-scroller {
   display: flex;
-  flex-direction: column;
-  justify-content: safe center;
+  align-items: safe center;
+}
+.ct-stage.printing .cm-page .cm-content {
+  flex: 0 0 auto;
+  height: auto;
 }
 .ct-stage .cm-md-table-widget table { border-collapse: collapse; }
 /* table 版式：上游编辑面是就地编辑的 .cm-md-table-row / .cm-md-table-cell，
