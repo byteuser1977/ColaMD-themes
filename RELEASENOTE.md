@@ -1,6 +1,20 @@
 # Release Notes
 
 
+## Version 0.8.24 (2026-12-15) — dsh Peer Window Widened
+
+### Changed
+- `@deepseek-ai/dsh-skill` now covers the 0.2.0-rc → 0.4.0 window. Prerelease lines stay enumerated (`^0.2.0-rc` … `^0.3.0-rc`) because semver accepts a prerelease version only when a comparator with the same patch tuple has a prerelease tag; `>=0.2.0 <0.4.0-0` adds every stable release from 0.2.0 up to the 0.4.0 line. `0.1.x` and `0.4.0+` remain out of scope.
+- `README.md`, `README_CN.md`, `docs/wiki/DSH-Plugin-and-MCP.md` and its Chinese counterpart document the new window.
+
+### Verified
+- Semver matrix: `0.2.x-rc`, `0.3.0-rc`, stable `0.2.x` / `0.3.x` pass; `0.1.7-*`, `0.1.9`, `0.3.0-alpha.1`, `0.4.0-rc.1` and `0.4.0` fail.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.24
+```
+
 ## Version 0.8.23 (2026-12-15) — ColaMD 2.8.4 Compatibility
 
 ### Changed

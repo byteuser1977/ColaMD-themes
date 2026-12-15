@@ -66,7 +66,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 
 ## 兼容性
 
-- **可选 peer** —— `@deepseek-ai/dsh-skill` 声明为 optional peer，覆盖 0.2.x 的 release-candidate 线。dsh-market 按 DSH 运行时版本校验，独立 `npm install` 不受影响。
+- **可选 peer** —— `@deepseek-ai/dsh-skill` 声明为 optional peer，覆盖 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-rc || >=0.2.0 <0.4.0-0`；semver 预发布规则要求每个补丁元组单独一条比较符，故已发布的预发布线逐条列出，`>=0.2.0 <0.4.0-0` 兜住 0.2.0 起、0.4.0 线以下的全部稳定版）。dsh-market 按 DSH 运行时版本校验，独立 `npm install` 不受影响。
 - **只消费稳定常量** —— 运行时使用 `BUNDLED_SKILL_RANK`，对 skill 服务协议漂移以降级警告处理，不阻塞 Profile 加载。
 - **渲染器兼容** —— 同一兼容层会探测 `@bytechain.cn/colamd` 版本、`themes/contract.json` 与导出 API 面。
 
