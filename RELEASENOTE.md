@@ -1,6 +1,20 @@
 # Release Notes
 
 
+## Version 0.8.25 (2026-12-15) — 0.3.0 Alpha Accepted
+
+### Changed
+- `^0.3.0-rc` is now `^0.3.0-alpha` in the dsh peer range: one comparator covers the 0.3.0 alpha, rc and stable releases, so `0.3.0-alpha.1` sits inside the 0.2.0-rc → 0.4.0 window. The `<0.4.0-0` cap and the 0.1.x exclusion are unchanged.
+- README, README_CN and both wiki pages describe the 0.3.0 alpha/rc line.
+
+### Verified
+- Semver matrix: `0.3.0-alpha.1`, `0.3.0-rc.1/2`, `0.3.0`, `0.3.5` pass; `0.3.5-rc.1`, `0.4.0-rc.1`, `0.2.3-alpha.4` fail.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.25
+```
+
 ## Version 0.8.24 (2026-12-15) — dsh Peer Window Widened
 
 ### Changed
