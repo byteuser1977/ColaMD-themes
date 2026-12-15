@@ -5,27 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.8.25] - 2026-12-15
-
-### Changed — 0.3.0 alpha line accepted
-
-- The dsh peer comparator `^0.3.0-rc` became `^0.3.0-alpha`, which covers the whole 0.3.0 tuple (alpha, rc and stable) under semver's prerelease rule. `0.3.0-alpha.1` joins the supported 0.2.0-rc → 0.4.0 window; the `<0.4.0-0` cap and the 0.1.x exclusion are unchanged.
-- README, README_CN and both wiki pages updated to name the 0.3.0 alpha/rc line and explain that the single `^0.3.0-alpha` comparator replaces the rc-only one.
-
-### Verified
-
-- Semver matrix: `0.3.0-alpha.1`, `0.3.0-rc.1/2`, `0.3.0` and `0.3.5` pass; `0.3.5-rc.1`, `0.4.0-rc.1` and `0.2.3-alpha.4` still fail (the 0.2.x alpha lines remain unsupported by design).
-
 ## [0.8.24] - 2026-12-15
 
-### Changed — dsh peer window widened to 0.2.0-rc → `>=0.2.0 <0.4.0-0`
+### Changed — dsh peer window 0.2.0-rc → `>=0.2.0 <0.4.0-0`
 
-- `@deepseek-ai/dsh-skill` now accepts the whole 0.2.0-rc → 0.4.0 window. Every published prerelease line is still enumerated (`^0.2.0-rc` … `^0.3.0-rc`) because semver only admits a prerelease version when a comparator with the same `major.minor.patch` tuple carries a prerelease tag; `>=0.2.0 <0.4.0-0` then admits every stable release from 0.2.0 up to (excluding) the 0.4.0 line. `0.1.x` and `0.4.0+` remain out of scope.
-- `README.md`, `README_CN.md` and both wiki pages describe the new window and why the rc comparator list cannot be collapsed into a single `<0.4.0-0` bound.
+- `@deepseek-ai/dsh-skill` now accepts the whole 0.2.0-rc → 0.4.0 window. Prerelease lines stay enumerated (`^0.2.0-rc` … `^0.2.9-rc`, plus `^0.3.0-alpha`, which covers the 0.3.0 alpha, rc and stable releases) because semver only admits a prerelease version when a comparator with the same `major.minor.patch` tuple carries a prerelease tag; `>=0.2.0 <0.4.0-0` then admits every stable release from 0.2.0 up to (excluding) the 0.4.0 line. `0.1.x` and `0.4.0+` remain out of scope.
+- `README.md`, `README_CN.md` and both wiki pages describe the new window and why the prerelease comparator list cannot be collapsed into a single `<0.4.0-0` bound.
 
 ### Verified
 
-- Semver matrix over the published host versions: `0.2.0-rc.1` … `0.2.3` rc lines, `0.3.0-rc.1/2`, and stable `0.2.x` / `0.3.x` pass; `0.1.7-alpha.2`, `0.1.7-rc.2`, `0.1.9`, `0.3.0-alpha.1`, `0.4.0-rc.1` and `0.4.0` fail.
+- Semver matrix: `0.2.0-rc.1` … `0.2.9-rc`, `0.3.0-alpha.1`, `0.3.0-rc.1/2`, `0.3.0` and `0.3.5` pass; `0.1.7-alpha.2`, `0.1.7-rc.2`, `0.1.9`, `0.3.5-rc.1`, `0.4.0-rc.1` and `0.4.0` fail (the 0.2.x alpha lines remain unsupported by design).
 
 ## [0.8.23] - 2026-12-15
 

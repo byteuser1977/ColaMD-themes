@@ -1,28 +1,14 @@
 # Release Notes
 
 
-## Version 0.8.25 (2026-12-15) — 0.3.0 Alpha Accepted
-
-### Changed
-- `^0.3.0-rc` is now `^0.3.0-alpha` in the dsh peer range: one comparator covers the 0.3.0 alpha, rc and stable releases, so `0.3.0-alpha.1` sits inside the 0.2.0-rc → 0.4.0 window. The `<0.4.0-0` cap and the 0.1.x exclusion are unchanged.
-- README, README_CN and both wiki pages describe the 0.3.0 alpha/rc line.
-
-### Verified
-- Semver matrix: `0.3.0-alpha.1`, `0.3.0-rc.1/2`, `0.3.0`, `0.3.5` pass; `0.3.5-rc.1`, `0.4.0-rc.1`, `0.2.3-alpha.4` fail.
-
-### Install
-```bash
-npm install @bytechain.cn/colamd-themes@0.8.25
-```
-
 ## Version 0.8.24 (2026-12-15) — dsh Peer Window Widened
 
 ### Changed
-- `@deepseek-ai/dsh-skill` now covers the 0.2.0-rc → 0.4.0 window. Prerelease lines stay enumerated (`^0.2.0-rc` … `^0.3.0-rc`) because semver accepts a prerelease version only when a comparator with the same patch tuple has a prerelease tag; `>=0.2.0 <0.4.0-0` adds every stable release from 0.2.0 up to the 0.4.0 line. `0.1.x` and `0.4.0+` remain out of scope.
+- `@deepseek-ai/dsh-skill` now covers the 0.2.0-rc → 0.4.0 window. Prerelease lines stay enumerated (`^0.2.0-rc` … `^0.2.9-rc`, plus `^0.3.0-alpha`, which spans the 0.3.0 alpha, rc and stable releases) because semver accepts a prerelease version only when a comparator with the same patch tuple has a prerelease tag; `>=0.2.0 <0.4.0-0` adds every stable release from 0.2.0 up to the 0.4.0 line. `0.1.x` and `0.4.0+` remain out of scope.
 - `README.md`, `README_CN.md`, `docs/wiki/DSH-Plugin-and-MCP.md` and its Chinese counterpart document the new window.
 
 ### Verified
-- Semver matrix: `0.2.x-rc`, `0.3.0-rc`, stable `0.2.x` / `0.3.x` pass; `0.1.7-*`, `0.1.9`, `0.3.0-alpha.1`, `0.4.0-rc.1` and `0.4.0` fail.
+- Semver matrix: `0.2.x-rc`, `0.3.0-alpha.1`, `0.3.0-rc`, stable `0.2.x` / `0.3.x` pass; `0.1.7-*`, `0.1.9`, `0.3.5-rc.1`, `0.4.0-rc.1` and `0.4.0` fail.
 
 ### Install
 ```bash
