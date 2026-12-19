@@ -13,7 +13,8 @@
   "author": "byteuser1977",
   "license": "MIT",
   "engines": {
-    "node": ">=18"
+    "node": ">=18",
+    "dsh": ">=0.2.0-rc <0.4.0-0"
   },
   "publishConfig": {
     "access": "public"
