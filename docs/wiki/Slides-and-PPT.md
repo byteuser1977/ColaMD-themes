@@ -230,7 +230,7 @@ Do not add the old export-only calibration block (1280×720 at 24px divided by 3
 
 ## Slide styling
 
-- `--slide-*` tokens are a parallel family; the 2.8.4 inventory is 31 tokens. See [Theme Contract](Theme-Contract).
+- `--slide-*` tokens are a parallel family; the 2.8.5 inventory is 31 tokens. See [Theme Contract](Theme-Contract).
 - Theme rules for slide DOM must be scoped under `body.presenting` or `body.slides-printing`.
 - As an authoring convention, a `--slide-title-font` stack ending in `serif` may insert `var(--font-body)` before the first CJK serif family. Current CLI export and DSH preview preserve the declared stack without inserting it.
 

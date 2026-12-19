@@ -229,7 +229,7 @@ const program = new Command();
 
 program
   .name("colamd-themes")
-  .description("ColaMD Theme Development Tool — extract formatting and generate 2.8.4-contract CSS themes")
+  .description("ColaMD Theme Development Tool — extract formatting and generate 2.8.5-contract CSS themes")
   .version(getPackageVersion());
 
 // Shown on every `--help`; subcommands inherit it from the program.
@@ -247,7 +247,7 @@ function addExtractOptions(cmd: Command): Command {
     .option("-d, --themes-dir <dir>", "Themes directory", "themes")
     .option("-c, --color-system <id>", "Force a color system (use `color-systems` to list)")
     .option("-A, --auto-match", "Auto-match a color system from the extracted palette")
-    .option("--force", "Write the theme even when the generated CSS fails the 2.8.4 contract")
+    .option("--force", "Write the theme even when the generated CSS fails the 2.8.5 contract")
     .option("--ppt [style]", "Also emit PPT --slide-* tokens (ColaMD 2.7.13+ slides); optional preset: serif|sans|mono");
 }
 
@@ -291,7 +291,7 @@ async function runExtraction(
       style.colorSystemId = cs.id;
     }
     if (options.autoMatch) style.colorSystemId = "";
-    spinner.setText("Generating CSS (2.8.4 contract)...");
+    spinner.setText("Generating CSS (2.8.5 contract)...");
     const outputPath = writeThemeFile(style, options.output || options.themesDir, {
       allowContractIssues: Boolean(options.force),
     });
@@ -481,7 +481,7 @@ program
           summary: "当前 @bytechain.cn/colamd 不支持幻灯片 PDF 导出",
           details: [
             `  ${formatColamdCompat(compat)}`,
-            `  修复: npm install @bytechain.cn/colamd@^${compat.version ?? "2.8.4"}（需 lib 暴露 enterSlidesPrintLayout/exitSlidesPrintLayout）`,
+            `  修复: npm install @bytechain.cn/colamd@^${compat.version ?? "2.8.5"}（需 lib 暴露 enterSlidesPrintLayout/exitSlidesPrintLayout）`,
           ],
           data: { ok: false, markdown: mdPath, error: "slides-export-unsupported", compat: formatColamdCompat(compat) },
           exitCode: 1,
@@ -615,7 +615,7 @@ program
 // ── validate ──
 program
   .command("validate")
-  .description("Validate a theme CSS (2.8.4 contract + slide tokens) or slides markdown (directive + content contract)")
+  .description("Validate a theme CSS (2.8.5 contract + slide tokens) or slides markdown (directive + content contract)")
   .argument("<file>", "Path to a .css theme file or a .md slides file")
   .option("--json", "Print a one-line JSON result")
   .option("--verbose", "Print the full validation report")
@@ -684,7 +684,7 @@ program
     const compatLine = formatColamdCompat(compat);
 
     if (options.verbose && !options.json) {
-      console.log(chalk.bold("CSS contract (ColaMD 2.8.4):"));
+      console.log(chalk.bold("CSS contract (ColaMD 2.8.5):"));
       console.log(cssIssues.filter((i) => !waivers.has(i.ruleId)).length === 0 ? chalk.green("  ✔ :root 根块与选择器契约通过") : summarizeIssues(cssIssues.filter((i) => !waivers.has(i.ruleId))));
       console.log(compat.status === "exact" ? chalk.dim(`  平台兼容: ${compatLine}`) : chalk.yellow(`  平台兼容: ${compatLine}`));
       if (waived.length > 0) console.log(chalk.dim(`  已备案豁免: ${waived.join(", ")}（文件头 colamd-allow）`));

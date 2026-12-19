@@ -2,7 +2,7 @@
  * Platform compatibility layer — decouples this package from the exact
  * @bytechain.cn/colamd (ColaMD-extend) version installed at runtime.
  *
- * The theme pipeline targets the 2.8.4 contract, but the platform keeps
+ * The theme pipeline targets the 2.8.5 contract, but the platform keeps
  * moving (2.7.x stable lines auto-upgrade through the caret range; future
  * minor/prerelease lines may rename APIs or evolve the CSS contract). This
  * module answers two questions at runtime instead of failing cryptically:
@@ -24,18 +24,20 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 /** Contract version this package's themes and validators are written against. */
-export const SUPPORTED_CONTRACT = "2.8.4";
+export const SUPPORTED_CONTRACT = "2.8.5";
 
 /**
- * Contracts we accept as "exact". 2.8.0 → 2.8.4 ship the same live/dead
+ * Contracts we accept as "exact". 2.8.0 → 2.8.5 ship the same live/dead
  * variable set as the 2.7.13 anchor (27 live / 18 dead variables unchanged) —
  * 2.8.0 refactored the slide PDF export (1920×1080 paper, per-page zoom fit),
  * 2.8.2 kept the token surface, 2.8.3 added four slide layouts
- * (chapter / statement / stat / table) plus the 78 editor hooks, and 2.8.4
- * bumped the contract version (same variables, same 31 slide tokens). Note
- * that the published 2.8.4 package's dist/lib entry still carries the 2.8.3
- * slide print behavior (only cover / closing pages get a spacer, and section
- * page-start print padding is not reset); renderer.ts installs a temporary
+ * (chapter / statement / stat / table) plus the 78 editor hooks, 2.8.4
+ * bumped the contract version (same variables, same 31 slide tokens), and
+ * 2.8.5 bumped it again with the same surface (editor-side fixes only, no
+ * slides.css change). Note that the published 2.8.4 package's dist/lib entry
+ * still carries the 2.8.3 slide print behavior (only cover / closing pages
+ * get a spacer, and section page-start print padding is not reset); 2.8.5
+ * builds from the same renderer source, so renderer.ts keeps its temporary
  * print-time compatibility layer for that. A theme authorised on 2.8.0
  * therefore runs on every later patch without a drift warning.
  * Historical note: the published 2.8.3 tarball still carries a 2.8.1
@@ -47,6 +49,7 @@ export const SUPPORTED_CONTRACTS: readonly string[] = Object.freeze([
   "2.8.2",
   "2.8.3",
   "2.8.4",
+  "2.8.5",
 ]);
 
 /** Minimum platform version with the slide layout system (2.7.13-rc.1+). */
@@ -107,7 +110,7 @@ export interface ColamdCompat {
   slidesExportSupported: boolean;
 }
 
-/** Live variables our themes must be able to set (frozen 2.8.4 anchor; same set as 2.8.3). */
+/** Live variables our themes must be able to set (frozen 2.8.5 anchor; same set as 2.8.3). */
 const SUPPORTED_LIVE_VARIABLES: readonly string[] = Object.freeze([
   "--bg-color", "--text-color", "--text-secondary", "--text-muted",
   "--border-color", "--link-color", "--code-bg", "--code-block-bg",

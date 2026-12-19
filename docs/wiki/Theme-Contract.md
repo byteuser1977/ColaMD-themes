@@ -2,7 +2,7 @@
 
 # Theme Contract
 
-A ColaMD theme is a CSS file consumed as `:root` custom properties by the 2.x renderer. The current anchor is **2.8.4**. Versions 2.8.0–2.8.4 share the same variable set: **27 live variables** (18 document variables + 9 Pele diagram variables) plus a fixed set of dead variables that the validator rejects.
+A ColaMD theme is a CSS file consumed as `:root` custom properties by the 2.x renderer. The current anchor is **2.8.5**. Versions 2.8.0–2.8.5 share the same variable set: **27 live variables** (18 document variables + 9 Pele diagram variables) plus a fixed set of dead variables that the validator rejects.
 
 ## Structural rules
 
@@ -113,7 +113,7 @@ Mermaid `themeVariables` / `classDef` presets are also gone. Never write them in
 
 ## Slide tokens (`--slide-*`)
 
-Slide tokens are a parallel family consumed only by the presenting and print-slide scopes. The 2.8.4 inventory is **31 tokens**:
+Slide tokens are a parallel family consumed only by the presenting and print-slide scopes. The 2.8.5 inventory is **31 tokens**:
 
 ```text
 --slide-serif                     --slide-mono
@@ -178,9 +178,9 @@ Only `SL-*`, `CR-*`, and `NT-*` identity families are waivable. `CSS-*`, `SLIDE-
 
 ## Platform compatibility
 
-- Recommended renderer: `@bytechain.cn/colamd@^2.8.4`. The compatibility layer accepts renderer versions 2.8.0–2.8.4 and treats 2.8.4 as the contract anchor.
+- Recommended renderer: `@bytechain.cn/colamd@^2.8.5`. The compatibility layer accepts renderer versions 2.8.0–2.8.5 and treats 2.8.5 as the contract anchor.
 - `validate` reports the installed version, whether `themes/contract.json` matches the anchor, and whether slide layouts are supported.
-- On drift, the report lists missing live variables. Pin `@bytechain.cn/colamd@^2.8.4` or check the platform changelog.
+- On drift, the report lists missing live variables. Pin `@bytechain.cn/colamd@^2.8.5` or check the platform changelog.
 - The renderer API is probed at export: `applyTheme`, `setMarkdown`, `ensureAllPluginsRendered`, `buildExportHTML`.
 
 ---

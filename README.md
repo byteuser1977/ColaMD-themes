@@ -123,7 +123,7 @@ After installation, open a `.md` file and run **ColaView MD: Show Preview** from
 
 - **`ppt <input>`** — one-shot: markdown → deck markdown → contract check → **16:9 slide PDF** → PDF-01…06 content check. Stops on the first failure with an actionable reason; `--md-only` stops after the deck
 - **`export-slides <deck.md>`** — print an existing deck on the platform's slide sheets (deck chrome, hero centering, page breaks) at 1440×810pt (a 1920×1080 design space, same scale as presenting since 2.8.0). Pages that would overflow are scaled back onto one sheet by the platform's whole-page zoom, so PDF page count always equals deck page count
-- Requires `@bytechain.cn/colamd@^2.8.4` whose lib entry exposes the slide export API; older platforms fail with the exact upgrade command
+- Requires `@bytechain.cn/colamd@^2.8.5` whose lib entry exposes the slide export API; older platforms fail with the exact upgrade command
 
 ### HTML / PDF Export
 
@@ -131,7 +131,7 @@ After installation, open a `.md` file and run **ColaView MD: Show Preview** from
 - **`export-pdf`** — render Markdown to PDF via Puppeteer (Chromium); theme colors are preserved with `print-color-adjust: exact`. **Every export is content-checked afterwards (v0.6.2)** — paper size, page count, blank pages and deck chrome (PDF-01…06) — and a standalone `check-pdf` command inspects any existing PDF; slide decks enforce 16:9 paper (1440×810pt) and deck-page-count parity
 - **`export`** — batch export multiple files or entire directories to HTML, PDF, or both at once (`--format html,pdf` renders both artifacts in a single renderer/browser lifecycle)
 - **Token-saving exports (v0.5.8+, default on)** — when the source markdown contains no math (`$$`, `$...$`, `\(..\)`, `\begin{..}`), the inlined base64 KaTeX math fonts (≈96% of the embedded CSS) are stripped from the export artifact, shrinking a typical export from ~1.5 MB (~400k tokens) to ~57 KB (~15k tokens) — ideal when an AI/LLM agent reads the output back. Math documents keep their fonts automatically; `--keep-fonts` forces full font embedding. Money mentions like `$1.5M` are correctly ignored by the math detector
-- Powered by `@bytechain.cn/colamd/renderer` (2.x library build, requires `@bytechain.cn/colamd@^2.8.4`) — the same CM6 editor as the app runs headless via Puppeteer. Theme CSS is consumed directly as `:root` declarations, `buildExportHTML({ title })` serializes only contract live variables, and mermaid diagrams (Pele SVG) / KaTeX math stay fully rendered offline. Built-in theme names resolve their local contract CSS first. Generated themes target the **2.8.4 contract** (variable set unchanged since 2.7.7), so they carry over unchanged.
+- Powered by `@bytechain.cn/colamd/renderer` (2.x library build, requires `@bytechain.cn/colamd@^2.8.5`) — the same CM6 editor as the app runs headless via Puppeteer. Theme CSS is consumed directly as `:root` declarations, `buildExportHTML({ title })` serializes only contract live variables, and mermaid diagrams (Pele SVG) / KaTeX math stay fully rendered offline. Built-in theme names resolve their local contract CSS first. Generated themes target the **2.8.5 contract** (variable set unchanged since 2.7.7), so they carry over unchanged.
 
 ### Theme Management
 

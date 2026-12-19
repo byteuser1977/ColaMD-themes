@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.25] - 2026-12-19
+
+### Changed — ColaMD 2.8.5 compatibility
+
+- `@bytechain.cn/colamd` bumped to `^2.8.5`; `src/compat.ts` now accepts contract 2.8.5 (`SUPPORTED_CONTRACT = "2.8.5"`, `SUPPORTED_CONTRACTS` adds `2.8.5`). The contract surface is unchanged from 2.8.4 — same 27 live / 18 dead variables, 78 editor hooks and 31 slide tokens — so no theme needed a CSS rewrite.
+- Upstream 2.8.5 changed no slide stylesheet: `src/templates/slides.css` stays byte-identical with upstream 2.8.5 (the repo still strips the file's first-line BOM).
+- The 2.8.5 editor changes (incremental paragraph layout, quote / list editing, table caret and bidi selection, first-paint theme boot) do not rename or remove selectors themes consume. Paragraph gaps inside quotes (`.cm-md-block-space`) now also carry `.cm-md-blockquote`, so the existing `.cm-md-blockquote` rule in `src/templates/template.css` and the themes continues the quote rail across quote gaps.
+- CLI help, MCP / DSH tool descriptions, contract messages and current wiki / skill docs now say 2.8.5; historical 2.8.3 / 2.8.4 change records are left untouched.
+
+### Verified
+
+- `npm run build` passes with `@bytechain.cn/colamd@2.8.5` installed.
+- All 60 themes validate against the 2.8.5 contract with no MUST / MUST_NOT violations; the compat line reports contract 2.8.5 as exact.
+
 ## [0.8.24] - 2026-12-15
 
 ### Changed — dsh peer window 0.2.0-rc → `>=0.2.0 <0.4.0-0`

@@ -63,7 +63,7 @@ npm ls @bytechain.cn/colamd
 | 现象 | 原因 | 修复 |
 |---|---|---|
 | `Unknown theme` | 名称既未注册也不是内置主题，且没有匹配文件 | 用 `cthemes list` 查看；注册名称或传入 `-t ./themes/x.css` |
-| 契约漂移警告 | 已安装的 `@bytechain.cn/colamd` 不在受支持的 2.8.0–2.8.4 范围内 | `npm i @bytechain.cn/colamd@^2.8.4` |
+| 契约漂移警告 | 已安装的 `@bytechain.cn/colamd` 不在受支持的 2.8.0–2.8.5 范围内 | `npm i @bytechain.cn/colamd@^2.8.5` |
 | 导出启动即失败 | 渲染器 API 缺失 | 查看兼容报告；升级渲染器 |
 | Chromium 下载失败 | 网络或代理问题 | 预装 Chromium，或配置 Puppeteer |
 | 中文使用拉丁字体回退 | 字体栈缺少中文字族 | 运行 `cthemes check-fonts <theme>`；加入 `"Noto Sans SC"` / `"PingFang SC"`，并以 generic family 结尾 |

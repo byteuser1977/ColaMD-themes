@@ -4,7 +4,7 @@
  * Uses the @bytechain.cn/colamd 2.x library build (dist/lib/colamd-renderer.js +
  * colamd.css, requires ≥2.7.8-rc.2) to create a headless editor, apply themes,
  * render mermaid/math, and export standalone HTML or PDF. Theme CSS targets the
- * ColaMD 2.8.4 contract (machine-readable as themes/contract.json in the
+ * ColaMD 2.8.5 contract (machine-readable as themes/contract.json in the
  * npm package) and is consumed directly as `:root` declarations.
  *
  * Architecture:
@@ -23,11 +23,11 @@ import { fileURLToPath } from "node:url";
 import { formatColamdCompat, getColamdCompat, MIN_RENDERER_VERSION, REQUIRED_RENDERER_API, REQUIRED_SLIDES_API, SLIDES_EXPORT_MIN_VERSION, SUPPORTED_CONTRACT } from "./compat.js";
 
 /**
- * Compatibility shims for the 2.8.4 published lib entry. The app renderer
+ * Compatibility shims for the 2.8.4+ published lib entry. The app renderer
  * centers every slide sheet with a per-page `::before` spacer and zeroes the
  * section page-start safety padding, but the published `dist/lib` bundle still
  * only spaces cover/closing and keeps the generic section padding. Keep the
- * CLI on the 2.8.4 paper model by installing those missing pieces here.
+ * CLI on the 2.8.4+ paper model by installing those missing pieces here.
  */
 const SLIDE_PRINT_BASE_STYLE_ID = "colamd-themes-slide-print-base";
 const SLIDE_CENTER_SHIM_STYLE_ID = "colamd-themes-slide-center";
@@ -421,11 +421,11 @@ export class ColamdRenderer {
   }
 
   /**
-   * Mirror the 2.8.4 app stylesheet's print-only section rule. The published
+   * Mirror the 2.8.4+ app stylesheet's print-only section rule. The published
    * lib CSS still leaves the generic page-start safety padding on section
    * pages, which would be measured as content before the centering spacer is
    * added. Install this before `enterSlidesPrintLayout()` so the platform's
-   * own zoom measurement matches 2.8.4.
+   * own zoom measurement matches 2.8.4+.
    */
   private async installSlidePrintBaseCSS(): Promise<void> {
     if (!this.page) return;
@@ -440,7 +440,7 @@ export class ColamdRenderer {
   }
 
   /**
-   * Mirror the 2.8.4 app bundle's per-page centering spacer. Measure after
+   * Mirror the 2.8.4+ app bundle's per-page centering spacer. Measure after
    * `enterSlidesPrintLayout()` with the platform's formula — target paper
    * height minus its safety margin, half of the remaining space — and leave
    * pages the platform already spaced (cover / closing) untouched.
@@ -694,7 +694,7 @@ export class ColamdRenderer {
     });
     await new Promise((r) => setTimeout(r, 300));
 
-    // Must be in place before the platform measures the paper: 2.8.4 zeroes
+    // Must be in place before the platform measures the paper: 2.8.4+ zeroes
     // the section page-start padding, the published lib CSS does not.
     await this.installSlidePrintBaseCSS();
 
@@ -757,7 +757,7 @@ export class ColamdRenderer {
         await new Promise((r) => setTimeout(r, 300));
       }
 
-      // The published 2.8.4 lib still centers only cover/closing; supplement
+      // The published 2.8.4+ lib still centers only cover/closing; supplement
       // the missing per-page spacers now that the final layout is settled.
       await this.applySlidePageCentering();
 

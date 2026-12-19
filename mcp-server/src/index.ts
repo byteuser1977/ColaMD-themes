@@ -104,7 +104,7 @@ const ExtractCommonOptions = {
   themesDir: z.string().optional().default("themes").describe("Themes directory"),
   colorSystem: z.string().optional().describe("Force a color system ID (use list_color_systems to see options)"),
   autoMatch: z.boolean().optional().describe("Auto-match a color system from the extracted palette"),
-  force: z.boolean().optional().describe("Write the theme even when the generated CSS fails the 2.8.4 contract (CLI --force)"),
+  force: z.boolean().optional().describe("Write the theme even when the generated CSS fails the 2.8.5 contract (CLI --force)"),
 };
 
 /**
@@ -263,7 +263,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Theme Extraction
       {
         name: "extract_from_url",
-        description: "Extract a ColaMD 2.8.4 contract theme from a web page URL. Analyzes CSS, computes color palette, generates theme CSS.",
+        description: "Extract a ColaMD 2.8.5 contract theme from a web page URL. Analyzes CSS, computes color palette, generates theme CSS.",
         inputSchema: {
           type: "object",
           properties: {
@@ -273,7 +273,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
-            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.4 contract (CLI --force)" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.5 contract (CLI --force)" },
           },
           required: ["url"],
         },
@@ -290,7 +290,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
-            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.4 contract (CLI --force)" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.5 contract (CLI --force)" },
           },
           required: ["file"],
         },
@@ -307,7 +307,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
-            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.4 contract (CLI --force)" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.5 contract (CLI --force)" },
           },
           required: ["file"],
         },
@@ -324,7 +324,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
             colorSystem: { type: "string", description: "Force a color system ID" },
             autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
-            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.4 contract (CLI --force)" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.5 contract (CLI --force)" },
           },
           required: ["source"],
         },
@@ -343,7 +343,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "validate_theme",
-        description: "Validate a theme CSS against the ColaMD 2.8.4 contract and paradigm rules (15+ design constraints). Reports contrast, palette, and structural issues.",
+        description: "Validate a theme CSS against the ColaMD 2.8.5 contract and paradigm rules (15+ design constraints). Reports contrast, palette, and structural issues.",
         inputSchema: {
           type: "object",
           properties: {
@@ -443,7 +443,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "to_slides",
         description:
-          "Convert a markdown document into slide-deck markdown only (15 ColaMD 2.8.4 layouts, auto pagination, " +
+          "Convert a markdown document into slide-deck markdown only (15 ColaMD 2.8.5 layouts, auto pagination, " +
           "content adaptation + contract self-check). Use when the deck markdown itself is the deliverable.",
         inputSchema: {
           type: "object",

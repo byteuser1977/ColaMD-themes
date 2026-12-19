@@ -1,6 +1,23 @@
 # Release Notes
 
 
+## Version 0.8.25 (2026-12-19) — ColaMD 2.8.5 Compatibility
+
+### Changed
+- Platform dependency raised to `@bytechain.cn/colamd@^2.8.5` and the supported-contract list now includes 2.8.5. The contract is unchanged (same 27 live / 18 dead variables, 78 hooks and 31 slide tokens), so existing themes keep working without rewrites.
+- Upstream 2.8.5 modified no slide stylesheet; `src/templates/slides.css` stays byte-identical with upstream 2.8.5 (the repo still strips the first-line BOM).
+- Reviewed the 2.8.5 editor changes (incremental paragraph layout, quote / list editing, table caret and bidi selection, first-paint theme boot): no selector consumed by the themes changed. Paragraph gaps inside quotes (`.cm-md-block-space`) now also carry `.cm-md-blockquote`, so the theme quote rail naturally continues across quote gaps.
+- CLI help, MCP / DSH tool descriptions, contract messages and current wiki / skill docs now say 2.8.5; historical 2.8.3 / 2.8.4 change records are left untouched.
+
+### Verified
+- `npm run build` passes against `@bytechain.cn/colamd@2.8.5`.
+- 60 / 60 themes validate against the 2.8.5 contract with no MUST / MUST_NOT violations, and `validate` reports contract 2.8.5 as exact.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.25
+```
+
 ## Version 0.8.24 (2026-12-15) — dsh Peer Window Widened
 
 ### Changed

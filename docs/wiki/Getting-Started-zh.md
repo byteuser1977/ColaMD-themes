@@ -103,7 +103,7 @@ cthemes from-html templates/vellum/template.html --name vellum --ppt -o themes/v
 cthemes validate themes/my-theme.css
 ```
 
-该命令检查 2.8.4 CSS 契约、设计范式规则、幻灯片令牌规则，并输出平台兼容信息。退出码非零表示至少有一条 MUST/MUST_NOT 规则未通过。详见 [主题契约](Theme-Contract-zh)。
+该命令检查 2.8.5 CSS 契约、设计范式规则、幻灯片令牌规则，并输出平台兼容信息。退出码非零表示至少有一条 MUST/MUST_NOT 规则未通过。详见 [主题契约](Theme-Contract-zh)。
 
 ## 6. 导出文档
 

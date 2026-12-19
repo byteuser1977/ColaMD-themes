@@ -13,7 +13,7 @@ Official website: <https://colamd-themes.traesite.cn/>
 | Capability | Entry point |
 |---|---|
 | Extract a theme from a URL, DOCX, PDF, or local HTML | `cthemes extract <source>` |
-| Validate a theme against the 2.8.4 contract | `cthemes validate theme.css` |
+| Validate a theme against the 2.8.5 contract | `cthemes validate theme.css` |
 | Convert Markdown into a slide deck | `cthemes to-slides report.md` |
 | Produce a complete 16:9 slide PDF in one command | `cthemes ppt report.md -t elegant` |
 | Export Markdown as HTML or A4 PDF | `cthemes export-html` / `cthemes export-pdf` |
@@ -30,7 +30,7 @@ Every page exists in two independent language versions. The Chinese slug always 
 | Install and first export | [Getting Started](Getting-Started) | [快速开始](Getting-Started-zh) |
 | All commands and options | [CLI Reference](CLI-Reference) | [CLI 命令参考](CLI-Reference-zh) |
 | Extract themes from sources | [Theme Extraction](Theme-Extraction) | [主题提取](Theme-Extraction-zh) |
-| 2.8.4 CSS contract | [Theme Contract](Theme-Contract) | [主题契约](Theme-Contract-zh) |
+| 2.8.5 CSS contract | [Theme Contract](Theme-Contract) | [主题契约](Theme-Contract-zh) |
 | Bundled themes and palettes | [Themes and Color Systems](Themes-and-Color-Systems) | [主题与色彩系统](Themes-and-Color-Systems-zh) |
 | Deck syntax and 15 layouts | [Slides and PPT](Slides-and-PPT) | [幻灯片与 PPT](Slides-and-PPT-zh) |
 | HTML, PDF, and batch export | [Exporting](Exporting) | [导出](Exporting-zh) |

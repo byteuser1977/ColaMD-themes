@@ -13,7 +13,7 @@
 | 能力 | 入口 |
 |---|---|
 | 从 URL、DOCX、PDF 或本地 HTML 提取主题 | `cthemes extract <source>` |
-| 按 2.8.4 契约校验主题 | `cthemes validate theme.css` |
+| 按 2.8.5 契约校验主题 | `cthemes validate theme.css` |
 | 把 Markdown 转换为幻灯片 Markdown | `cthemes to-slides report.md` |
 | 一条命令生成完整的 16:9 幻灯片 PDF | `cthemes ppt report.md -t elegant` |
 | 导出 Markdown 为 HTML 或 A4 PDF | `cthemes export-html` / `cthemes export-pdf` |
@@ -30,7 +30,7 @@
 | 安装与首次导出 | [Getting Started](Getting-Started) | [快速开始](Getting-Started-zh) |
 | 全部命令与选项 | [CLI Reference](CLI-Reference) | [CLI 命令参考](CLI-Reference-zh) |
 | 从来源提取主题 | [Theme Extraction](Theme-Extraction) | [主题提取](Theme-Extraction-zh) |
-| 2.8.4 CSS 契约 | [Theme Contract](Theme-Contract) | [主题契约](Theme-Contract-zh) |
+| 2.8.5 CSS 契约 | [Theme Contract](Theme-Contract) | [主题契约](Theme-Contract-zh) |
 | 内置主题与色板 | [Themes and Color Systems](Themes-and-Color-Systems) | [主题与色彩系统](Themes-and-Color-Systems-zh) |
 | deck 语法与 15 种版式 | [Slides and PPT](Slides-and-PPT) | [幻灯片与 PPT](Slides-and-PPT-zh) |
 | HTML、PDF 与批量导出 | [Exporting](Exporting) | [导出](Exporting-zh) |

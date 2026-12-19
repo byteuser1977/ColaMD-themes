@@ -1,4 +1,4 @@
-/** Theme style data models — v4.0 Seed Palette paradigm (ColaMD 2.8.4 contract). */
+/** Theme style data models — v4.0 Seed Palette paradigm (ColaMD 2.8.5 contract). */
 
 // ═══════════════════════════════════════════════════════════
 // Legacy model (kept for extractor compatibility)
