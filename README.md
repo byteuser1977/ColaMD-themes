@@ -176,7 +176,7 @@ Handlebars-powered template produces ColaMD 2.7.13 contract CSS (≤300 lines):
 
 Full MCP server for AI-native integration — connect ColaMD-themes to Chatbox, Cursor, Claude Desktop, Continue, and all MCP-compatible clients.
 
-- **14 MCP tools** covering theme extraction, export, validation, and management
+- **18 MCP tools** covering theme extraction, export, validation, and management
 - **Stdio transport** — zero network config, direct process communication
 - **Chinese theme name support** — non-ASCII names handled via smart path resolution
 
@@ -193,6 +193,8 @@ Full MCP server for AI-native integration — connect ColaMD-themes to Chatbox, 
 | Color | `list_color_systems` | 15 built-in palettes |
 | Export | `export_html` | Markdown to HTML |
 | | `export_pdf` | Markdown to PDF |
+| | `export_docx` | Markdown to DOCX (Word) |
+| | `export_pptx` | Markdown / deck to PPTX (16:9 slides) |
 | | `export_batch` | Batch export |
 | Slides | `ppt` | One-shot: Markdown → deck → 16:9 PDF |
 | | `to_slides` | Markdown → deck markdown |
@@ -506,9 +508,13 @@ cthemes set-theme my-brand --remove
 | `list` | List all generated themes |
 | `validate <file>` | Validate a theme CSS (2.8 contract + paradigm + slide token rules) or a slides markdown file (directive contract); with a platform compat report |
 | `check-pdf <file>` | Content-check an exported PDF: paper size, page count, blank pages, deck chrome (PDF-01…06); `-d <deck.md>` enables slide parity checks |
+| `doctor [--json]` | Self-check Node, dist stamp, ColaMD contract, Chromium, theme fonts and config |
+| `preview <input>` | Local live preview server with theme switching and auto refresh (`-p/--port`, `-t/--theme`) |
 | `set-theme <name>` | Set, register, or remove export themes |
 | `export-html <input>` | Export Markdown → standalone HTML |
 | `export-pdf <input>` | Export Markdown → PDF |
+| `export-docx <input>` | Export Markdown → DOCX (Word) |
+| `export-pptx <input>` | Export Markdown / deck → PPTX (16:9 slides) |
 | `export <inputs...>` | Batch export multiple files or directories |
 
 ### Extract options

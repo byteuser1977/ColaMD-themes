@@ -1,6 +1,6 @@
 {
   "name": "@bytechain.cn/colamd-themes",
-  "version": "0.8.25",
+  "version": "0.8.26",
   "description": "69 Markdown themes + 15 slide layouts for ColaMD/DSH — export Markdown to HTML, A4 PDF, 16:9 slides, DOCX and PPTX",
   "repository": {
     "type": "git",
@@ -48,6 +48,13 @@
     "build:mcp": "cd mcp-server && npm run build",
     "build:all": "npm run build && npm run build:mcp",
     "mcp": "node mcp-server/dist/index.js",
+    "pretest": "npm run build",
+    "test": "node scripts/run-tests.js",
+    "check:themes": "node scripts/validate-all-themes.js",
+    "check:docs": "node scripts/check-consistency.js",
+    "check:pack": "node scripts/check-pack.js",
+    "check:all": "node scripts/validate-all-themes.js && node scripts/check-consistency.js",
+    "release:notes": "node scripts/release-notes.mjs",
     "promo:baseline": "node scripts/promo-metrics.mjs baseline",
     "promo:collect": "node scripts/promo-metrics.mjs collect",
     "promo:report": "node scripts/promo-metrics.mjs report",

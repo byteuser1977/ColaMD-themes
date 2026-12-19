@@ -11,6 +11,7 @@ import { join, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { CLIError, ErrorCode } from "./utils/cli-utils.js";
+import { validateThemeSecurity } from "./validators.js";
 
 const CONFIG_DIR = join(homedir(), ".colamd-themes");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
@@ -180,6 +181,13 @@ async function validateCssFile(filePath: string): Promise<void> {
   const content = await readFile(filePath, "utf-8");
   if (content.length < 10) {
     throw new Error(`Theme file appears to be empty or invalid: ${filePath}`);
+  }
+  const securityIssues = validateThemeSecurity(content);
+  if (securityIssues.length > 0) {
+    throw new Error(
+      `Theme CSS failed security policy (${filePath}): ` +
+      securityIssues.map((i) => `[${i.ruleId}] ${i.message}`).join("; ")
+    );
   }
 }
 

@@ -279,6 +279,98 @@ function validateSlideDeclarationsAndSelectors(
   });
 }
 
+/**
+ * 主题 CSS 安全策略（CSS-07/08/09）：防止导入的第三方样式表加载外部脚本/
+ * 追踪资源或执行旧式 IE 表达式。允许 `@font-face` 内的 http(s) 字体地址
+ * （官方内置主题会从 Google Fonts 拉字体），但禁止其余规则引用远程资源。
+ */
+function collectSecurityIssues(css: string): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const ast = parse(css, { positions: false });
+  let fontFaceDepth = 0;
+
+  walk(ast, {
+    enter(node: any) {
+      if (node.type === "Atrule") {
+        const name = String(node.name).toLowerCase();
+        if (name === "font-face") fontFaceDepth += 1;
+        if (name === "import") {
+          issues.push({
+            ruleId: "CSS-07",
+            level: "MUST_NOT",
+            message: "@import 被禁止：会加载不可控的外部样式表",
+            fix: "删除 @import；字体改用 @font-face 显式声明",
+          });
+        }
+      }
+      if (node.type === "Declaration") {
+        const prop = node.property.toLowerCase();
+        if (prop === "behavior" || prop === "-moz-binding") {
+          issues.push({
+            ruleId: "CSS-08",
+            level: "MUST_NOT",
+            message: `危险属性 ${prop} 被禁止`,
+          });
+        }
+        if (node.value) {
+          const valueText = generate(node.value);
+          if (/\bexpression\s*\(/i.test(valueText)) {
+            issues.push({
+              ruleId: "CSS-08",
+              level: "MUST_NOT",
+              message: "CSS expression() 被禁止：可执行脚本表达式",
+            });
+          }
+          // css-tree 对无引号且含括号的 url(...) 会退化为 Raw，必须同时扫生成文本。
+          if (
+            /url\(\s*['"]?\s*(?:javascript|vbscript|file):/i.test(valueText) ||
+            /url\(\s*['"]?\s*data:(?:text\/html|application\/xhtml)/i.test(valueText)
+          ) {
+            issues.push({
+              ruleId: "CSS-08",
+              level: "MUST_NOT",
+              message: `url() 使用了不安全的协议：${valueText.slice(0, 80)}`,
+            });
+          }
+        }
+      }
+      if (node.type === "Url") {
+        const value = String(node.value ?? "").trim().toLowerCase();
+        if (
+          /^(javascript|vbscript|file):/i.test(value) ||
+          value.startsWith("data:text/html") ||
+          value.startsWith("data:application/xhtml")
+        ) {
+          issues.push({
+            ruleId: "CSS-08",
+            level: "MUST_NOT",
+            message: `url() 使用了不安全的协议：${value.slice(0, 60)}`,
+          });
+        } else if (/^https?:\/\//i.test(value) && fontFaceDepth === 0) {
+          issues.push({
+            ruleId: "CSS-09",
+            level: "MUST_NOT",
+            message: `@font-face 之外引用了远程资源：${value.slice(0, 80)}`,
+            fix: "移除远程 url()，或仅保留 @font-face 的字体来源",
+          });
+        }
+      }
+    },
+    leave(node: any) {
+      if (node.type === "Atrule" && String(node.name).toLowerCase() === "font-face") {
+        fontFaceDepth = Math.max(0, fontFaceDepth - 1);
+      }
+    },
+  });
+
+  return issues;
+}
+
+/** 仅执行 CSS 安全策略校验（供主题导入/注册链路快速拒绝恶意样式表）。 */
+export function validateThemeSecurity(css: string): ValidationIssue[] {
+  return collectSecurityIssues(css);
+}
+
 /** 校验生成的 CSS 是否符合 ColaMD 2.8.5 契约。 */
 export function validateThemeCss(css: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
@@ -359,6 +451,9 @@ export function validateThemeCss(css: string): ValidationIssue[] {
 
   // 幻灯片区块（2.7.13+）：无 --slide-* / 幻灯片选择器时静默通过。
   validateSlideDeclarationsAndSelectors(css, (issue) => issues.push(issue));
+
+  // CSS 安全策略（@import / 危险协议 / 远程资源）。
+  issues.push(...collectSecurityIssues(css));
 
   return issues;
 }

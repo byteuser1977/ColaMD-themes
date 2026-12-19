@@ -29,6 +29,8 @@ import {
 } from "./utils/cli-utils.js";
 import { emit, startTask, formatFailures, formatWarnings, hasFailures } from "./utils/output.js";
 import { stripFrontmatter } from "./slides-markdown.js";
+import { parseThemeCss } from "./dsh-theme-catalog.js";
+import type { ThemeEntry } from "./dsh-theme-catalog.js";
 
 // ── set-theme ──
 
@@ -493,6 +495,77 @@ function registerExport(program: Command): void {
     });
 }
 
+// ── export-docx / export-pptx (Office) ──
+
+/** 解析主题 CSS 为 Office 导出所需的 ThemeEntry（主色/元信息）。 */
+function officeThemeEntry(theme: { themeName: string; customCSS?: string }): { entry: ThemeEntry; css: string } {
+  const css = theme.customCSS ?? "";
+  const rawId = theme.themeName.startsWith("custom:") ? theme.themeName.slice(7) : theme.themeName;
+  const id = rawId.replace(/[^a-zA-Z0-9_-]/g, "-") || "theme";
+  const entry = parseThemeCss(id, css, css.length, rawId === theme.themeName ? "core" : "custom", `${id}.css`);
+  return { entry, css };
+}
+
+function registerOfficeExport(program: Command, format: "docx" | "pptx"): void {
+  const label = format.toUpperCase();
+  const ext = `.${format}`;
+  program
+    .command(`export-${format}`)
+    .description(
+      format === "docx"
+        ? "Export a Markdown file to DOCX (Word) with theme accent applied"
+        : "Export a Markdown or slide-deck file to PPTX (16:9 slides) with theme accent applied"
+    )
+    .argument("<input>", "Path to .md file")
+    .option("-t, --theme <name>", "Theme name (built-in, custom, or CSS file path)")
+    .option("-o, --output <path>", `Output ${label} file path`)
+    .option("--json", "Print a one-line JSON result")
+    .option("--verbose", "Print detail lines")
+    .action(async (input: string, options: { theme?: string; output?: string; json?: boolean; verbose?: boolean }) => {
+      try {
+        const inputPath = resolveInputPath(input);
+        const title = getDocumentTitle(inputPath);
+        const outputPath = resolveOutputPath(inputPath, options.output, ext);
+        const md = stripFrontmatter(readFileSync(inputPath, "utf-8").replace(/^\uFEFF/, ""));
+        const theme = await resolveTheme(options.theme);
+        const task = startTask(`Rendering ${title} → ${label} (${theme.themeName})...`, options);
+        try {
+          const { exportDocument } = await import("./dsh-export.js");
+          const { entry, css } = officeThemeEntry(theme);
+          const file = await exportDocument({
+            format,
+            mode: format === "pptx" ? "slides" : "document",
+            markdown: md,
+            theme: entry,
+            css,
+            title,
+            base: inputPath,
+          });
+          writeFileSync(outputPath, Buffer.from(file.bytes));
+          task.succeed();
+          emit(options, {
+            ok: true,
+            summary: `Exported: ${outputPath}`,
+            data: { ok: true, output: outputPath, theme: theme.themeName, bytes: file.bytes.byteLength, format },
+          });
+        } catch (renderErr) {
+          task.fail();
+          throw new CLIError(
+            `${label} rendering failed: ${(renderErr as Error).message}`,
+            ErrorCode.RENDER_ERROR,
+            renderErr as Error
+          );
+        }
+      } catch (err) {
+        if (err instanceof CLIError) {
+          emit(options, { ok: false, summary: err.message, exitCode: err.code });
+        } else {
+          emit(options, { ok: false, summary: (err as Error).message, exitCode: ErrorCode.UNKNOWN });
+        }
+      }
+    });
+}
+
 /**
  * Register all export-related commands onto the program.
  */
@@ -501,5 +574,7 @@ export function registerExportCommands(program: Command): void {
   registerExportHTML(program);
   registerExportPDF(program);
   registerExportSlides(program);
+  registerOfficeExport(program, "docx");
+  registerOfficeExport(program, "pptx");
   registerExport(program);
 }

@@ -183,7 +183,8 @@ export function compareColamdVersions(a: string, b: string): number {
   for (const key of ["major", "minor", "patch"] as const) {
     if (pa[key] !== pb[key]) return pa[key] - pb[key];
   }
-  return pa.rc - pb.rc;
+  // 相等版本两者都是 Infinity，直接相减会得到 NaN，必须显式返回 0。
+  return pa.rc === pb.rc ? 0 : pa.rc - pb.rc;
 }
 
 /**

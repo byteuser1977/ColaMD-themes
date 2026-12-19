@@ -455,6 +455,18 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 400, { ok: false, error: "missing-root", hint: "主题变量需声明在 :root 上" });
       return;
     }
+    const securityIssues = issues.filter(
+      (issue) => issue.ruleId === "CSS-07" || issue.ruleId === "CSS-08" || issue.ruleId === "CSS-09"
+    );
+    if (securityIssues.length > 0) {
+      sendJson(response, 400, {
+        ok: false,
+        error: "unsafe-css",
+        hint: "主题 CSS 不得包含 @import、危险 url() 协议或 @font-face 之外的远程资源",
+        issues: securityIssues.map((issue) => ({ ruleId: issue.ruleId, level: issue.level, message: issue.message })),
+      });
+      return;
+    }
     // 主题 CSS 会被拼进 <style>：含 </style> / <script 标记即可逃逸出样式块执行脚本，直接拒收。
     if (/<\s*\/?\s*(?:style|script)\b/i.test(css)) {
       sendJson(response, 400, {

@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, develop]
+    tags: ["v*"]
   pull_request:
 
 env:
@@ -29,13 +30,17 @@ jobs:
       - name: 构建 CLI 与 MCP
         run: npm run build:all
 
-      - name: 主题契约校验
-        run: |
-          fail=0
-          for f in themes/*.css; do
-            npx tsx src/cli.ts validate "$f" --json || { echo "::error file=$f::主题契约校验失败"; fail=1; }
-          done
-          exit $fail
+      - name: 自动化测试
+        run: npm test
+
+      - name: 主题契约校验（单进程）
+        run: node scripts/validate-all-themes.js
+
+      - name: 文档与实现一致性检查
+        run: node scripts/check-consistency.js
+
+      - name: 发布产物完整性检查
+        run: node scripts/check-pack.js
 
       - name: 幻灯片 Markdown 契约校验
-        run: npx tsx src/cli.ts validate themes-preview/demo-slides.md --json
+        run: node dist/cli.js validate tests/fixtures/demo.slides.md --json

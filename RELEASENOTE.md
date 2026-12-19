@@ -1,6 +1,33 @@
 # Release Notes
 
 
+## Version 0.8.26 (2026-12-19) — Automation, DOCX/PPTX CLI, Doctor & Live Preview
+
+### Added
+- `doctor` command with `--json`: checks Node >= 18, dist version stamp, ColaMD contract compatibility, Puppeteer Chromium, built-in theme fonts and config validity.
+- `preview <input.md>` local live preview server: theme switcher toolbar, auto-refresh on file changes, loopback bind by default (`-p/--port`, `--host`, `-t/--theme`).
+- `export-docx` / `export-pptx` CLI commands and matching `export_docx` / `export_pptx` MCP tools, reusing the shared OOXML writers with image embedding and table support.
+- `npm test` (23 `node:test` cases) plus consistency/packaging guards: single-process 60-theme validation, docs/implementation consistency, release notes extraction and `npm pack` artifact checks.
+- Tag-triggered GitHub Actions release workflow (`v*`): verify version/tag → build → test → contract/consistency/package checks → `npm publish --provenance` → GitHub Release from `RELEASENOTE.md`.
+
+### Changed
+- CI coverage extended to `develop` pushes, pull requests and `v*` tags; theme validation runs in one process and the slides fixture path is fixed.
+- Theme CSS security policy adds `CSS-07` (no `@import`), `CSS-08` (unsafe URL protocols / `expression()` / `behavior`) and `CSS-09` (remote URLs outside `@font-face`), enforced on validation, custom theme resolution and DSH import while keeping existing Google Fonts `@font-face` rules.
+- README tool list updated to 18 MCP tools with the new Office export tools and new CLI commands documented in both English and Chinese.
+
+### Fixed
+- `compareColamdVersions` now returns `0` for equal versions instead of `NaN`.
+
+### Verified
+- `npm run build:all` passes; `npm test` passes 23 / 23 cases.
+- 60 / 60 themes pass the 2.8.5 contract; consistency and package integrity checks pass (193 files packed).
+- Smoke-tested DOCX/PPTX exports, `doctor --json` and `preview` HTTP endpoints.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.26
+```
+
 ## Version 0.8.25 (2026-12-19) — ColaMD 2.8.5 Compatibility
 
 ### Changed

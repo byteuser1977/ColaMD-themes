@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  PUPPETEER_SKIP_DOWNLOAD: "1"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 安装 MCP 依赖
+        run: npm ci --prefix mcp-server
+
+      - name: 版本与 tag 一致性检查
+        run: node scripts/check-consistency.js --tag "${GITHUB_REF_NAME}"
+
+      - name: 构建 CLI 与 MCP
+        run: npm run build:all
+
+      - name: 自动化测试
+        run: npm test
+
+      - name: 主题契约校验（单进程）
+        run: node scripts/validate-all-themes.js
+
+      - name: 文档与实现一致性检查
+        run: node scripts/check-consistency.js
+
+      - name: 发布产物完整性检查
+        run: node scripts/check-pack.js
+
+      - name: 发布到 npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: 生成 Release 说明
+        run: node scripts/release-notes.mjs > release-notes.md
+
+      - name: 创建 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file release-notes.md --verify-tag

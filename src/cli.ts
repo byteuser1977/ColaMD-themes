@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, isAbsolute, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { homedir } from "node:os";
 import chalk from "chalk";
 import { UrlExtractor } from "./extractors/url-extractor.js";
 import { LocalHtmlExtractor } from "./extractors/local-html.js";
@@ -17,6 +18,7 @@ import { validateSeedPalette, validateThemeCss, summarizeIssues, parseIssueWaive
 import type { ValidationIssue } from "./validators.js";
 import type { ThemeStyle } from "./models.js";
 import { registerExportCommands } from "./export-cli.js";
+import { registerPreviewCommand } from "./preview-cli.js";
 import { BUILTIN_THEMES, resolveTheme } from "./theme-store.js";
 import { getColamdCompat, formatColamdCompat } from "./compat.js";
 import { markdownToSlides, validateSlidesMarkdown, countDeckPages, stripFrontmatter } from "./slides-markdown.js";
@@ -804,7 +806,138 @@ program
     }
   });
 
-// ── Export commands (set-theme, export-html, export-pdf, export) ──
+// ── doctor ──
+program
+  .command("doctor")
+  .description("Check runtime, contract, Chromium, fonts, build stamp and config health")
+  .option("--json", "Print a one-line JSON result")
+  .action(async (options: { json?: boolean }) => {
+    type Check = { id: string; label: string; status: "pass" | "warn" | "fail"; detail: string; fix?: string };
+    const checks: Check[] = [];
+    const add = (c: Check) => checks.push(c);
+
+    // 1. Node runtime
+    const major = Number(process.versions.node.split(".")[0]);
+    add({
+      id: "node",
+      label: "Node.js",
+      status: major >= 18 ? "pass" : "fail",
+      detail: `v${process.versions.node}${major >= 18 ? "" : "（需要 >= 18）"}`,
+      ...(major >= 18 ? {} : { fix: "升级 Node.js 到 18 或更高版本" }),
+    });
+
+    // 2. Build stamp
+    const pkgVersion = getPackageVersion();
+    const buildStampCandidates = [
+      join(dirname(fileURLToPath(import.meta.url)), "build-info.json"),
+      join(dirname(fileURLToPath(import.meta.url)), "../dist/build-info.json"),
+    ];
+    const stampPath = buildStampCandidates.find((p) => existsSync(p));
+    if (!stampPath) {
+      add({ id: "build", label: "构建产物", status: "warn", detail: "未找到 dist/build-info.json（开发模式可忽略）", fix: "运行 npm run build" });
+    } else {
+      try {
+        const info = JSON.parse(readFileSync(stampPath, "utf-8")) as { version?: string };
+        const ok = info.version === pkgVersion;
+        add({
+          id: "build",
+          label: "构建产物",
+          status: ok ? "pass" : "fail",
+          detail: ok ? `dist 版本 ${info.version}` : `dist ${info.version ?? "?"} != package ${pkgVersion}`,
+          ...(ok ? {} : { fix: "运行 npm run build 重新生成 dist" }),
+        });
+      } catch {
+        add({ id: "build", label: "构建产物", status: "fail", detail: "dist/build-info.json 无法解析", fix: "运行 npm run build" });
+      }
+    }
+
+    // 3. ColaMD contract compatibility
+    const compat = getColamdCompat();
+    const compatOk = compat.status === "exact" && compat.missingLiveVariables.length === 0;
+    add({
+      id: "colamd",
+      label: "ColaMD 平台契约",
+      status: compatOk ? "pass" : compat.status === "drift" && compat.missingLiveVariables.length === 0 ? "warn" : "fail",
+      detail: formatColamdCompat(compat),
+      ...(compatOk ? {} : { fix: "npm install @bytechain.cn/colamd@^2.8.5" }),
+    });
+
+    // 4. Chromium / Puppeteer availability
+    try {
+      const mod = (await import("puppeteer")) as unknown as { executablePath?: () => string; default?: { executablePath?: () => string } };
+      const execPath = (mod.default ?? mod).executablePath?.();
+      const chromiumOk = typeof execPath === "string" && execPath !== "" && existsSync(execPath);
+      add({
+        id: "chromium",
+        label: "Chromium (Puppeteer)",
+        status: chromiumOk ? "pass" : "fail",
+        detail: chromiumOk ? execPath : execPath ? `未找到可执行文件: ${execPath}` : "puppeteer.executablePath() 不可用",
+        ...(chromiumOk ? {} : { fix: "运行 npx puppeteer browsers install chrome" }),
+      });
+    } catch (err) {
+      add({
+        id: "chromium",
+        label: "Chromium (Puppeteer)",
+        status: "fail",
+        detail: `puppeteer 加载失败: ${(err as Error).message}`,
+        fix: "npm install puppeteer && npx puppeteer browsers install chrome",
+      });
+    }
+
+    // 5. Built-in theme fonts
+    const fonts = [...new Set(Object.values(THEME_FONTS).flat())].filter((f) => !["sans-serif", "serif", "monospace", "system-ui"].includes(f.toLowerCase()));
+    const missingFonts = fonts.filter((f) => checkFont(f) === null);
+    add({
+      id: "fonts",
+      label: "主题字体",
+      status: missingFonts.length === 0 ? "pass" : "warn",
+      detail: missingFonts.length === 0 ? `${fonts.length} 个内置主题字体均已安装` : `缺失 ${missingFonts.length}/${fonts.length}: ${missingFonts.join(", ")}`,
+      ...(missingFonts.length === 0 ? {} : { fix: "运行 colamd-themes check-fonts 查看安装建议" }),
+    });
+
+    // 6. Config JSON validity
+    const configPath = join(homedir(), ".colamd-themes", "config.json");
+    if (!existsSync(configPath)) {
+      add({ id: "config", label: "主题配置", status: "pass", detail: "未创建配置，使用默认配置" });
+    } else {
+      try {
+        const raw = JSON.parse(readFileSync(configPath, "utf-8")) as { defaultTheme?: unknown; themes?: unknown };
+        const valid =
+          typeof raw === "object" && raw !== null &&
+          typeof raw.defaultTheme === "string" && raw.defaultTheme !== "" &&
+          typeof raw.themes === "object" && raw.themes !== null && !Array.isArray(raw.themes);
+        add({
+          id: "config",
+          label: "主题配置",
+          status: valid ? "pass" : "fail",
+          detail: valid ? `${configPath}（默认主题: ${String(raw.defaultTheme)}）` : "config.json 结构无效",
+          ...(valid ? {} : { fix: `修复或删除 ${configPath} 后重新运行 set-theme` }),
+        });
+      } catch {
+        add({ id: "config", label: "主题配置", status: "fail", detail: "config.json 不是合法 JSON", fix: `修复或删除 ${configPath}` });
+      }
+    }
+
+    const ok = checks.every((c) => c.status !== "fail");
+    if (options.json) {
+      console.log(JSON.stringify({ ok, version: pkgVersion, checks }));
+    } else {
+      console.log(chalk.bold(`\n══ ColaMD Themes Doctor (v${pkgVersion}) ══\n`));
+      for (const c of checks) {
+        const icon = c.status === "pass" ? chalk.green("✔") : c.status === "warn" ? chalk.yellow("⚠") : chalk.red("✘");
+        console.log(`  ${icon} ${chalk.bold(c.label)}: ${c.detail}`);
+        if (c.fix) console.log(chalk.dim(`     修复: ${c.fix}`));
+      }
+      console.log(ok ? chalk.green("\n✔ 所有关键检查通过") : chalk.red("\n✘ 存在未通过的关键检查"));
+      console.log();
+    }
+    if (!ok) process.exitCode = 1;
+  });
+
+// ── Preview ──
+registerPreviewCommand(program);
+
+// ── Export commands (set-theme, export-html, export-pdf, export-docx/pptx, export) ──
 registerExportCommands(program);
 
 // ── Summary ──

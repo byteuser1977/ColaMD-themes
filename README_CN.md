@@ -476,9 +476,13 @@ cthemes set-theme 我的品牌 --remove
 | `list` | 列出所有生成的主题 |
 | `validate <file>` | 验证主题 CSS（2.8 契约 + 范式 + 幻灯片令牌规则）或幻灯片 Markdown 文件（指令契约）；含平台兼容报告 |
 | `check-pdf <file>` | 导出 PDF 内容检查：纸型、页数、空白页、deck chrome（PDF-01…06）；`-d <deck.md>` 启用 slide 一致性检查 |
+| `doctor [--json]` | 一键自检 Node、dist 版本戳、ColaMD 契约、Chromium、主题字体与配置 |
+| `preview <input>` | 本地实时预览服务，支持切换主题与文件变更自动刷新（`-p/--port`、`-t/--theme`） |
 | `set-theme <name>` | 设置、注册或注销导出主题 |
 | `export-html <input>` | 导出 Markdown → 独立 HTML |
 | `export-pdf <input>` | 导出 Markdown → PDF |
+| `export-docx <input>` | 导出 Markdown → DOCX（Word） |
+| `export-pptx <input>` | 导出 Markdown / deck → PPTX（16:9 幻灯片） |
 | `export <inputs...>` | 批量导出多个文件或目录 |
 
 ### 提取选项

@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.26] - 2026-12-19
+
+### Added — Engineering workflow, diagnostics and live preview
+
+- `doctor` command: aggregates Node runtime (>= 18), `dist/build-info.json` stamp, installed `@bytechain.cn/colamd` contract compatibility, Puppeteer Chromium availability, built-in theme font coverage and `~/.colamd-themes/config.json` validity; supports `--json` and returns a non-zero exit code when a critical check fails.
+- `preview <input.md>` command: starts a loopback live preview server (`-p/--port`, `--host`, `-t/--theme`) that renders through the ColaMD renderer, lets you switch themes from the toolbar and reloads the iframe when the Markdown file changes.
+- `export-docx <input.md>` and `export-pptx <input.md>` CLI commands, plus MCP tools `export_docx` and `export_pptx`, reusing the shared OOXML writers (`dsh-export` / `dsh-office`) with local image embedding, table cells and alt-text fallbacks.
+- Automated test suite: `npm test` runs 23 `node:test` cases covering compat anchors/version comparison, contract and security validators, slides-markdown directives, HTML sanitization, SSRF guards and CLI JSON contracts.
+- Consistency and release guards: `scripts/validate-all-themes.js` (single-process 60-theme contract check + dist stamp), `scripts/check-consistency.js` (versions, tag guard, MCP tools/handlers/README, contract anchor, skill mirrors), `scripts/check-pack.js` (`npm pack` artifact contents) and `scripts/release-notes.mjs`.
+- GitHub Actions release workflow triggered by `v*` tags: version/tag check → build → test → theme/consistency/package checks → `npm publish --provenance` → GitHub Release generated from `RELEASENOTE.md`.
+
+### Changed
+
+- CI now runs on `develop` pushes, pull requests and `v*` tags; theme validation runs in one Node process instead of spawning 60 `tsx` processes, and the slides contract check uses `tests/fixtures/demo.slides.md` (the previous `themes-preview/demo-slides.md` path did not exist).
+- Theme CSS security policy: `validateThemeCss` now adds `CSS-07` (no `@import`), `CSS-08` (no `javascript:` / `vbscript:` / `file:` / `data:text/html` URLs, `expression()`, `behavior`, `-moz-binding`) and `CSS-09` (no remote `http(s)` URLs outside `@font-face`). Enforced for `validate`, custom theme resolution and DSH theme import; existing Google Fonts `@font-face` declarations and all 60 shipped themes remain accepted.
+- MCP tool documentation in `README.md` updated from 14 to 18 tools (adds `export_docx` / `export_pptx`) with matching command tables in both READMEs.
+
+### Fixed
+
+- `compareColamdVersions(a, b)` returned `NaN` when both versions were equal (`Infinity - Infinity`); it now returns `0` for equal versions.
+
+### Verified
+
+- `npm run build:all` passes; `npm test` passes 23 / 23 cases.
+- 60 / 60 themes pass the 2.8.5 contract with zero MUST / MUST_NOT violations; consistency and package integrity checks pass.
+- Smoke-tested `export-docx` / `export-pptx` outputs, `doctor --json`, and the `preview` server (`/`, `/api/state`, `/view`).
+
 ## [0.8.25] - 2026-12-19
 
 ### Changed — ColaMD 2.8.5 compatibility

@@ -184,6 +184,18 @@ const ToolSchemas = {
     outputDir: z.string().optional().default(".").describe("Output directory"),
   }),
 
+  export_docx: z.object({
+    input: z.string().describe("Path to .md file"),
+    theme: z.string().optional().describe("Theme name (built-in, custom, or CSS file path)"),
+    output: z.string().optional().describe("Output DOCX file path"),
+  }),
+
+  export_pptx: z.object({
+    input: z.string().describe("Path to .md or slide-deck .md file"),
+    theme: z.string().optional().describe("Theme name (built-in, custom, or CSS file path)"),
+    output: z.string().optional().describe("Output PPTX file path"),
+  }),
+
   // Slides / PPT (ColaMD 2.7.13)
   ppt: z.object({
     input: z.string().describe("Path to the source .md file"),
@@ -418,6 +430,34 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "export_docx",
+        description:
+          "Export a Markdown file to DOCX (Word) preserving headings, lists, tables, code blocks, quotes and embedded images.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            input: { type: "string", description: "Path to .md file" },
+            theme: { type: "string", description: "Theme name (built-in, custom, or CSS file path)" },
+            output: { type: "string", description: "Output DOCX file path" },
+          },
+          required: ["input"],
+        },
+      },
+      {
+        name: "export_pptx",
+        description:
+          "Export a Markdown or slide-deck file to PPTX (16:9 slides) preserving kicker, title, bullets, code, images and tables.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            input: { type: "string", description: "Path to .md or slide-deck .md file" },
+            theme: { type: "string", description: "Theme name (built-in, custom, or CSS file path)" },
+            output: { type: "string", description: "Output PPTX file path" },
+          },
+          required: ["input"],
+        },
+      },
+      {
         name: "ppt",
         description:
           "ONE-SHOT: markdown → slide-deck markdown → validated 16:9 PDF. Generates <input>.slides.md, " +
@@ -631,6 +671,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const cmdArgs = ["export", "--format", parsed.format, ...parsed.inputs];
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.outputDir) cmdArgs.push("-d", parsed.outputDir);
+        result = await runCThemesCommand(cmdArgs);
+        break;
+      }
+
+      case "export_docx": {
+        const parsed = ToolSchemas.export_docx.parse(args);
+        const cmdArgs = ["export-docx", parsed.input];
+        if (parsed.theme) cmdArgs.push("-t", parsed.theme);
+        if (parsed.output) cmdArgs.push("-o", parsed.output);
+        result = await runCThemesCommand(cmdArgs);
+        break;
+      }
+
+      case "export_pptx": {
+        const parsed = ToolSchemas.export_pptx.parse(args);
+        const cmdArgs = ["export-pptx", parsed.input];
+        if (parsed.theme) cmdArgs.push("-t", parsed.theme);
+        if (parsed.output) cmdArgs.push("-o", parsed.output);
         result = await runCThemesCommand(cmdArgs);
         break;
       }
