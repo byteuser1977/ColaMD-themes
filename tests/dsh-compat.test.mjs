@@ -63,10 +63,29 @@ function satisfies(version, range) {
 test("engines.dsh covers DSH 0.2 and 0.3 prerelease/stable lines", () => {
   const range = pkg.engines?.dsh;
   assert.equal(typeof range, "string", "package.json must declare engines.dsh");
-  for (const version of ["0.2.0-rc.1", "0.2.3-alpha.4", "0.2.9-rc.1", "0.3.0-alpha.1", "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0", "0.3.9"]) {
+  // 0.3.0-rc.4 (npm latest, 2026-12-17) and 0.3.0-rc.5 (npm next, 2026-12-23)
+  // are the newest published DSH builds; both must pass the existing window
+  // because they share the 0.3.0 tuple that ^0.3.0-alpha already covers.
+  for (const version of [
+    "0.2.0-rc.1",
+    "0.2.3-alpha.4",
+    "0.2.9-rc.1",
+    "0.3.0-alpha.1",
+    "0.3.0-rc.1",
+    "0.3.0-rc.2",
+    "0.3.0-rc.3",
+    "0.3.0-rc.4",
+    "0.3.0-rc.5",
+    "0.3.0",
+    "0.3.9",
+  ]) {
     assert.equal(satisfies(version, range), true, `engines.dsh should accept ${version}`);
   }
-  for (const version of ["0.1.9", "0.4.0-0", "0.4.0", "1.0.0"]) {
+  // 0.4.0-alpha.1 (npm alpha, 2026-12-23) intentionally stays out: it carries
+  // Cordis / Agent breaking changes and has not stabilized to a stable gate.
+  // The plugin's fault-tolerance (warn + degrade) covers runtime drift until
+  // the 0.4.0 line is ready to be officially adopted.
+  for (const version of ["0.1.9", "0.4.0-alpha.1", "0.4.0-0", "0.4.0", "1.0.0"]) {
     assert.equal(satisfies(version, range), false, `engines.dsh should reject ${version}`);
   }
 });

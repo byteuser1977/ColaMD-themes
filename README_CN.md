@@ -277,7 +277,7 @@ npm run build:skills -- dsh
 
 #### 兼容性
 
-- **运行时兼容** — `engines.dsh` 显式声明 `>=0.2.0-rc <0.4.0-0`，官方 DSH 安装门控会优先采用它（包含预发布版本，0.3.0 的 alpha/rc/稳定版均可通过），独立 `npm install` 不受影响。`@deepseek-ai/dsh-skill` 仍保留为 *optional* peer，覆盖同一 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），作为只读 `peerDependencies` 的旧门控/市场的兜底
+- **运行时兼容** — `engines.dsh` 显式声明 `>=0.2.0-rc <0.4.0-0`，官方 DSH 安装门控会优先采用它（包含预发布版本，0.3.0 的 alpha/rc/稳定版均可通过），独立 `npm install` 不受影响。该窗口已覆盖 2026-12-26 前最新发布的两个构建：`0.3.0-rc.4`（npm `latest`，Bash 工具参数兼容优化）与 `0.3.0-rc.5`（npm `next`，pwsh 工具参数兼容 + 前台超时转后台状态显示优化）。`0.4.0-alpha.1`（2026-12-23）刻意排除，等 0.4.0 线稳定后再放开——其 Cordis / Agent 破坏性变更未命中本插件消费的接口面，宿主入口的容错已能在未来漂移时优雅降级。`@deepseek-ai/dsh-skill` 仍保留为 *optional* peer，覆盖同一 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），作为只读 `peerDependencies` 的旧门控/市场的兜底
 - **向后兼容** — 运行时只消费 dsh-skill 的稳定常量 `BUNDLED_SKILL_RANK`，宿主入口 `apply()` 对 skills 服务协议漂移容错（降级为警告，不阻塞 Profile 加载）
 - **平台兼容层** — [`src/compat.ts`](src/compat.ts) 运行时探测已安装 `@bytechain.cn/colamd` 的版本与 `themes/contract.json` 契约漂移，渲染器初始化时校验导出 API 面；平台升级导致的契约/API 变化在 `cthemes validate` 与导出阶段给出明确诊断，而非神秘报错
 - **Bundle 内容** — `dist/`（CLI + 宿主入口 + 预览/幻灯片渲染器 + OOXML 写入器）、`client/`（客户端 bundle）、`themes/`（57 个契约 CSS 主题文件 + `themes/core/` 下 12 个 ColaMD 内置主题，全部通过 `validate`）、`skills/`（捆绑 skill）、`cordis.patch.yml`

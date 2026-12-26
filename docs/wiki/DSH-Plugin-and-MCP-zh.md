@@ -66,8 +66,9 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 
 ## 兼容性
 
-- **显式 DSH engines** —— `engines.dsh` 声明 `>=0.2.0-rc <0.4.0-0`；官方 DSH 安装门控优先评估 `engines.dsh`（包含预发布版本，0.3.0 的 alpha/rc/稳定版均可通过）并忽略 peer 要求，独立 `npm install` 不受影响。
+- **显式 DSH engines** —— `engines.dsh` 声明 `>=0.2.0-rc <0.4.0-0`；官方 DSH 安装门控优先评估 `engines.dsh`（包含预发布版本，0.3.0 的 alpha/rc/稳定版均可通过）并忽略 peer 要求，独立 `npm install` 不受影响。该窗口已覆盖 2026-12-26 前最新发布的两个构建：`0.3.0-rc.4`（npm `latest`，Bash 工具参数兼容优化）与 `0.3.0-rc.5`（npm `next`，pwsh 工具参数兼容 + 前台超时转后台状态显示优化）。
 - **可选 peer 兜底** —— `@deepseek-ai/dsh-skill` 仍声明为 optional peer，覆盖同一 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），供只读取 `peerDependencies` 的旧门控与市场使用。
+- **0.4.0-alpha.1 刻意排除** —— 2026-12-23 发布的 alpha 预发布引入 Cordis 破坏性变更（关联服务键名分隔符 `.` → `:`、`ctx.on()` / `ctx.once()` 收紧为 `EventOptions` 对象）、Agent 接口重构（`AgentFactory.start`、移除 `agentCarrier` / `parentAgentOptionsForDelegation`、`agent/request-finish` 取代 `agent/request-error`）与工具移除（`workflow`、Ralph、子代理结构化输出协议、`@deepseek-ai/dsh-agent-tool-presentation`）。本插件消费的接口面（`ctx.skills.registerProvider`、`ctx.webServer.register`、`ctx.logger?.warn`）均未受影响，且现有 `try/catch` 容错已能在未来漂移时优雅降级，因此版本暂不纳入，等 0.4.0 线稳定后再放开。
 - **只消费稳定常量** —— 运行时使用 `BUNDLED_SKILL_RANK`，对 skill 服务协议漂移以降级警告处理，不阻塞 Profile 加载。
 - **渲染器兼容** —— 同一兼容层会探测 `@bytechain.cn/colamd` 版本、`themes/contract.json` 与导出 API 面。
 

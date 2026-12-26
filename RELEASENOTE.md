@@ -1,6 +1,21 @@
 # Release Notes
 
 
+## Version 0.8.27 (2026-12-26) — DSH 0.3.0-rc.4 / rc.5 Compatibility Matrix
+
+### Added
+- The DSH compatibility test matrix now explicitly covers the newest published DSH builds: `0.3.0-rc.4` (npm `latest`, 2026-12-17, Bash tool parameter compatibility) and `0.3.0-rc.5` (npm `next`, 2026-12-23, pwsh tool parameter compatibility + foreground-to-background status display). Both already pass the existing `engines.dsh` / peer window because they share the `0.3.0` tuple that `^0.3.0-alpha` already covers — no semver range relaxation was required.
+- The matrix also pins the intentional rejection of `0.4.0-alpha.1` (npm `alpha`, 2026-12-23). That pre-release carries Cordis breaking changes (association-service separator `.` → `:`, `ctx.on()` / `ctx.once()` tightened to `EventOptions` objects), an Agent interface refactor (`AgentFactory.start`, removal of `agentCarrier` / `parentAgentOptionsForDelegation`, `agent/request-finish` replaces `agent/request-error`) and tool removals (`workflow`, Ralph, subagent structured-output protocol, `@deepseek-ai/dsh-agent-tool-presentation`). None of these touch the surface this plugin consumes (`ctx.skills.registerProvider`, `ctx.webServer.register`, `ctx.logger?.warn`), and the existing `try/catch` fault-tolerance degrades cleanly on future drift, so no source change was needed; the version stays excluded until the 0.4.0 line stabilises.
+
+### Verified
+- Semver matrix now asserts `0.2.0-rc.1`, `0.2.3-alpha.4`, `0.2.9-rc.1`, `0.3.0-alpha.1`, `0.3.0-rc.1` … `0.3.0-rc.5`, `0.3.0`, `0.3.9` pass and `0.1.9`, `0.4.0-alpha.1`, `0.4.0-0`, `0.4.0`, `1.0.0` fail.
+- `npm test` passes 27 / 27 cases, including the updated DSH compatibility matrix.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.27
+```
+
 ## Version 0.8.26 (2026-12-19) — Automation, DOCX/PPTX CLI, Doctor & Live Preview
 
 ### Added
