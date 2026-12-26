@@ -197,8 +197,11 @@
    （与 pink-script-dark 1.6.0 同款）。 */
 body.presenting #editor .cm-content,
 body.slides-printing #editor .cm-content {
-  font-size: 28px;
   line-height: 1.75;                          /* 模板 .body 1.75 */
+}
+/* 1080p 设计空间 28px（1920×1080），按视口同比缩放；导出纸面交还平台的 25.92px 令牌。 */
+body.presenting #editor .cm-content {
+  font-size: min(1.4583vw, 2.5926vh);
 }
 
 /* 1.6.1 页题声部：Playfair 400（编辑器文档式标题带 id 权重会漏进放映，此处

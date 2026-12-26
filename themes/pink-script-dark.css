@@ -161,8 +161,8 @@
 
   /* ── 1.5 PPT 幻灯片令牌（ColaMD 2.8.0 slides · 按 pink-script 逐页复刻） ──
      放映与导出同标度（2.8.0 起）：纸面 = 1920×1080 设计空间，上游基准
-     25.92px ≈ 26px/em，模板 px ÷ 26；主题在 1.6.0 把两侧基准提到 28px
-     （em 换算式仍按 ÷26 记录，实际渲染 ≈ ×28/26）。页面对照：
+     25.92px ≈ 26px/em，模板 px ÷ 26；主题不再改基准字号，统一用平台
+     --slide-body-size（1920×1080 解出 25.92px，按分辨率同比缩放）。页面对照：
        cover←P1  agenda←P2  kpi←P3(s-stats)  section←P4(s-section)
        figure←P5 steps←P6(s-process) timeline←P6(s-process 步骤条)
        matrix←P7 quote←P8(s-quote) closing←P9 */
@@ -186,15 +186,15 @@
   --slide-section-title-size: 5.1em;          /* 2026-12-01 与内容页/默认页页题同档（m02164：原 3.38em 88px 收一档致字号不一致） */
   --slide-closing-title-size: 5.4em;          /* s-cta h2 140px ÷26 */
   --slide-lead-size: 0.95em;                  /* 模板 Inter 300 描述 24-26px ÷26 */
-  --slide-kicker-size: clamp(18px, 1.25vw, 24px);   /* 模板 kicker 22-28px @1920 */
+  --slide-kicker-size: min(1.25vw, 2.2222vh); /* 模板 kicker 24px @1920×1080，同比缩放 */
   --slide-kicker-tracking: 0.18em;            /* s-stats kicker；封面 .42em 由 1.6.2 页级覆盖 */
   --slide-kicker-transform: uppercase;
   --slide-chrome-opacity: 0.85;               /* runner 用 mute 色，透明度留给淡出过渡 */
   --slide-chrome-transform: uppercase;
   --slide-kpi-number-size: 4.5em;             /* s-stats figure 116px ÷26 */
   --slide-quote-size: 3.5em;                  /* s-quote blockquote 92px ÷26 */
-  --slide-page-pad-x: 3.2vw;                  /* 模板页边距 60px @1920 */
-  --slide-page-top-pad: 132px;                /* 模板正文顶 140px − chrome 安全区 */
+  --slide-page-pad-x: min(3.2vw, 5.6889vh);  /* 模板页边距 61.44px @1920×1080，同比缩放 */
+  --slide-page-top-pad: min(6.875vw, 12.2222vh); /* 132px @1080p（模板 140px − 安全区），同比缩放 */
   --slide-cover-text-align: center;           /* s-cover 舞台居中（stage flex center） */
   --slide-cover-lead-inline: auto;
 }
@@ -202,15 +202,11 @@
 /* ═══════════════ SECTION 1.6 — 版式页复刻（SLIDE-02：全部包裹在
    body.presenting / body.slides-printing 作用域；仅已知令牌 + 版式类） ═══ */
 
-/* 1.6.0 正文基准放大：上游锚点 --slide-body-size = clamp(17px,1.35vw,26px)
-   （纸面钉死 25.92px），正文只占版宽 1.35%，在巨题版面里观感偏小
-   （2026-11-28 报告）。两个作用域直接声明 .cm-content 字号——主题 CSS 由
-   applyTheme 追加在 slides.css 之后，同权重后到先赢；基准提到 28px，
-   全部 em 尺寸等比放大、版面比例不变；超出纸面的页由平台整页 zoom 兜底。 */
-body.presenting #editor .cm-content,
-body.slides-printing #editor .cm-content {
-  font-size: 28px;
-}
+/* 1.6.0 正文基准：交还给平台 --slide-body-size（1920×1080 设计空间 25.92px，
+   按 min(vw/1920, vh/1080) 同比缩放，导出纸面钉同值）。
+   此前这里用 `font-size: 28px` 直接改 .cm-content：px 不随分辨率走，1080p 之外
+   界宽变窄而字号不变，封面 10.8em 巨题被放成 302px 固定值（1280 宽多出 1.5 倍），
+   并压掉平台令牌的缩放，导出/预览/放映三处比例分裂。主题不再声明该字号。 */
 
 /* 1.6.1 页标题声部对齐：主题文档式标题（#editor .cm-content 权重）会在放映时
    压过 slides.css 的页标题规则——这里以更高权重重新断言 slides 声部。
@@ -243,7 +239,7 @@ body.slides-printing #editor .cm-content .cm-md-slide-cover.cm-md-page-title {
   line-height: var(--slide-cover-title-line-height, 1.02);
   letter-spacing: var(--slide-cover-title-tracking, -0.015em);
   color: var(--seed-accent);
-  text-shadow: 0 0 80px rgba(237, 61, 140, 0.18);
+  text-shadow: 0 0 min(4.1667vw, 7.4074vh) rgba(237, 61, 140, 0.18);
 }
 /* 放映的封面居中靠 flex 容器，导出是块流，只能逐行对齐；
    导语块再按 --slide-cover-lead-inline 收进中线。 */
@@ -259,8 +255,8 @@ body.slides-printing #editor .cm-content .cm-md-page-title[data-slide-kicker]::b
   color: var(--text-color);
   opacity: 0.75;
 }
-/* kicker 令牌（clamp(18px,1.25vw,24px)）在纸面被平台钉成 13.824px，与放映
-   @1920 落点 24px 不一致 —— 导出作用域显式声明字号对齐放映落点 */
+/* kicker 令牌（min(1.25vw,2.2222vh)，1920×1080 落点 24px）在纸面被平台钉成
+   13.824px，与放映 @1920 落点 24px 不一致 —— 导出作用域显式声明字号对齐放映落点 */
 body.slides-printing #editor .cm-content .cm-md-page-title[data-slide-kicker]::before {
   font-size: 24px;
 }
@@ -462,11 +458,15 @@ body.slides-printing #editor .cm-content .cm-md-slide-steps.cm-md-li::before {
   content: counter(ps-step, decimal-leading-zero);
   display: block;
   font-family: var(--slide-title-font);
-  font-size: 96px;                      /* 模板序号 96px，放映与纸面同尺寸 */
+  font-size: 96px;                      /* 模板序号 96px，纸面固定 */
   font-weight: 400;
   line-height: 1;
   color: var(--seed-accent);
   margin-bottom: 0.18em;
+}
+/* 放映按 1080p 设计空间同比缩放（96px @1920×1080），导出纸面保留 px。 */
+body.presenting #editor .cm-content .cm-md-slide-steps.cm-md-li::before {
+  font-size: min(5vw, 8.8889vh);
 }
 body.presenting #editor .cm-content .cm-md-slide-steps .cm-md-li-bullet,
 body.slides-printing #editor .cm-content .cm-md-slide-steps .cm-md-li-bullet,
@@ -500,9 +500,13 @@ body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-page-start::af
   float: left;
   width: 22%;
   font-family: var(--slide-serif);
-  font-size: 320px;                       /* 模板 320px，放映与纸面同尺寸 */
+  font-size: 320px;                       /* 模板 320px，纸面固定 */
   line-height: 0.65;
   color: var(--seed-accent);
+}
+/* 放映按 1080p 设计空间同比缩放（320px @1920×1080），导出纸面保留 px。 */
+body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-page-start::after {
+  font-size: min(16.6667vw, 29.6296vh);
 }
 body.presenting #editor .cm-content .cm-md-slide-quote.cm-md-blockquote,
 body.slides-printing #editor .cm-content .cm-md-slide-quote.cm-md-blockquote {
@@ -591,13 +595,13 @@ body.slides-printing #editor .cm-content .cm-md-slide-matrix .cm-md-strong {
    SLIDE-02：.slide-chrome|foot 必须包裹在放映/导出作用域下 */
 body.presenting .slide-chrome,
 body.slides-printing .slide-chrome {
-  font-size: clamp(14px, 1.1vw, 22px);
+  font-size: min(1.1458vw, 2.037vh);   /* 22px @1920×1080，同比缩放 */
   letter-spacing: 0.14em;
   color: var(--text-muted);
 }
 body.presenting .slide-foot,
 body.slides-printing .slide-foot {
-  font-size: clamp(13px, 1vw, 20px);
+  font-size: min(1.0417vw, 1.8519vh);  /* 20px @1920×1080，同比缩放 */
   letter-spacing: 0.14em;
   color: var(--text-muted);
 }

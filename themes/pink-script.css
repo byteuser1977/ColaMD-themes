@@ -169,9 +169,9 @@
    25.92px）。模板正文 22–26px 压在 88–280px 的巨题之间，观感偏小；两侧直接把
    .cm-content 字号提到 28px，全部 em 尺寸等比放大，版面比例不变。主题 CSS 由
    applyTheme 追加在 slides.css 之后，同权重后到先赢，此处无需提权手段。 */
-body.presenting #editor .cm-content,
-body.slides-printing #editor .cm-content {
-  font-size: 28px;
+/* 1080p 设计空间 28px（1920×1080），按视口同比缩放；导出纸面交还平台的 25.92px 令牌。 */
+body.presenting #editor .cm-content {
+  font-size: min(1.4583vw, 2.5926vh);
 }
 
 /* 1.6.1 页标题声部：模板内容页标题 = 纸色 DM Serif Display **400**，只有 em 切粉

@@ -181,9 +181,9 @@
    .cm-content 字号（主题 CSS 追加在 slides.css 之后，同权重后到先赢），
    基准提到 28px —— 全部 em 尺寸等比放大，比例不变；溢出页由平台整页 zoom 兜底
    （与 pink-script-dark 1.6.0 同款）。 */
-body.presenting #editor .cm-content,
-body.slides-printing #editor .cm-content {
-  font-size: 28px;
+/* 1080p 设计空间 28px（1920×1080），按视口同比缩放；导出纸面交还平台的 25.92px 令牌。 */
+body.presenting #editor .cm-content {
+  font-size: min(1.4583vw, 2.5926vh);
 }
 
 body.presenting #editor .cm-content .cm-md-page-title,
