@@ -7,13 +7,14 @@
 
 | 版本 | 任务 | 优先级 | 类型 | 触发条件 |
 |---|---|---|---|---|
-| `0.8.28` | DESIGN.md 导出（`export-design-md`） | P0 | 新增命令 | 立即排期 |
-| `0.8.29` | DESIGN.md 导入（`from-design-md`） | P0 | 新增提取源 | 依赖 `0.8.28` 的 tokens 映射表 |
-| `0.8.30` | Tagged PDF / PDF/UA 可访问导出 | P0 | 增强导出 | 立即排期 |
-| `0.8.31` | Iconify 图标内嵌体系 | P1 | 新增能力 | 立即排期 |
-| `0.8.32` | 品牌一致 AI 生图管道 | P1 | 新增能力 | 需秘塔 SDK 通道 |
-| `0.8.33` | 主题在线预览站 | P2 | 官网体验 | 官网仓库可改时 |
-| 待定（`0.8.34`） | DSH 0.4.0 线适配 | P2 | 兼容性 | 上游 `0.4.0` stable 发布后 1 个月内 |
+| `0.8.28` | DESIGN.md 双向桥接（导出 + 导入） | P0 | 新增命令 / 提取源 | 立即排期 |
+| `0.8.29` | DSH 斜杠命令（`/theme`、`/export`） | P0 | DSH 集成 | 立即排期 |
+| `0.8.30` | DSH 原生工具（`list_themes` / `apply_theme` / `export_document`） | P0 | DSH 集成 | 依赖 `0.8.29` 的宿主扩展写法 |
+| `0.8.31` | Tagged PDF / PDF/UA 可访问导出 | P0 | 增强导出 | 立即排期 |
+| `0.8.32` | Iconify 图标内嵌体系 | P1 | 新增能力 | 立即排期 |
+| `0.8.33` | 品牌一致 AI 生图管道 | P1 | 新增能力 | 需秘塔 SDK 通道 |
+| `0.8.34` | 主题在线预览站 | P2 | 官网体验 | 官网仓库可改时 |
+| 待定（`0.8.35`） | DSH 0.4.0 线适配 | P2 | 兼容性 | 上游 `0.4.0` stable 发布后 1 个月内 |
 
 ---
 
@@ -32,45 +33,72 @@
 
 ## 任务详情
 
-### `0.8.28` — DESIGN.md 导出（`export-design-md`）
+### `0.8.28` — DESIGN.md 双向桥接（导出 + 导入）
 
-**目标**：把任一主题 CSS 的 `:root` 契约变量导出为 Google DESIGN.md 规范文件（YAML tokens + prose 说明），让主题可被 Claude Code / Cursor / Windsurf 等 AI 编码代理直接消费。
+**目标**：在主题 CSS 与 Google DESIGN.md 规范文件（YAML tokens + prose 说明）之间建立双向通道，让 69 套主题可被 Claude Code / Cursor / Windsurf 等 AI 编码代理直接消费，也可从 DESIGN.md 反向生成 ColaMD 契约主题。
 
 **范围**
-- 新增 `colamd-themes export-design-md <theme> [-o design.md]` 命令（`src/cli.ts`）。
-- 新增映射模块：27 个活变量 → DESIGN.md 的 colors / typography / spacing 分区；`--pele-*` 归入 diagram 说明。
+- 导出方向：新增 `colamd-themes export-design-md <theme> [-o design.md]` 命令（`src/cli.ts`）。
+- 导入方向：`colamd-themes extract <file.md>` 自动识别 `.md` 输入，或显式 `from-design-md`（`src/extractors/` 新增提取器）。
+- 共享 tokens 映射模块：27 个活变量 ↔ DESIGN.md 的 colors / typography / spacing 分区；`--pele-*` 归入 diagram 说明。
 - prose 段自动生成：主题标题、语气（tone）、使用建议、变量约束（无 `pt`、无 `!important`）。
-- 支持 `-t <theme>` 内置 / 注册 / `.css` 路径三种主题解析。
-- MCP 新增 `export_design_md` 工具；README 工具表与 CLI 表同步。
+- 导出支持 `-t <theme>` 内置 / 注册 / `.css` 路径三种主题解析；导入走现有 `validateThemeCss` 契约校验，缺失变量用默认回退、对比度不足给出 warning。
+- MCP 新增 `export_design_md` 与 `extract_from_design_md` 工具；README 工具表与 CLI 表同步。
 
 **验收**
-- 69 个主题逐一导出均成功，且每个导出文件含全部 27 个活变量。
-- 导出文件 YAML 可被 `js-yaml`/`gray-matter` 解析。
-- 新增测试：变量全覆盖、非法主题报错、MCP 工具注册。
+- 69 个主题逐一导出均成功，且每个导出文件含全部 27 个活变量；YAML 可被 `js-yaml`/`gray-matter` 解析。
+- 至少 3 份不同风格 DESIGN.md（含中文字体栈）导入后通过 `validate`（0 MUST/MUST_NOT）。
+- 新增测试：变量全覆盖、双向往返（导出 → 导入 → 校验）幂等性、缺失字段降级、非法主题报错、MCP 工具注册。
 
 **风险**：DESIGN.md 规范仍为 draft，字段名按 2026-04 公开版本实现，预留 `--spec-version` 参数便于跟进。
 
 ---
 
-### `0.8.29` — DESIGN.md 导入（`from-design-md`）
+### `0.8.29` — DSH 斜杠命令（`/theme`、`/export`）
 
-**目标**：读取 DESIGN.md 的 YAML tokens，反向生成可通过 2.8.5 契约校验的 ColaMD 主题 CSS。
+**目标**：在 DSH 宿主插件中注册斜杠命令，让用户不点 UI 即可切换主题、查看主题列表与导出当前文档。
 
 **范围**
-- `colamd-themes extract <file.md>` 自动识别 `.md` 输入，或显式 `from-design-md`（`src/extractors/` 新增提取器）。
-- 复用 `0.8.28` 的 tokens 映射表（导出方向的反向），并做校验：缺失变量用 `0.8.28` 的默认回退、对比度不足给出 warning。
-- 输出落盘到 `themes/<name>.css` 或 `-o` 指定路径，走现有 `validateThemeCss` 契约校验。
-- MCP 新增 `extract_from_design_md` 工具。
+- `src/dsh-plugin.ts` 新增 `registerCommands(ctx)`：通过 `ctx.commands?.register({ name, description, input, handler })` 防御式注册（**不加入硬 `inject`**，旧宿主缺 `commands` 服务时静默跳过，插件仍正常激活）。
+- 命令集：
+  - `/theme <id>` 切换当前主题并写入 selection；`/theme list` 列出主题；非法 id 返回可读错误。
+  - `/export <pdf|docx|pptx|slides>` 复用现有导出链路（`/export` 路由同一实现），返回可读的结果/下载提示。
+- 命令名符合 DSH 约束 `/^[a-z][a-z0-9_-]*$/`；文案走现有中英双语表（`client.js` 同源 key）。
+- 文档：wiki `DSH-Plugin-and-MCP` 中英补命令表；README 插件章节补充。
+- 复用现有 `dsh-theme-catalog` / `dsh-export`，不新增重复逻辑。
 
 **验收**
-- 至少 3 份不同风格 DESIGN.md（含中文字体栈）导入后通过 `validate`（0 MUST/MUST_NOT）。
-- 新增测试：双向往返（导出 → 导入 → 校验）幂等性、缺失字段降级。
-
-**依赖**：`0.8.28`。
+- DSH `0.3.0-rc.5` 下 `/theme elegant` 生效并持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出 69 主题。
+- `/export pdf` 走通导出链路（有 Chromium 时产出文件，无 Chromium 时给出可读提示）。
+- 未知主题 / 缺参数返回可读错误而非抛异常。
+- 新增测试：mock `ctx.commands.register` 断言命令注册与 name 合规；mock 缺 `commands` 服务时 `apply()` 不抛错。
 
 ---
 
-### `0.8.30` — Tagged PDF / PDF/UA 可访问导出
+### `0.8.30` — DSH 原生工具（`list_themes` / `apply_theme` / `export_document`）
+
+**目标**：把 MCP server 已有能力中的 3 个核心工具注册为 DSH 原生工具，让模型在 DSH 内直接调用主题切换与导出，免去用户额外配置 MCP server。
+
+**范围**
+- `src/dsh-plugin.ts` 新增 `registerTools(ctx)`：通过 `ctx.tools?.register(defineTool({ ... }))` 防御式注册（同样不加入硬 `inject`）。
+- 工具集：
+  - `list_themes`：返回主题目录（id / title / tone / group）。
+  - `apply_theme`：按 id 切换当前主题并持久化选择。
+  - `export_document`：按 `format`（`pdf|docx|pptx`）、`mode`（`document|slides`）、`markdown`、`title` 导出，返回文件路径或可读结果。
+- 与 MCP server 共享同一实现模块（抽到 `src/` 公共函数，`mcp-server` 与 `dsh-plugin` 都调用），避免双份逻辑漂移。
+- 模型可见 schema 保持稳定（name / description / parameters 固定，不随主题列表动态变化，避免 KV cache 前缀失效）。
+- 文档：wiki 中英补「原生工具」一节，说明与 MCP 工具的对应关系及二选一建议。
+
+**验收**
+- DSH `0.3.0-rc.5` 中模型可调用 `list_themes`（返回 69 项）、`apply_theme`（切换生效）、`export_document`（产出 PDF/DOCX/PPTX）。
+- 无 `tools` 服务时 `apply()` 不抛错；工具注册失败降级为 warning。
+- 新增测试：mock `ctx.tools.register` 断言 3 个工具注册与参数 schema；与 MCP 共享实现的回归用例。
+
+**风险**：`defineTool` 来自 `@deepseek-ai/dsh-tools`，构建期不可安装，需在 `src/types/` 补 ambient 声明（与 `dsh-skill.d.ts` 同法）；0.4.0-alpha.1 起工具注册 API 仍为原生/PTC 注册表，待 stable 后复核。
+
+---
+
+### `0.8.31` — Tagged PDF / PDF/UA 可访问导出
 
 **目标**：`export-pdf` / `export-slides` 支持 `--tagged`，产出带结构标签的 PDF；`check-pdf` 增加可访问性检查。
 
@@ -87,7 +115,7 @@
 
 ---
 
-### `0.8.31` — Iconify 图标内嵌体系
+### `0.8.32` — Iconify 图标内嵌体系
 
 **目标**：幻灯片 Markdown 支持 `:icon-<collection>:<name>:` 语法，导出时按需拉取 SVG 内联，离线可用。
 
@@ -104,7 +132,7 @@
 
 ---
 
-### `0.8.32` — 品牌一致 AI 生图管道
+### `0.8.33` — 品牌一致 AI 生图管道
 
 **目标**：`ppt` 支持 `--auto-images`，从主题提取品牌色生成 Continuity Card，经本地秘塔 SDK 通道为 `figure` 版式页生成 hero 图。
 
@@ -122,7 +150,7 @@
 
 ---
 
-### `0.8.33` — 主题在线预览站
+### `0.8.34` — 主题在线预览站
 
 **目标**：官网（colamd-themes.traesite.cn）新增 `/themes` 页，在线试穿 69 套主题并一键导入 DSH。
 
@@ -149,7 +177,7 @@
 - Agent 接口重构（`AgentFactory.start`、移除 `agentCarrier` / `parentAgentOptionsForDelegation`、`agent/request-finish` 取代 `agent/request-error`）
 - 移除 `workflow` / Ralph 工具、子代理结构化输出协议、`@deepseek-ai/dsh-agent-tool-presentation`
 
-**影响评估**：本插件只消费 `ctx.skills.registerProvider`、`ctx.webServer.register`、`ctx.logger?.warn`，上述变更**未命中**；现有 `try/catch` 容错已能在漂移时降级告警。届时只需：放宽 `engines.dsh` / peer 窗口至 `<0.5.0-0`、补充 `0.4.0` 版本矩阵用例、更新兼容性文档。
+**影响评估**：本插件只消费 `ctx.skills.registerProvider`、`ctx.webServer.register`、`ctx.logger?.warn`（`0.8.29` / `0.8.30` 新增的 `commands` / `tools` 采用可选探测），上述变更**未命中**；现有 `try/catch` 容错已能在漂移时降级告警。届时只需：放宽 `engines.dsh` / peer 窗口至 `<0.5.0-0`、补充 `0.4.0` 版本矩阵用例、复核 `commands` / `tools` / `EventOptions` 行为、更新兼容性文档。
 
 **验收**：`engines.dsh` 覆盖 `0.4.0`、测试矩阵新增 0.4.0 通过项、`npm test` 与 `check:all` 全绿。
 
@@ -157,7 +185,7 @@
 
 ## 排期建议
 
-- **Sprint 1**：`0.8.28` → `0.8.29`（DESIGN.md 桥接，打通 AI 编码生态）
-- **Sprint 2**：`0.8.30` → `0.8.31`（可访问 PDF + 图标体系，补齐交付质量）
-- **Sprint 3**：`0.8.32` → `0.8.33`（AI 生图 + 官网预览，提升演示观感与转化）
+- **Sprint 1**：`0.8.28` → `0.8.29` → `0.8.30`（DESIGN.md 双向桥接 + DSH 斜杠命令 / 原生工具，打通 AI 编码生态与 DSH 内原生调用）
+- **Sprint 2**：`0.8.31` → `0.8.32`（可访问 PDF + 图标体系，补齐交付质量）
+- **Sprint 3**：`0.8.33` → `0.8.34`（AI 生图 + 官网预览，提升演示观感与转化）
 - **持续**：跟进 DSH 0.4.0 stable 发布，按需插入兼容性版本
