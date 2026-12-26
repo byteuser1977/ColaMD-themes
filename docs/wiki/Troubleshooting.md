@@ -19,6 +19,7 @@ Start with the structured result: use `--json` on commands that support it (expo
 
 ```bash
 cthemes validate themes/my-theme.css --json
+cthemes validate themes/my-theme.design.md --json
 cthemes validate report.slides.md --json
 cthemes check-pdf output.pdf -d deck.md
 cthemes list
@@ -34,6 +35,18 @@ npm ls @bytechain.cn/colamd
 | `CR-*` | Text/background contrast below threshold | Darken text; do not waive real contrast issues |
 | `SL-*` / `NT-*` / `HR-*` | Saturation, luminance, neutrality, or hierarchy deviation | Adjust the palette; if it is an intentional identity choice, document and declare `colamd-allow` |
 | `SLIDE-*` | Unknown slide token; unscoped slide selector; title stack missing CJK or generic family | Use known tokens; scope under `body.presenting` / `body.slides-printing`; fix the font stack |
+
+## DESIGN.md validation failures
+
+| Rule | Fix |
+|---|---|
+| DESIGN-01 | Add YAML frontmatter (`--- … ---`) with a `colors` section containing `background` and `text` |
+| DESIGN-02 | Remove `!important`, declaration-breaking characters, `url()` or `javascript:` from token values |
+| DESIGN-03 | Fill in the missing live variables; the import still works with ColaMD defaults, but a complete DESIGN.md is required for lossless round-trips |
+| DESIGN-04 | Replace `pt` with `px` / `em` / `rem` |
+| DESIGN-05 | Add a CJK family (for example `"Noto Sans SC"`) and end the stack with `serif` / `sans-serif` / `monospace` |
+
+External extraction (`from-url` / `from-html` / `from-docx` / `from-pdf`) aborts before writing CSS when its generated `<name>.design.md` fails `DESIGN-01` / `DESIGN-02` / `DESIGN-04`; inspect the sibling DESIGN.md with `cthemes validate <file.design.md>`.
 
 ## Deck validation failures
 
@@ -72,6 +85,7 @@ npm ls @bytechain.cn/colamd
 | Imported DSH theme missing | Invalid CSS, no `:root`, or name collision | Check the import panel message; rename the theme |
 | PowerShell eats arguments | Quoting or `--` handling | Quote paths; prefer `npx tsx src/cli.ts ...` for source runs |
 | Export is huge | KaTeX fonts embedded | Remove math from the source or rely on automatic stripping; `--keep-fonts` only when needed |
+| Extraction stops at "Generated DESIGN.md failed validation" | The intermediate DESIGN.md violated `DESIGN-01` / `DESIGN-02` / `DESIGN-04` | Inspect the sibling `<name>.design.md` with `cthemes validate`; fix the source palette/font stack or rerun with `--force` only when intentional |
 
 ## Renderer API drift
 

@@ -97,13 +97,23 @@ cthemes from-html templates/vellum/template.html --name vellum --ppt -o themes/v
 
 A sibling `template.json` supplies authoritative name, tagline, fonts, and slide design hints. See [Theme Extraction](Theme-Extraction).
 
+### From a DESIGN.md file
+
+```bash
+cthemes from-design-md design.md --name my-theme
+cthemes extract design.md --name my-theme
+```
+
+`from-url` / `from-html` / `from-docx` / `from-pdf` write a sibling `<name>.design.md` first, validate it with `validateDesignMd` (`DESIGN-01`…`DESIGN-05`), and only then generate the CSS from those DESIGN.md tokens. A `MUST` / `MUST_NOT` failure stops extraction before any CSS is written. `export-design-md` produces a DESIGN.md from any theme (built-in, registered custom, or `.css` path).
+
 ## 5. Validate the theme
 
 ```bash
 cthemes validate themes/my-theme.css
+cthemes validate themes/my-theme.design.md
 ```
 
-The command checks the 2.8.5 CSS contract, design-paradigm rules, slide token rules, and prints a platform compatibility line. A non-zero exit code means at least one MUST/MUST_NOT rule failed. See [Theme Contract](Theme-Contract).
+The command checks the 2.8.5 CSS contract, design-paradigm rules, slide token rules, and prints a platform compatibility line. `.md` inputs are validated as DESIGN.md (`DESIGN-01`…`DESIGN-05`) or as slides deck Markdown depending on their content. A non-zero exit code means at least one MUST/MUST_NOT rule failed. See [Theme Contract](Theme-Contract).
 
 ## 6. Export a document
 
@@ -141,6 +151,7 @@ The PDF uses a 1920×1080 design space (1440×810pt). Overflow is scaled back to
 | Path | Contents |
 |---|---|
 | `themes/` | Generated contract themes (default output directory) |
+| `<name>.design.md` | DESIGN.md written and validated by every extraction (sibling of the generated CSS) |
 | `~/.colamd-themes/config.json` | Default export theme and custom theme registrations |
 | `./output/` | Any directory passed with `-d` |
 | `<input>.slides.md` | Deck Markdown produced by `to-slides` / `ppt --md-only` |

@@ -1,6 +1,28 @@
 # Release Notes
 
 
+## Version 0.8.28 (2026-12-27) — DESIGN.md Bidirectional Bridge
+
+### Added
+- `export-design-md [theme]`: export any ColaMD theme (built-in, registered custom, or `.css` path) as a DESIGN.md file for AI coding agents — YAML frontmatter with all 27 live variables in `colors` / `typography` / `spacing` / `diagram` (`--pele-*` under `diagram`) plus generated prose (overview, tone, usage guidance, token reference and the ColaMD 2.8 contract constraints). Supports `-t/--theme`, `-o/--output`, `--spec-version` (default `2026-04`) and `--json`.
+- `from-design-md <file.md>`: import a DESIGN.md as a ColaMD 2.8.5 contract theme; `extract <file.md>` auto-detects `.md`. Present tokens round-trip verbatim (CSS → DESIGN.md → CSS is lossless); missing tokens fall back to ColaMD defaults with warnings, and low-contrast palettes emit WCAG `CR-*` warnings.
+- Shared token mapping module (`src/design-md.ts`) with `validateDesignMd` (`DESIGN-01`…`DESIGN-05`) plus `js-yaml` dependency.
+- External extraction pipeline (`from-url` / `from-html` / `from-docx` / `from-pdf` / `extract`) now generates a sibling `<name>.design.md`, validates it, and generates the final CSS from those DESIGN.md tokens; `validate <file.design.md>` validates a DESIGN.md standalone.
+- Pre-generated DESIGN.md collection under `design-md/` (60 contract themes in `themes/`, 12 built-in themes in `builtin/`), with `npm run design:md` to regenerate, `npm run check:design` to validate, and `npm run verify:design` to reverse every DESIGN.md into CSS and verify 27/27 live variables + 2.8.5 contract consistency (all included in `check:all`; `--out <dir>` writes reverse CSS files).
+- MCP tools `export_design_md` and `extract_from_design_md` (18 → 20 tools); CLI / README / README_CN / wiki / skill mirrors synced.
+- `tests/design-md.test.mjs`: variable coverage, three Chinese-font DESIGN.md fixtures passing `validate`, round-trip idempotency, missing-field fallback, invalid input errors, DESIGN.md compliance rules, external HTML pipeline, shipped collection freshness/validation and MCP tool registration.
+
+### Verified
+- `npm run build:all` passes; `npm test` passes 37 / 37 cases.
+- All 72 `design-md/` files pass `npm run check:design` with 0 MUST / MUST_NOT failures; reverse-generating all 72 back to CSS via `npm run verify:design` matches 27/27 live variables on every file with 0 contract failures.
+- All 60 shipped themes plus 12 built-in CSS files export to DESIGN.md with all 27 live variables; the three fixtures import with 0 MUST / MUST_NOT findings.
+- Consistency and bilingual wiki sync checks pass.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.28
+```
+
 ## Version 0.8.27 (2026-12-26) — DSH 0.3.0-rc.4 / rc.5 Compatibility Matrix
 
 ### Added

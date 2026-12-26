@@ -7,6 +7,22 @@ export { UrlExtractor } from "./extractors/url-extractor.js";
 export { DocxExtractor } from "./extractors/docx-extractor.js";
 export { PdfExtractor } from "./extractors/pdf-extractor.js";
 export type { Extractor } from "./extractors/base.js";
+export {
+  DESIGN_SPEC_ID,
+  DESIGN_SPEC_VERSION,
+  LIVE_VARIABLES,
+  DESIGN_TOKEN_DEFS,
+  DEFAULT_LIVE_TOKENS,
+  resolveLiveTokens,
+  themeCssToDesignMd,
+  loadThemeCssForDesign,
+  parseDesignMd,
+  validateDesignMd,
+  isDesignMd,
+  deriveSeedFromTokens,
+  designMdToThemeStyle,
+  DesignMdExtractor,
+} from "./design-md.js";
 
 export {
   ACADEMIC_PAPER_DEFAULTS,

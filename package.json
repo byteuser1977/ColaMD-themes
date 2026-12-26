@@ -1,6 +1,6 @@
 {
   "name": "@bytechain.cn/colamd-themes",
-  "version": "0.8.27",
+  "version": "0.8.28",
   "description": "69 Markdown themes + 15 slide layouts for ColaMD/DSH — export Markdown to HTML, A4 PDF, 16:9 slides, DOCX and PPTX",
   "repository": {
     "type": "git",
@@ -30,6 +30,7 @@
     "./package.json": "./package.json",
     "./dist/*": "./dist/*",
     "./themes/*": "./themes/*",
+    "./design-md/*": "./design-md/*",
     "./skills/*": "./skills/*",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./assets/icon.png"
@@ -54,7 +55,10 @@
     "check:themes": "node scripts/validate-all-themes.js",
     "check:docs": "node scripts/check-consistency.js",
     "check:pack": "node scripts/check-pack.js",
-    "check:all": "node scripts/validate-all-themes.js && node scripts/check-consistency.js",
+    "design:md": "node scripts/export-design-md.js",
+    "check:design": "node scripts/validate-design-md.js",
+    "verify:design": "node scripts/verify-design-md.js",
+    "check:all": "node scripts/validate-all-themes.js && node scripts/check-consistency.js && node scripts/validate-design-md.js && node scripts/verify-design-md.js",
     "release:notes": "node scripts/release-notes.mjs",
     "promo:baseline": "node scripts/promo-metrics.mjs baseline",
     "promo:collect": "node scripts/promo-metrics.mjs collect",
@@ -94,6 +98,7 @@
     "dist",
     "client",
     "themes",
+    "design-md",
     "skills",
     "cordis.patch.yml",
     "locale/*.json",
@@ -131,6 +136,7 @@
     "commander": "^12.0",
     "css-tree": "^3.0",
     "handlebars": "^4.7",
+    "js-yaml": "^4.1.0",
     "ora": "^8.0",
     "pele": "^1.6.0",
     "pdf-lib": "^1.17.1",

@@ -1,0 +1,112 @@
+---
+spec: colamd-design
+specVersion: "2026-04"
+name: "template"
+title: "Template"
+description: "ColaMD theme Template"
+tone: light
+accentTemperature: cool
+colors:
+  background: "#ffffff"
+  text: "#24292f"
+  text-secondary: "#57606a"
+  text-muted: "#6e7781"
+  border: "#d0d7de"
+  link: "#0969da"
+  code-bg: "rgba(175, 184, 193, 0.2)"
+  code-block-bg: "#f6f8fa"
+  code-block-text: "#24292f"
+  blockquote-border: "#d0d7de"
+  blockquote-bg: "transparent"
+  table-header-bg: "#f6f8fa"
+  selection-bg: "rgba(9, 105, 218, 0.15)"
+  highlight-bg: "#fff3bf"
+typography:
+  font-body: "Georgia, 'Songti SC', 'Noto Serif SC', serif"
+  font-mono: "'SF Mono', 'Fira Code', Menlo, Consolas, monospace"
+  font-size: "16px"
+spacing:
+  column-width: "780px"
+diagram:
+  bg: "#f6f8fa"
+  surface: "color-mix(in srgb, #24292f 18%, #f6f8fa)"
+  surface-alt: "color-mix(in srgb, #24292f 28%, #f6f8fa)"
+  border: "color-mix(in srgb, #24292f 45%, #f6f8fa)"
+  line: "#24292f"
+  fg: "#24292f"
+  muted: "color-mix(in srgb, #24292f 70%, #f6f8fa)"
+  accent: "#0969da"
+  radius: "6px"
+---
+
+# Template
+
+ColaMD theme Template
+
+## Overview
+
+- **Theme id**: `template`
+- **Tone**: light · accent temperature: cool · body typography: serif
+- **Background / text / link**: `#ffffff` / `#24292f` / `#0969da`
+- **Fonts**: body `Georgia, 'Songti SC', 'Noto Serif SC', serif` · mono `'SF Mono', 'Fira Code', Menlo, Consolas, monospace`
+- **Metrics**: base size `16px` · column width `780px`
+
+## Usage guidance
+
+- Light surface: suited to documents, reports, academic papers and print exports.
+- Cool accent: technical documentation, product notes and engineering reports.
+- Serif body stack: long-form reading and academic typesetting; keep line length at or below the column width.
+
+## Token reference
+
+All 27 live variables from the ColaMD 2.8.5 theme contract, mapped to their DESIGN.md sections:
+
+| Section | DESIGN.md key | ColaMD variable | Value | Role |
+|---|---|---|---|---|
+| colors | `background` | `--bg-color` | `#ffffff` | Page background |
+| colors | `text` | `--text-color` | `#24292f` | Body text |
+| colors | `text-secondary` | `--text-secondary` | `#57606a` | Secondary text |
+| colors | `text-muted` | `--text-muted` | `#6e7781` | Muted text |
+| colors | `border` | `--border-color` | `#d0d7de` | Borders and rules |
+| colors | `link` | `--link-color` | `#0969da` | Links and emphasis |
+| colors | `code-bg` | `--code-bg` | `rgba(175, 184, 193, 0.2)` | Inline code background |
+| colors | `code-block-bg` | `--code-block-bg` | `#f6f8fa` | Code block background |
+| colors | `code-block-text` | `--code-block-text` | `#24292f` | Code block text |
+| colors | `blockquote-border` | `--blockquote-border` | `#d0d7de` | Blockquote rule |
+| colors | `blockquote-bg` | `--blockquote-bg` | `transparent` | Blockquote background |
+| colors | `table-header-bg` | `--table-header-bg` | `#f6f8fa` | Table header background |
+| colors | `selection-bg` | `--selection-bg` | `rgba(9, 105, 218, 0.15)` | Text selection |
+| colors | `highlight-bg` | `--highlight-bg` | `#fff3bf` | Highlight / mark |
+| typography | `font-body` | `--font-body` | `Georgia, 'Songti SC', 'Noto Serif SC', serif` | Body font stack |
+| typography | `font-mono` | `--font-mono` | `'SF Mono', 'Fira Code', Menlo, Consolas, monospace` | Monospace font stack |
+| typography | `font-size` | `--editor-font-size` | `16px` | Base font size |
+| spacing | `column-width` | `--editor-column-width` | `780px` | Editor column width |
+| diagram | `bg` | `--pele-bg` | `#f6f8fa` | Diagram background |
+| diagram | `surface` | `--pele-surface` | `color-mix(in srgb, #24292f 18%, #f6f8fa)` | Diagram surface |
+| diagram | `surface-alt` | `--pele-surface-alt` | `color-mix(in srgb, #24292f 28%, #f6f8fa)` | Diagram alternate surface |
+| diagram | `border` | `--pele-border` | `color-mix(in srgb, #24292f 45%, #f6f8fa)` | Diagram border |
+| diagram | `line` | `--pele-line` | `#24292f` | Diagram connector line |
+| diagram | `fg` | `--pele-fg` | `#24292f` | Diagram foreground |
+| diagram | `muted` | `--pele-muted` | `color-mix(in srgb, #24292f 70%, #f6f8fa)` | Diagram muted text |
+| diagram | `accent` | `--pele-accent` | `#0969da` | Diagram accent |
+| diagram | `radius` | `--pele-radius` | `6px` | Diagram corner radius |
+
+## Diagram colors (Pele)
+
+Diagrams (Mermaid / Pele SVG) read the nine `--pele-*` variables from `:root` at render time — never write `themeVariables` or Mermaid `classDef` blocks into a theme. The `diagram` section above carries them explicitly; when omitted, ColaMD derives them from `--code-block-bg`, `--code-block-text` and `--link-color`.
+
+## ColaMD 2.8 contract constraints
+
+- Variables live in `:root`; keep every token in the frontmatter `colors` / `typography` / `spacing` / `diagram` sections.
+- No `pt` units — use `px`, `em`, or `rem`.
+- No `!important` (the only exception is `print-color-adjust` inside `@media print`).
+- Font stacks must include CJK fallbacks and end with a generic family (`serif` / `sans-serif` / `monospace`).
+- Editor selectors are `#editor .cm-content` and `.cm-md-*`; CodeMirror 6 has no `<h1>` or `<blockquote>` elements.
+- Blockquotes and code blocks are one `div` per line — never add vertical padding.
+
+## Import back into ColaMD
+
+```bash
+colamd-themes from-design-md template.design.md -n template
+```
+

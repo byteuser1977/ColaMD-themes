@@ -2,7 +2,7 @@
 
 When the user asks to create, validate, export, or manage ColaMD themes, use the following CLI tool:
 
-Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.5 anchor — variable set unchanged since 2.7.7; slide export realigned to the presenting view in 2.8.0; 2.8.3 adds chapter / statement / stat / table, 15 layouts total). Extract formatting from URLs, DOCX, or PDF sources (optionally with PPT `--slide-*` styling); convert Markdown into slide-deck Markdown — structural fast path (`ppt`) or plan-first 总到分 condensed conversion for long documents; export Markdown to standalone HTML/PDF **or a 16:9 slide PDF** with themes applied; batch export; manage theme configuration.
+Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.5 anchor — variable set unchanged since 2.7.7; slide export realigned to the presenting view in 2.8.0; 2.8.3 adds chapter / statement / stat / table, 15 layouts total). Extract formatting from URLs, DOCX, PDF or DESIGN.md sources (optionally with PPT `--slide-*` styling); export themes to DESIGN.md (27 live variables + prose) and import them back losslessly; convert Markdown into slide-deck Markdown — structural fast path (`ppt`) or plan-first 总到分 condensed conversion for long documents; export Markdown to standalone HTML/PDF **or a 16:9 slide PDF** with themes applied; batch export; manage theme configuration.
 
 ## Documentation Language Convention (MUST)
 
@@ -17,8 +17,10 @@ Generate, validate, export, and manage ColaMD **2.8 contract** CSS themes (2.8.5
 | 只要幻灯片 markdown（不要 PDF） | `colamd-themes ppt report.md --md-only` |
 | 已有 deck markdown → 16:9 PDF | `colamd-themes export-slides deck.md` |
 | markdown → 文档式 HTML / PDF | `colamd-themes export-html doc.md` / `export-pdf doc.md` |
-| 从 URL / DOCX / PDF / HTML 提取主题 | `colamd-themes extract <source> -n my-theme` |
-| 校验主题 CSS 或 deck markdown | `colamd-themes validate <file>` |
+| 从 URL / DOCX / PDF / HTML / DESIGN.md 提取主题 | `colamd-themes extract <source> -n my-theme` |
+| 主题 → DESIGN.md（27 活变量 + prose，供 AI 编码代理） | `colamd-themes export-design-md <theme> [-o design.md]` |
+| DESIGN.md → 主题 CSS | `colamd-themes from-design-md <file.md> -n my-theme` |
+| 校验主题 CSS、deck markdown 或 DESIGN.md | `colamd-themes validate <file>` |
 
 ### Invocation rules (important for agents)
 
@@ -48,8 +50,11 @@ colamd-themes from-url <URL> [options]
 colamd-themes from-html <file> [options]
 colamd-themes from-docx <file> [options]
 colamd-themes from-pdf <file> [options]
+colamd-themes from-design-md <file.md> [options]
 colamd-themes extract <source> [options]
 ```
+
+`extract` auto-detects `.md` inputs as DESIGN.md and routes them to `from-design-md`.
 
 `from-html` extracts from a **local HTML file** (v0.6.1+). A sibling
 `template.json` — when present — supplies authoritative metadata: slug/tagline
@@ -59,6 +64,18 @@ slide design hints. Colors come from the template's `:root` custom properties
 (semantic-name matching first, luminance/saturation heuristics as fallback);
 the palette is sanitized to satisfy the paradigm's luminance ordering (SL-04)
 and contrast rules (CR-02). `extract` auto-detects local `.html/.htm` too.
+
+### DESIGN.md bridge (v0.8.28+)
+
+```bash
+colamd-themes export-design-md [theme] [-t <theme>] [-o design.md] [--spec-version 2026-04]
+colamd-themes from-design-md <file.md> [-n my-theme] [-o theme.css]
+```
+
+- **export**: `-t` / positional theme resolves a built-in name, a registered custom name, or a `.css` path (omit for the configured default). Writes a DESIGN.md: YAML frontmatter with all **27 live variables** in `colors` / `typography` / `spacing` / `diagram` (`--pele-*` under `diagram`) plus generated prose (overview, tone, usage guidance, token table, 2.8 contract constraints). `--spec-version` labels the document (default `2026-04`).
+- **import**: every token present in the frontmatter is carried over verbatim through the generator (CSS → DESIGN.md → CSS is lossless); missing tokens fall back to ColaMD defaults with warnings; low-contrast palettes report WCAG `CR-*` warnings; missing frontmatter / malformed YAML / missing `colors` section fails with exit code 1.
+- **extraction pipeline**: `from-url` / `from-html` / `from-docx` / `from-pdf` (and `extract` for those sources) route through DESIGN.md — write a sibling `<name>.design.md`, validate it with `validateDesignMd` (`DESIGN-01`…`05`: YAML/shape, unsafe values, missing tokens, `pt` units, font stacks), then generate the final CSS from those DESIGN.md tokens. `MUST` / `MUST_NOT` failures abort before CSS is written. `validate <file.design.md>` validates a DESIGN.md standalone.
+- **shipped collection**: the repo pre-exports every bundled theme to `design-md/themes/<name>.design.md` (60 contract) and `design-md/builtin/<name>.design.md` (12 built-in); regenerate with `npm run design:md`, validate with `npm run check:design`, and reverse-verify CSS consistency with `npm run verify:design` (all in `check:all`; reverse CSS matches 27/27 live variables and passes the 2.8.5 contract, `--out <dir>` writes the reverse CSS files).
 
 ### Export to HTML / PDF
 

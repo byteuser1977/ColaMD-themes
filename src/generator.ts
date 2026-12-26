@@ -6,7 +6,7 @@ import { join, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ThemeStyle } from "./models.js";
 import { paletteToSeed } from "./models.js";
-import { toRgba, normalizeThemeStyle } from "./color-utils.js";
+import { toRgba, normalizeThemeStyle, sanitizeCssString } from "./color-utils.js";
 import { matchColorSystem } from "./color-systems.js";
 import { contrastRatio } from "./contrast.js";
 import { validateSeedPalette, validateThemeCss, summarizeIssues } from "./validators.js";
@@ -25,7 +25,56 @@ Handlebars.registerHelper("rgba", (hex: unknown, alpha: unknown) => {
 // ── Template Cache with Size Limits and Auto-Invalidation ──
 
 /** 模板上下文：ThemeStyle + 生成阶段算出的派生值。 */
-type TemplateContext = ThemeStyle & { codeBlockText: string; slideTokens?: Record<string, string> };
+type TemplateContext = ThemeStyle & {
+  codeBlockText: string;
+  slideTokens?: Record<string, string>;
+  /** DESIGN.md 导入给定的活变量覆盖值（变量名 → 模板 camelCase 键） */
+  live?: Record<string, string>;
+};
+
+/** 活变量 → 模板 camelCase 上下文键。 */
+const LIVE_TEMPLATE_KEYS: Record<string, string> = {
+  "--bg-color": "bgColor",
+  "--text-color": "textColor",
+  "--text-secondary": "textSecondary",
+  "--text-muted": "textMuted",
+  "--border-color": "borderColor",
+  "--link-color": "linkColor",
+  "--code-bg": "codeBg",
+  "--code-block-bg": "codeBlockBg",
+  "--code-block-text": "codeBlockText",
+  "--blockquote-border": "blockquoteBorder",
+  "--blockquote-bg": "blockquoteBg",
+  "--table-header-bg": "tableHeaderBg",
+  "--selection-bg": "selectionBg",
+  "--highlight-bg": "highlightBg",
+  "--font-body": "fontBody",
+  "--font-mono": "fontMono",
+  "--editor-font-size": "editorFontSize",
+  "--editor-column-width": "editorColumnWidth",
+  "--pele-bg": "peleBg",
+  "--pele-surface": "peleSurface",
+  "--pele-surface-alt": "peleSurfaceAlt",
+  "--pele-border": "peleBorder",
+  "--pele-line": "peleLine",
+  "--pele-fg": "peleFg",
+  "--pele-muted": "peleMuted",
+  "--pele-accent": "peleAccent",
+  "--pele-radius": "peleRadius",
+};
+
+/** 清洗 DESIGN.md 导入的覆盖值，保证模板以 noEscape 原样写入也不会逃出声明。 */
+function buildLiveContext(style: ThemeStyle): Record<string, string> | undefined {
+  if (!style.liveTokens) return undefined;
+  const out: Record<string, string> = {};
+  for (const [variable, camel] of Object.entries(LIVE_TEMPLATE_KEYS)) {
+    const raw = style.liveTokens[variable];
+    if (raw === undefined) continue;
+    const value = sanitizeCssString(String(raw)).replace(/!important/gi, "").trim();
+    if (value) out[camel] = value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 interface CachedTemplate {
   compiled: HandlebarsTemplateDelegate<TemplateContext>;
@@ -156,9 +205,13 @@ export class ThemeContractError extends Error {
   }
 }
 
-export function generateCss(style: ThemeStyle, options: { allowContractIssues?: boolean } = {}): string {
+export function generateCss(
+  style: ThemeStyle,
+  options: { allowContractIssues?: boolean; quiet?: boolean } = {}
+): string {
   // 1. Map legacy palette → seed palette if seed is still default
-  if (style.seed.accent === "#6366f1") {
+  //    （DESIGN.md 导入携带 liveTokens 时 seed 已显式推导，不能再被 palette 覆盖）
+  if (!style.liveTokens && style.seed.accent === "#6366f1") {
     style.seed = paletteToSeed(style.palette);
   }
 
@@ -177,7 +230,7 @@ export function generateCss(style: ThemeStyle, options: { allowContractIssues?: 
 
   // 4. Validate seed palette against paradigm
   const issues = validateSeedPalette(style.seed);
-  if (issues.filter((i) => i.level === "MUST" || i.level === "MUST_NOT").length > 0) {
+  if (!options.quiet && issues.filter((i) => i.level === "MUST" || i.level === "MUST_NOT").length > 0) {
     console.warn("Paradigm validation issues:", summarizeIssues(issues));
   }
 
@@ -188,6 +241,8 @@ export function generateCss(style: ThemeStyle, options: { allowContractIssues?: 
     codeBlockText: pickCodeBlockText(style.seed.panelAlt, style.seed),
     // PPT voice (2.7.13 slide tokens) — only when the extraction asked for it.
     slideTokens: style.slidePreset ? buildFullSlideTokens(style, style.slidePreset) : undefined,
+    // DESIGN.md import: verbatim live-variable overrides.
+    live: buildLiveContext(style),
   });
 
   // 6. Self-check the rendered CSS against the 2.8.5 contract
@@ -197,7 +252,7 @@ export function generateCss(style: ThemeStyle, options: { allowContractIssues?: 
   if (cssIssues.length > 0) {
     // 契约违规（含注入出来的非法 CSS）默认阻断落盘；--force 才放行。
     if (!options.allowContractIssues) throw new ThemeContractError(cssIssues);
-    console.warn("CSS contract issues:", summarizeIssues(cssIssues));
+    if (!options.quiet) console.warn("CSS contract issues:", summarizeIssues(cssIssues));
   }
 
   return css;

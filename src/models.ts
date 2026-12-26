@@ -123,6 +123,15 @@ export interface ThemeStyle {
    * and mood, instead of staying at upstream defaults.
    */
   slideDesign?: SlideDesignHints;
+  /**
+   * Explicit live-variable overrides (`--bg-color`, `--font-body`, `--pele-*` …)
+   * supplied by the DESIGN.md extractor. When present the template writes these
+   * values verbatim instead of the seed-derived defaults, so a
+   * CSS → DESIGN.md → CSS round-trip stays lossless.
+   */
+  liveTokens?: Record<string, string>;
+  /** Non-fatal extraction warnings (e.g. low contrast in a DESIGN.md source). */
+  warnings?: string[];
 }
 
 /** Slide design hints captured from a template source. */

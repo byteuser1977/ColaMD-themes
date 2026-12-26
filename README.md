@@ -109,8 +109,15 @@ After installation, open a `.md` file and run **ColaView MD: Show Preview** from
 - **Local HTML template (`from-html`, v0.6.1+)** — extract from a local `.html` file; a sibling `template.json` (when present) supplies authoritative metadata (name, tagline, fonts, scheme, mood, density). Colors come from the template's `:root` custom properties via semantic-name matching with luminance/saturation heuristics as fallback; the palette is sanitized to satisfy the paradigm's luminance ordering (SL-04) and contrast rules (CR-02)
 - **DOCX** — read Word document styles (H1–H6, tables, code blocks) via mammoth, map to theme variables
 - **PDF** — extract typography metadata from PDF text using multi-layer heuristic analysis
-- **Auto‑detect** — `extract` command automatically routes to the right extractor (local HTML, URL, DOCX, PDF)
+- **Auto‑detect** — `extract` command automatically routes to the right extractor (local HTML, URL, DOCX, PDF, DESIGN.md)
 - **PPT styling (`--ppt`, v0.6.0+, optional)** — extraction can also emit the `--slide-*` token section (ColaMD 2.7.13 slide layouts) into the generated theme. Presets mirror upstream voices: `serif` (magazine default), `sans` (Notion-like), `mono` (Writer-like). Since v0.6.1, `from-html` auto-detects the preset from the template's display font and, when the source provides design hints, derives a **full per-layout token set** (24 tokens): cover/section/closing title ladder from the template's own type scale, page title / KPI / quote / kicker / chrome / page padding tuned by mood (bold/quiet/tech), density, formality and scheme. Themes without design hints keep the brand-voice-only output
+
+### DESIGN.md bridge (v0.8.28+)
+
+- **`export-design-md [theme]`** — export any theme (built-in, registered custom, or `.css` path) as a **DESIGN.md** file consumable by Claude Code / Cursor / Windsurf and other AI coding agents: YAML frontmatter carries all **27 live variables** in `colors` / `typography` / `spacing` / `diagram` sections (`--pele-*` under `diagram`), followed by generated prose (overview, tone and usage guidance, token reference, and the ColaMD 2.8 contract constraints). `--spec-version` labels the document (default `2026-04`)
+- **`from-design-md <file.md>`** — import a DESIGN.md back into a ColaMD 2.8.5 contract theme; `extract <file.md>` auto-detects `.md`. Present tokens are carried over verbatim through the generator (lossless CSS → DESIGN.md → CSS round-trip), missing tokens fall back to ColaMD defaults with warnings, and low-contrast palettes report WCAG `CR-*` warnings instead of failing
+- **Extraction pipeline** — external style imports (`from-url` / `from-html` / `from-docx` / `from-pdf` and `extract`) now route through DESIGN.md: the extracted style is first written to a sibling `<name>.design.md`, checked with `validateDesignMd` (`DESIGN-01`…`DESIGN-05`: YAML/shape, unsafe values, missing tokens, `pt` units, font stacks), and the final CSS is generated from those DESIGN.md tokens. `validate <file.design.md>` validates a DESIGN.md standalone
+- **Shipped DESIGN.md collection** — every bundled theme is pre-exported under `design-md/`: 60 contract themes in `design-md/themes/<name>.design.md` and 12 built-in themes in `design-md/builtin/<name>.design.md` (all 72 pass `validateDesignMd` with 0 MUST / MUST_NOT). Regenerate with `npm run design:md`, validate with `npm run check:design`, and reverse-verify consistency with `npm run verify:design` (all three steps plus the reverse CSS token/contract check run in `npm run check:all`; `verify:design` confirms 27/27 live variables match the source CSS and the reverse-generated CSS passes the 2.8.5 contract). The folder ships in the npm package via the `./design-md/*` export
 
 ### Markdown → PPT Markdown (v0.6.0+)
 
@@ -176,7 +183,7 @@ Handlebars-powered template produces ColaMD 2.7.13 contract CSS (≤300 lines):
 
 Full MCP server for AI-native integration — connect ColaMD-themes to Chatbox, Cursor, Claude Desktop, Continue, and all MCP-compatible clients.
 
-- **18 MCP tools** covering theme extraction, export, validation, and management
+- **20 MCP tools** covering theme extraction, export, validation, and management
 - **Stdio transport** — zero network config, direct process communication
 - **Chinese theme name support** — non-ASCII names handled via smart path resolution
 
@@ -185,6 +192,7 @@ Full MCP server for AI-native integration — connect ColaMD-themes to Chatbox, 
 | Extraction | `extract_from_url` | Theme from web page |
 | | `extract_from_docx` | Theme from Word doc |
 | | `extract_from_pdf` | Theme from PDF |
+| | `extract_from_design_md` | Theme from a DESIGN.md file |
 | | `extract_auto` | Auto-detect source |
 | Management | `list_themes` | List all themes |
 | | `validate_theme` | Validate theme rules |
@@ -195,6 +203,7 @@ Full MCP server for AI-native integration — connect ColaMD-themes to Chatbox, 
 | | `export_pdf` | Markdown to PDF |
 | | `export_docx` | Markdown to DOCX (Word) |
 | | `export_pptx` | Markdown / deck to PPTX (16:9 slides) |
+| | `export_design_md` | Theme → DESIGN.md (27 tokens + prose) |
 | | `export_batch` | Batch export |
 | Slides | `ppt` | One-shot: Markdown → deck → 16:9 PDF |
 | | `to_slides` | Markdown → deck markdown |
@@ -378,6 +387,18 @@ cthemes from-url "https://example.com" --name my-brand --ppt sans
 cthemes from-html template.html --ppt
 ```
 
+### Export a theme as DESIGN.md (v0.8.28+)
+
+```bash
+# Theme → DESIGN.md (built-in / registered / .css path)
+cthemes export-design-md elegant -o elegant.design.md
+cthemes export-design-md themes/swiss-design.css
+
+# DESIGN.md → ColaMD theme CSS (.md is also auto-detected by extract)
+cthemes from-design-md elegant.design.md -n my-brand
+cthemes extract elegant.design.md -n my-brand
+```
+
 ### Convert Markdown into a 16:9 slide PDF
 
 ```bash
@@ -500,13 +521,15 @@ cthemes set-theme my-brand --remove
 | `from-docx <file>` | Extract theme from a .docx document |
 | `from-html <file>` | Extract theme from a local HTML file (sibling `template.json` used as metadata when present) |
 | `from-pdf <file>` | Extract theme from a PDF document |
-| `extract <source>` | Auto-detect source type (local HTML / URL / .docx / .pdf) and extract theme |
+| `from-design-md <file>` | Extract theme from a DESIGN.md file (YAML tokens + prose) |
+| `extract <source>` | Auto-detect source type (local HTML / URL / .docx / .pdf / DESIGN.md) and extract theme |
+| `export-design-md [theme]` | Export a theme as DESIGN.md (27 live variables + prose for AI coding agents) |
 | `to-slides <input>` | Convert a Markdown document into slide-deck Markdown (auto-inferred layouts) |
 | `ppt <input>` | One-shot: deck markdown + validated 16:9 slide PDF (PDF-01…06 checked) |
 | `export-slides <input>` | Export a deck markdown → 16:9 slide PDF (1440×810pt) |
 | `color-systems` | List 15 built-in color systems |
 | `list` | List all generated themes |
-| `validate <file>` | Validate a theme CSS (2.8 contract + paradigm + slide token rules) or a slides markdown file (directive contract); with a platform compat report |
+| `validate <file>` | Validate a theme CSS (2.8 contract + paradigm + slide token rules), a slides markdown file (directive contract), or a DESIGN.md file (`DESIGN-01`…`05`); with a platform compat report |
 | `check-pdf <file>` | Content-check an exported PDF: paper size, page count, blank pages, deck chrome (PDF-01…06); `-d <deck.md>` enables slide parity checks |
 | `doctor [--json]` | Self-check Node, dist stamp, ColaMD contract, Chromium, theme fonts and config |
 | `preview <input>` | Local live preview server with theme switching and auto refresh (`-p/--port`, `-t/--theme`) |
@@ -527,6 +550,15 @@ cthemes set-theme my-brand --remove
 | `-c, --color-system` | Force a color system |
 | `-A, --auto-match` | Auto-match a color system from the extracted palette |
 | `--ppt [style]` | Also emit PPT `--slide-*` tokens (2.7.13 slides); optional preset `serif` (default) / `sans` / `mono`. Off by default. A valueless `--ppt` keeps the preset auto-detected by the extractor (from-html templates) |
+
+### export-design-md options
+
+| Flag | Description |
+|------|-------------|
+| `-t, --theme` | Theme name (built-in, registered custom, or `.css` file path); omit to use the configured default |
+| `-o, --output` | Output DESIGN.md path (default: `<theme>.design.md`) |
+| `--spec-version` | DESIGN.md spec version label (default `2026-04`) |
+| `--json` / `--verbose` | One-line JSON result / detail lines |
 
 ### to-slides options
 

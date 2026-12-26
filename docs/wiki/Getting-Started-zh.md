@@ -97,13 +97,23 @@ cthemes from-html templates/vellum/template.html --name vellum --ppt -o themes/v
 
 同目录的 `template.json` 提供权威的名称、tagline、字体和幻灯片设计提示。详见 [主题提取](Theme-Extraction-zh)。
 
+### 从 DESIGN.md 文件提取
+
+```bash
+cthemes from-design-md design.md --name my-theme
+cthemes extract design.md --name my-theme
+```
+
+`from-url` / `from-html` / `from-docx` / `from-pdf` 会先写出同目录同名的 `<name>.design.md`，经 `validateDesignMd`（`DESIGN-01`…`DESIGN-05`）校验合格后，再用其中的 DESIGN.md 令牌生成 CSS。`MUST` / `MUST_NOT` 失败会在写入任何 CSS 之前中止提取。`export-design-md` 可从任意主题（内置、注册自定义或 `.css` 路径）导出 DESIGN.md。
+
 ## 5. 校验主题
 
 ```bash
 cthemes validate themes/my-theme.css
+cthemes validate themes/my-theme.design.md
 ```
 
-该命令检查 2.8.5 CSS 契约、设计范式规则、幻灯片令牌规则，并输出平台兼容信息。退出码非零表示至少有一条 MUST/MUST_NOT 规则未通过。详见 [主题契约](Theme-Contract-zh)。
+该命令检查 2.8.5 CSS 契约、设计范式规则、幻灯片令牌规则，并输出平台兼容信息。`.md` 输入会按内容识别为 DESIGN.md（`DESIGN-01`…`DESIGN-05`）或幻灯片 deck Markdown 进行校验。退出码非零表示至少有一条 MUST/MUST_NOT 规则未通过。详见 [主题契约](Theme-Contract-zh)。
 
 ## 6. 导出文档
 
@@ -141,6 +151,7 @@ cthemes export-slides report.slides.md -t elegant -o report.slides.pdf
 | 路径 | 内容 |
 |---|---|
 | `themes/` | 生成的契约主题（默认输出目录） |
+| `<name>.design.md` | 每次提取写出并校验的 DESIGN.md（与生成的 CSS 同目录同名） |
 | `~/.colamd-themes/config.json` | 默认导出主题与自定义主题注册信息 |
 | `./output/` | 任意通过 `-d` 指定的目录 |
 | `<input>.slides.md` | `to-slides` / `ppt --md-only` 生成的 deck Markdown |

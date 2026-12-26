@@ -109,8 +109,15 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 - **本地 HTML 模板提取（`from-html`，v0.6.1+）** — 从本地 `.html` 文件提取主题；同目录 `template.json`（存在时）提供权威元数据（名称、tagline、字体、scheme、mood、density）。颜色取自模板 `:root` 自定义属性——语义 token 名精确匹配优先，明度/饱和度启发式兜底；调色板经清洗满足范式明度排序（SL-04）与对比度规则（CR-02）
 - **DOCX 提取** — 通过 mammoth 读取 Word 文档完整样式（H1–H6、表格、代码块），映射为主题变量
 - **PDF 提取** — 采用多层启发式分析从 PDF 文本中提取排版元数据
-- **自动检测** — `extract` 命令根据文件类型或 URL 协议自动路由到对应提取器（本地 HTML / URL / DOCX / PDF）
+- **自动检测** — `extract` 命令根据文件类型或 URL 协议自动路由到对应提取器（本地 HTML / URL / DOCX / PDF / DESIGN.md）
 - **PPT 样式（`--ppt`，v0.6.0+，默认关闭）** — 提取时可选在生成主题中追加 `--slide-*` 令牌区块（ColaMD 2.7.13 幻灯片版式）。预设对齐上游气质：`serif`（杂志衬线默认）、`sans`（Notion 风：无衬线标题、居中封面）、`mono`（Writer 风：等宽标题）。v0.6.1 起，`from-html` 按模板 display 字体自动判定预设，且当来源提供设计提示时推导**全量按页类型定制的令牌组**（24 个）：封面/章节/收页字号阶梯取自模板自身字号阶梯，页标题 / KPI / 引言 / kicker / chrome / 页边距按气质（bold/quiet/tech）、密度、正式度与明暗调校；无设计提示的主题保持仅品牌层的输出
+
+### DESIGN.md 双向桥接（v0.8.28+）
+
+- **`export-design-md [theme]`** — 将任意主题（内置 / 注册自定义 / `.css` 路径）导出为 **DESIGN.md**，供 Claude Code / Cursor / Windsurf 等 AI 编码代理直接消费：YAML frontmatter 在 `colors` / `typography` / `spacing` / `diagram` 分区中携带全部 **27 个活变量**（`--pele-*` 归入 `diagram`），后接自动生成的 prose（概览、语气与使用建议、令牌对照表、ColaMD 2.8 契约约束）。`--spec-version` 标注文档版本（默认 `2026-04`）
+- **`from-design-md <file.md>`** — 将 DESIGN.md 反向导入为 ColaMD 2.8.5 契约主题；`extract <file.md>` 自动识别 `.md`。文件中出现的令牌经生成器原样保留（CSS → DESIGN.md → CSS 无损往返），缺失令牌回退 ColaMD 默认值并给出 warning，对比度不足的色板以 WCAG `CR-*` warning 提示而非直接失败
+- **提取管线** — 外部样式导入（`from-url` / `from-html` / `from-docx` / `from-pdf` 与 `extract`）统一经过 DESIGN.md：提取结果先写成同目录同名的 `<name>.design.md`，经 `validateDesignMd` 校验合格性（`DESIGN-01`…`DESIGN-05`：YAML/结构、危险取值、缺失令牌、`pt` 单位、字体栈），再用其中的 DESIGN.md 令牌生成最终 CSS。`validate <file.design.md>` 可单独校验 DESIGN.md
+- **内置 DESIGN.md 集合** — 全部内置/随包主题已预导出到 `design-md/`：60 个契约主题位于 `design-md/themes/<name>.design.md`，12 个内置主题位于 `design-md/builtin/<name>.design.md`（72 份均通过 `validateDesignMd`，0 MUST / MUST_NOT）。用 `npm run design:md` 重新生成，`npm run check:design` 校验，`npm run verify:design` 逆向回 CSS 校验一致性（以上均纳入 `npm run check:all`；`verify:design` 确认 27/27 活变量与源 CSS 一致、逆向 CSS 通过 2.8.5 契约）；该目录通过 `./design-md/*` 导出随 npm 包发布
 
 ### Markdown → PPT Markdown (v0.6.0+)
 
@@ -384,6 +391,18 @@ cthemes validate 报告.slides.md
 cthemes extract 源文件.docx --name 自动主题
 ```
 
+### 导出 / 导入 DESIGN.md（v0.8.28+）
+
+```bash
+# 主题 → DESIGN.md（内置 / 注册 / .css 路径）
+cthemes export-design-md elegant -o elegant.design.md
+cthemes export-design-md themes/swiss-design.css
+
+# DESIGN.md → ColaMD 主题 CSS（.md 也可由 extract 自动识别）
+cthemes from-design-md elegant.design.md -n my-brand
+cthemes extract elegant.design.md -n my-brand
+```
+
 ### 验证主题（或幻灯片 deck）
 
 ```bash
@@ -468,13 +487,15 @@ cthemes set-theme 我的品牌 --remove
 | `from-docx <file>` | 从 .docx 文档提取主题 |
 | `from-html <file>` | 从本地 HTML 文件提取主题（同目录 `template.json` 存在时作为元数据来源） |
 | `from-pdf <file>` | 从 PDF 文档提取主题 |
-| `extract <source>` | 自动检测来源类型（本地 HTML / URL / .docx / .pdf）并提取主题 |
+| `from-design-md <file>` | 从 DESIGN.md 文件提取主题（YAML 令牌 + prose） |
+| `extract <source>` | 自动检测来源类型（本地 HTML / URL / .docx / .pdf / DESIGN.md）并提取主题 |
+| `export-design-md [theme]` | 将主题导出为 DESIGN.md（27 个活变量 + prose，供 AI 编码代理消费） |
 | `to-slides <input>` | 将 Markdown 文档转换为幻灯片 Markdown（自动推断版式） |
 | `ppt <input>` | 一键：deck Markdown + 校验后的 16:9 幻灯片 PDF（含 PDF-01…06 检查） |
 | `export-slides <input>` | 将 deck Markdown 导出为 16:9 幻灯片 PDF（1440×810pt） |
 | `color-systems` | 列出 15 套内置色彩系统 |
 | `list` | 列出所有生成的主题 |
-| `validate <file>` | 验证主题 CSS（2.8 契约 + 范式 + 幻灯片令牌规则）或幻灯片 Markdown 文件（指令契约）；含平台兼容报告 |
+| `validate <file>` | 验证主题 CSS（2.8 契约 + 范式 + 幻灯片令牌规则）、幻灯片 Markdown 文件（指令契约）或 DESIGN.md 文件（`DESIGN-01`…`05`）；含平台兼容报告 |
 | `check-pdf <file>` | 导出 PDF 内容检查：纸型、页数、空白页、deck chrome（PDF-01…06）；`-d <deck.md>` 启用 slide 一致性检查 |
 | `doctor [--json]` | 一键自检 Node、dist 版本戳、ColaMD 契约、Chromium、主题字体与配置 |
 | `preview <input>` | 本地实时预览服务，支持切换主题与文件变更自动刷新（`-p/--port`、`-t/--theme`） |
@@ -495,6 +516,15 @@ cthemes set-theme 我的品牌 --remove
 | `-c, --color-system` | 强制指定色彩系统 |
 | `-A, --auto-match` | 从提取的色板自动匹配色彩系统 |
 | `--ppt [style]` | 同时生成 PPT `--slide-*` 令牌（2.7.13 幻灯片版式）；可选预设 `serif`（默认）/ `sans` / `mono`。默认关闭。`--ppt` 不带值时保留提取器自动判定的预设（from-html 模板） |
+
+### export-design-md 选项
+
+| 参数 | 说明 |
+|------|------|
+| `-t, --theme` | 主题名（内置、注册自定义或 `.css` 文件路径）；省略时使用配置的默认主题 |
+| `-o, --output` | 输出 DESIGN.md 路径（默认：`<theme>.design.md`） |
+| `--spec-version` | DESIGN.md 规范版本标注（默认 `2026-04`） |
+| `--json` / `--verbose` | 单行 JSON 结果 / 明细行 |
 
 ### to-slides 选项
 

@@ -12,14 +12,16 @@ The package installs two equivalent commands: `colamd-themes` and the short alia
 | `from-html <file>` | Extract a theme from a local HTML file (optional sibling `template.json`) |
 | `from-docx <file>` | Extract a theme from a `.docx` document |
 | `from-pdf <file>` | Extract a theme from a PDF document |
-| `extract <source>` | Auto-detect local HTML / URL / DOCX / PDF and extract |
+| `from-design-md <file>` | Extract a theme from a DESIGN.md file (YAML tokens + prose) |
+| `export-design-md [theme]` | Export a theme as DESIGN.md (27 live variables + prose) |
+| `extract <source>` | Auto-detect local HTML / URL / DOCX / PDF / DESIGN.md and extract |
 | `to-slides <input>` | Convert Markdown into slide-deck Markdown |
 | `ppt <input>` | One-shot: deck Markdown + validation + 16:9 PDF + PDF checks |
 | `export-slides <deck.md>` | Export an existing deck as a 16:9 slide PDF |
 | `export-html <input.md>` | Export Markdown as standalone HTML |
 | `export-pdf <input.md>` | Export Markdown as A4 / Letter / A3 PDF |
 | `export <inputs...>` | Batch export files or a directory as HTML and/or PDF |
-| `validate <file>` | Validate theme CSS or a slide deck |
+| `validate <file>` | Validate theme CSS, a slide deck, or a DESIGN.md file |
 | `check-pdf <file.pdf>` | Check paper size, pages, blank pages, and deck chrome |
 | `check-fonts [theme]` | Check whether the fonts required by a theme are installed; omit the theme to check all available themes |
 | `color-systems` | List the 15 built-in color systems |
@@ -39,6 +41,40 @@ The package installs two equivalent commands: `colamd-themes` and the short alia
 | `--ppt [style]` | Also emit `--slide-*` tokens; optional preset `serif` (default), `sans`, `mono` |
 
 `--ppt` without a value keeps the preset auto-detected by the extractor (for `from-html` templates).
+
+External style imports (`from-url` / `from-html` / `from-docx` / `from-pdf`, and `extract` for those sources) go through DESIGN.md: the style is written to a sibling `<name>.design.md`, checked with `validateDesignMd`, and the final CSS is generated from those DESIGN.md tokens. A `MUST` / `MUST_NOT` failure stops extraction before CSS is written. `from-design-md` validates the input DESIGN.md before import.
+
+## DESIGN.md options
+
+| Flag | Description |
+|---|---|
+| `theme` / `-t, --theme` | Positional theme name or `-t`: built-in, registered custom, or `.css` file path; omit to use the configured default |
+| `-o, --output` | Output DESIGN.md path (default: `<theme>.design.md`) |
+| `--spec-version` | DESIGN.md spec version label (default `2026-04`) |
+| `--json` / `--verbose` | One-line JSON result / detail lines (export only) |
+
+## DESIGN.md validation rules
+
+| Rule | Level | Meaning |
+|---|---|---|
+| `DESIGN-01` | MUST | YAML frontmatter parseable with a `colors` section containing background and text |
+| `DESIGN-02` | MUST_NOT | Unsafe or declaration-breaking values (`!important`, `; { } < >`, `url()`, `javascript:`) |
+| `DESIGN-03` | SHOULD | Missing live variables fall back to ColaMD defaults on import |
+| `DESIGN-04` | MUST_NOT | `pt` units — use `px` / `em` / `rem` |
+| `DESIGN-05` | SHOULD | Font stacks should include a CJK fallback and end with a generic family |
+
+## DESIGN.md reverse verification
+
+`npm run verify:design` (script `scripts/verify-design-md.js`) reverses the shipped `design-md/` collection back into CSS and checks consistency with the source theme CSS:
+
+| Check | Rule |
+|---|---|
+| DESIGN.md validity | `validateDesignMd` reports 0 `MUST` / `MUST_NOT` |
+| Reverse generation | `designMdToThemeStyle` + `generateCss` (same path as `from-design-md`) |
+| Live-token consistency | `resolveLiveTokens(sourceCss)` and `resolveLiveTokens(reverseCss)` match on all 27 live variables |
+| CSS contract | `validateThemeCss(reverseCss)` reports 0 `MUST` / `MUST_NOT` |
+
+Options: `--out <dir>` writes the reverse CSS files (`themes/<id>.css`, `builtin/<id>.css`); `--verbose` prints per-file results. Exit code `1` on any invalid DESIGN.md, token mismatch, or contract failure; the check also runs inside `npm run check:all`.
 
 ## Export options
 
@@ -142,6 +178,8 @@ Configuration is stored in `~/.colamd-themes/config.json`.
 |---|---|
 | `~/.colamd-themes/config.json` | Default theme and custom theme registry |
 | `themes/` | Default output directory for extraction |
+| `<name>.design.md` | Validated DESIGN.md written beside every extracted theme |
+| `design-md/` | Shipped DESIGN.md collection: `themes/` (60 contract) + `builtin/` (12 built-in); `npm run design:md` / `npm run check:design` / `npm run verify:design` |
 | `dist/` | Built CLI, renderer helpers, and DSH runtime |
 | `mcp-server/dist/index.js` | MCP server entry point |
 

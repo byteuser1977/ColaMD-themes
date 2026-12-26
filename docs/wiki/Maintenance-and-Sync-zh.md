@@ -148,6 +148,7 @@ node _tools/check-wiki-sync.mjs .
 | 新增版式或 deck 指令 | `Slides-and-PPT` |
 | 新增主题或色彩系统 | `Themes-and-Color-Systems` 与 `Home` 中的数量 |
 | 新增 DSH 路由或界面功能 | `DSH-Plugin-and-MCP` |
+| DESIGN.md 令牌或校验规则变化 | `Theme-Extraction` 与 `CLI-Reference`；涉及诊断时更新 `Troubleshooting` |
 | 导出行为或 PDF 规则变化 | `Exporting` 与 `Slides-and-PPT` |
 | 发布流程变化 | `Maintenance-and-Sync` |
 

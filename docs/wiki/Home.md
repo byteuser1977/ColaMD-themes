@@ -12,7 +12,8 @@ Official website: <https://colamd-themes.traesite.cn/>
 
 | Capability | Entry point |
 |---|---|
-| Extract a theme from a URL, DOCX, PDF, or local HTML | `cthemes extract <source>` |
+| Extract a theme from a URL, DOCX, PDF, local HTML, or DESIGN.md | `cthemes extract <source>` |
+| Bridge themes to/from DESIGN.md (27 live variables + prose) | `cthemes export-design-md` / `cthemes from-design-md` |
 | Validate a theme against the 2.8.5 contract | `cthemes validate theme.css` |
 | Convert Markdown into a slide deck | `cthemes to-slides report.md` |
 | Produce a complete 16:9 slide PDF in one command | `cthemes ppt report.md -t elegant` |
@@ -47,6 +48,10 @@ npm i -g @bytechain.cn/colamd-themes
 
 # Extract a theme from a live page
 cthemes from-url "https://example.com" --name my-theme
+
+# Bridge a theme to DESIGN.md and back
+cthemes export-design-md elegant -o elegant.design.md
+cthemes from-design-md elegant.design.md -n my-brand
 
 # Export a Markdown document
 cthemes export-pdf report.md -t elegant -o report.pdf

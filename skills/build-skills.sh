@@ -35,7 +35,7 @@ name: colamd-themes
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
   (2.8.5 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract formatting from URLs,
-  DOCX, or PDF sources. One-shot `ppt` command turns Markdown into a
+  DOCX, PDF or DESIGN.md sources; bridge themes to/from DESIGN.md (27 live variables + prose). One-shot `ppt` command turns Markdown into a
   slide-deck Markdown plus a validated 16:9 slide PDF; plan-first
   总到分 condensed conversion for long documents; also export
   Markdown to standalone HTML/PDF, batch export, manage themes.
@@ -46,7 +46,7 @@ name: colamd-themes
 version: "1.0.0"
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.5 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF;
+  (2.8.5 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF/DESIGN.md; export/import DESIGN.md themes;
   one-shot ppt command: Markdown → slide deck → validated 16:9 PDF;
   document HTML/PDF export; batch export.
 user-invocable: true
@@ -64,7 +64,7 @@ id: colamd-themes
 name: ColaMD Themes
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.5 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF;
+  (2.8.5 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF/DESIGN.md; export/import DESIGN.md themes;
   one-shot ppt command: Markdown → slide deck → validated 16:9 PDF;
   document HTML/PDF export; batch export.
 version: "1.0.0"
@@ -99,7 +99,7 @@ name: colamd-themes
 version: "1.0.0"
 description: >
   Generate, validate, export, and manage ColaMD 2.8 contract CSS themes
-  (2.8.5 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF;
+  (2.8.5 anchor, 15 slide layouts (chapter / statement / stat / table included)). Extract from URLs/DOCX/PDF/DESIGN.md; export/import DESIGN.md themes;
   one-shot ppt command: Markdown → slide deck → validated 16:9 PDF;
   document HTML/PDF export; batch export.
 metadata:
@@ -113,7 +113,7 @@ prerequisites:
 # unquoted, with no ": ", "<", or ">" (router-visible trigger text).
 FRONT_TRAE_SKILL='---
 name: colamd-themes
-description: Generate, validate, and export ColaMD contract CSS themes with PPT slide layout support — extract from URLs, DOCX or PDF (optionally with PPT --slide-* styling), convert Markdown to slide-deck Markdown, plan-first 总到分 condensed conversion for long documents, export Markdown to HTML or PDF. Use when the user asks to create, validate, export, or manage ColaMD themes, or to generate PPT slides from Markdown (including long-document condensed slides).
+description: Generate, validate, and export ColaMD contract CSS themes with PPT slide layout support — extract from URLs, DOCX, PDF or DESIGN.md (optionally with PPT --slide-* styling), bridge themes to/from DESIGN.md (27 live variables + prose), convert Markdown to slide-deck Markdown, plan-first 总到分 condensed conversion for long documents, export Markdown to HTML or PDF. Use when the user asks to create, validate, export, or manage ColaMD themes, or to generate PPT slides from Markdown (including long-document condensed slides).
 ---'
 
 # ── Generator functions ──

@@ -140,8 +140,13 @@ const ToolSchemas = {
     ...ExtractCommonOptions,
   }),
 
+  extract_from_design_md: z.object({
+    file: z.string().describe("Path to the DESIGN.md file (YAML tokens + prose)"),
+    ...ExtractCommonOptions,
+  }),
+
   extract_auto: z.object({
-    source: z.string().describe("URL, .docx file, or .pdf file (auto-detected)"),
+    source: z.string().describe("URL, .docx file, or .pdf file (auto-detected); .md files are read as DESIGN.md"),
     ...ExtractCommonOptions,
   }),
 
@@ -151,7 +156,7 @@ const ToolSchemas = {
   }),
 
   validate_theme: z.object({
-    file: z.string().describe("Path to theme CSS file to validate"),
+    file: z.string().describe("Path to a theme CSS, slides markdown, or DESIGN.md file to validate"),
   }),
 
   check_fonts: z.object({
@@ -194,6 +199,13 @@ const ToolSchemas = {
     input: z.string().describe("Path to .md or slide-deck .md file"),
     theme: z.string().optional().describe("Theme name (built-in, custom, or CSS file path)"),
     output: z.string().optional().describe("Output PPTX file path"),
+  }),
+
+  export_design_md: z.object({
+    theme: z.string().optional().describe("Theme name (built-in, custom, or .css file path); omit to use the configured default"),
+    output: z.string().optional().describe("Output DESIGN.md file path"),
+    specVersion: z.string().optional().describe("DESIGN.md spec version label (default 2026-04)"),
+    json: z.boolean().optional().default(true).describe("Return one-line JSON"),
   }),
 
   // Slides / PPT (ColaMD 2.7.13)
@@ -325,12 +337,29 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
-        name: "extract_auto",
-        description: "Auto-detect source type (URL, .docx, or .pdf) and extract theme.",
+        name: "extract_from_design_md",
+        description: "Extract a ColaMD 2.8.5 contract theme CSS from a DESIGN.md file (YAML tokens + prose). Missing tokens fall back to ColaMD defaults; low-contrast palettes are reported as warnings.",
         inputSchema: {
           type: "object",
           properties: {
-            source: { type: "string", description: "URL, .docx file, or .pdf file" },
+            file: { type: "string", description: "Path to the DESIGN.md file" },
+            name: { type: "string", description: "Theme name" },
+            output: { type: "string", description: "Output CSS file path" },
+            themesDir: { type: "string", description: "Themes directory", default: "themes" },
+            colorSystem: { type: "string", description: "Force a color system ID" },
+            autoMatch: { type: "boolean", description: "Auto-match a color system from the extracted palette" },
+            force: { type: "boolean", description: "Write the theme even when the generated CSS fails the 2.8.5 contract (CLI --force)" },
+          },
+          required: ["file"],
+        },
+      },
+      {
+        name: "extract_auto",
+        description: "Auto-detect source type (URL, .docx, .pdf, or DESIGN.md) and extract theme.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            source: { type: "string", description: "URL, .docx file, .pdf file, or DESIGN.md file" },
             name: { type: "string", description: "Theme name" },
             output: { type: "string", description: "Output CSS file path" },
             themesDir: { type: "string", description: "Themes directory", default: "themes" },
@@ -355,7 +384,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "validate_theme",
-        description: "Validate a theme CSS against the ColaMD 2.8.5 contract and paradigm rules (15+ design constraints). Reports contrast, palette, and structural issues.",
+        description: "Validate a theme CSS against the ColaMD 2.8.5 contract and paradigm rules (15+ design constraints), or validate slides markdown / DESIGN.md files. Reports contrast, palette, and structural issues.",
         inputSchema: {
           type: "object",
           properties: {
@@ -455,6 +484,20 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             output: { type: "string", description: "Output PPTX file path" },
           },
           required: ["input"],
+        },
+      },
+      {
+        name: "export_design_md",
+        description:
+          "Export a ColaMD theme as a DESIGN.md file (YAML frontmatter with all 27 live variables in colors / typography / spacing / diagram sections, plus prose for AI coding agents).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            theme: { type: "string", description: "Theme name (built-in, custom, or .css file path); omit to use the configured default" },
+            output: { type: "string", description: "Output DESIGN.md file path" },
+            specVersion: { type: "string", description: "DESIGN.md spec version label (default 2026-04)" },
+            json: { type: "boolean", description: "Return one-line JSON", default: true },
+          },
         },
       },
       {
@@ -602,6 +645,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         break;
       }
 
+      case "extract_from_design_md": {
+        const parsed = ToolSchemas.extract_from_design_md.parse(args);
+        const cmdArgs = ["from-design-md", parsed.file];
+        if (parsed.name) cmdArgs.push("-n", parsed.name);
+        const resolvedOutput5 = resolveExtractOutput(parsed.name, parsed.output, parsed.themesDir);
+        if (resolvedOutput5) cmdArgs.push("-o", resolvedOutput5);
+        if (parsed.themesDir) cmdArgs.push("-d", parsed.themesDir);
+        if (parsed.colorSystem) cmdArgs.push("-c", parsed.colorSystem);
+        if (parsed.autoMatch) cmdArgs.push("-A");
+        if (parsed.force) cmdArgs.push("--force");
+        result = await runCThemesCommand(cmdArgs);
+        break;
+      }
+
       case "extract_auto": {
         const parsed = ToolSchemas.extract_auto.parse(args);
         const cmdArgs = ["extract", parsed.source];
@@ -689,6 +746,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const cmdArgs = ["export-pptx", parsed.input];
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.output) cmdArgs.push("-o", parsed.output);
+        result = await runCThemesCommand(cmdArgs);
+        break;
+      }
+
+      case "export_design_md": {
+        const parsed = ToolSchemas.export_design_md.parse(args);
+        const cmdArgs = ["export-design-md"];
+        if (parsed.theme) cmdArgs.push("-t", parsed.theme);
+        if (parsed.output) cmdArgs.push("-o", parsed.output);
+        if (parsed.specVersion) cmdArgs.push("--spec-version", parsed.specVersion);
+        if (parsed.json) cmdArgs.push("--json");
         result = await runCThemesCommand(cmdArgs);
         break;
       }

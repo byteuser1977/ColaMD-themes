@@ -12,14 +12,16 @@
 | `from-html <file>` | 从本地 HTML 文件提取主题（可选同目录 `template.json`） |
 | `from-docx <file>` | 从 `.docx` 文档提取主题 |
 | `from-pdf <file>` | 从 PDF 文档提取主题 |
-| `extract <source>` | 自动识别本地 HTML / URL / DOCX / PDF 并提取 |
+| `from-design-md <file>` | 从 DESIGN.md 文件提取主题（YAML 令牌 + prose） |
+| `export-design-md [theme]` | 将主题导出为 DESIGN.md（27 个活变量 + prose） |
+| `extract <source>` | 自动识别本地 HTML / URL / DOCX / PDF / DESIGN.md 并提取 |
 | `to-slides <input>` | 把 Markdown 转换为幻灯片 Markdown |
 | `ppt <input>` | 一键完成 deck Markdown + 校验 + 16:9 PDF + PDF 检查 |
 | `export-slides <deck.md>` | 把已有 deck 导出为 16:9 幻灯片 PDF |
 | `export-html <input.md>` | 把 Markdown 导出为独立 HTML |
 | `export-pdf <input.md>` | 把 Markdown 导出为 A4 / Letter / A3 PDF |
 | `export <inputs...>` | 批量导出文件或目录为 HTML 和/或 PDF |
-| `validate <file>` | 校验主题 CSS 或幻灯片 deck |
+| `validate <file>` | 校验主题 CSS、幻灯片 deck 或 DESIGN.md 文件 |
 | `check-pdf <file.pdf>` | 检查纸型、页数、空白页与 deck chrome |
 | `check-fonts [theme]` | 检查主题所需字体是否安装；省略主题时检查全部可用主题 |
 | `color-systems` | 列出 15 套内置色彩系统 |
@@ -39,6 +41,40 @@
 | `--ppt [style]` | 同时生成 `--slide-*` 令牌；可选预设 `serif`（默认）、`sans`、`mono` |
 
 `--ppt` 不带值时，保留提取器自动判定的预设（用于 `from-html` 模板）。
+
+外部样式导入（`from-url` / `from-html` / `from-docx` / `from-pdf` 及其 `extract`）统一经过 DESIGN.md：先写出同目录同名的 `<name>.design.md`，由 `validateDesignMd` 校验合格性，再用其中的 27 个活变量生成最终 CSS。`MUST` / `MUST_NOT` 失败会在写入 CSS 之前中止提取。`from-design-md` 在导入前同样校验输入的 DESIGN.md。
+
+## DESIGN.md 选项
+
+| 参数 | 说明 |
+|---|---|
+| `theme` / `-t, --theme` | 位置参数主题名或 `-t`：内置、已注册自定义或 `.css` 文件路径；省略时使用配置的默认主题 |
+| `-o, --output` | 输出 DESIGN.md 路径（默认：`<theme>.design.md`） |
+| `--spec-version` | DESIGN.md 规范版本标注（默认 `2026-04`） |
+| `--json` / `--verbose` | 单行 JSON 结果 / 明细行（仅导出） |
+
+## DESIGN.md 校验规则
+
+| 规则 | 级别 | 含义 |
+|---|---|---|
+| `DESIGN-01` | MUST | YAML frontmatter 可解析，含 `colors` 分区且包含 background 与 text |
+| `DESIGN-02` | MUST_NOT | 危险或破坏声明的取值（`!important`、`; { } < >`、`url()`、`javascript:`） |
+| `DESIGN-03` | SHOULD | 缺失的活变量在导入时回退 ColaMD 默认值 |
+| `DESIGN-04` | MUST_NOT | 禁止 `pt` 单位 —— 使用 `px` / `em` / `rem` |
+| `DESIGN-05` | SHOULD | 字体栈应包含中文字族并以通用字族结尾 |
+
+## DESIGN.md 逆向校验
+
+`npm run verify:design`（脚本 `scripts/verify-design-md.js`）将随仓库发布的 `design-md/` 集合逆向回 CSS，并与源主题 CSS 校验一致性：
+
+| 校验项 | 规则 |
+|---|---|
+| DESIGN.md 合规性 | `validateDesignMd` 报告 0 个 `MUST` / `MUST_NOT` |
+| 逆向生成 | `designMdToThemeStyle` + `generateCss`（与 `from-design-md` 同一路径） |
+| 活变量一致性 | `resolveLiveTokens(sourceCss)` 与 `resolveLiveTokens(reverseCss)` 的 27 个活变量全部一致 |
+| CSS 契约 | `validateThemeCss(reverseCss)` 报告 0 个 `MUST` / `MUST_NOT` |
+
+选项：`--out <dir>` 将逆向 CSS 写入 `themes/<id>.css`、`builtin/<id>.css`；`--verbose` 打印逐文件结果。任一 DESIGN.md 无效、令牌不匹配或契约失败都会以退出码 `1` 结束；该检查也已纳入 `npm run check:all`。
 
 ## 导出选项
 
@@ -142,6 +178,8 @@ cthemes check-fonts ./themes/vellum.css
 |---|---|
 | `~/.colamd-themes/config.json` | 默认主题与自定义主题注册表 |
 | `themes/` | 提取主题的默认输出目录 |
+| `<name>.design.md` | 每次提取时与主题 CSS 一同写出并校验的 DESIGN.md |
+| `design-md/` | 随仓库发布的内置 DESIGN.md 集合：`themes/`（60 个契约主题）+ `builtin/`（12 个内置主题）；`npm run design:md` / `npm run check:design` / `npm run verify:design` |
 | `dist/` | 构建后的 CLI、渲染辅助与 DSH 运行时 |
 | `mcp-server/dist/index.js` | MCP 服务器入口 |
 

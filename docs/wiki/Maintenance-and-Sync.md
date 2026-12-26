@@ -148,6 +148,7 @@ Exit code `0` means parity; `1` means at least one mismatch, printed with the fi
 | New layout or deck directive | `Slides-and-PPT` |
 | New theme or color system | `Themes-and-Color-Systems`, `Home` counts |
 | New DSH route or UI feature | `DSH-Plugin-and-MCP` |
+| DESIGN.md token or validation rule change | `Theme-Extraction`, `CLI-Reference`, `Troubleshooting` if diagnostic |
 | Export behavior or PDF rule | `Exporting`, `Slides-and-PPT` |
 | Release process change | `Maintenance-and-Sync` |
 

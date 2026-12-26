@@ -104,7 +104,7 @@ cordis.patch.yml      DSH bundle patch
 npm run mcp
 ```
 
-MCP 服务器把主题提取、校验与导出能力暴露给 Chatbox、Cursor、Claude Desktop 等兼容客户端。
+MCP 服务器把主题提取、校验与导出能力暴露给 Chatbox、Cursor、Claude Desktop 等兼容客户端，其中包含 DESIGN.md 双向桥接的 `export_design_md` 与 `extract_from_design_md` 工具。
 
 ## 插件故障排查
 

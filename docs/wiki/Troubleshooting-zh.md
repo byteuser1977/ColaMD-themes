@@ -19,6 +19,7 @@
 
 ```bash
 cthemes validate themes/my-theme.css --json
+cthemes validate themes/my-theme.design.md --json
 cthemes validate report.slides.md --json
 cthemes check-pdf output.pdf -d deck.md
 cthemes list
@@ -34,6 +35,18 @@ npm ls @bytechain.cn/colamd
 | `CR-*` | 文字/背景对比度低于阈值 | 加深文字色；不要豁免真实对比度问题 |
 | `SL-*` / `NT-*` / `HR-*` | 饱和度、明度、中性色或层级偏差 | 调整色板；若是刻意保留的身份特征，记录并声明 `colamd-allow` |
 | `SLIDE-*` | 未知幻灯片令牌；幻灯片选择器未限定作用域；标题字体栈缺少中文或 generic family | 使用已知令牌；包裹在 `body.presenting` / `body.slides-printing` 下；修正字体栈 |
+
+## DESIGN.md 校验失败
+
+| 规则 | 修复 |
+|---|---|
+| DESIGN-01 | 补上 YAML frontmatter（`--- … ---`），并在 `colors` 分区提供 `background` 与 `text` |
+| DESIGN-02 | 从令牌取值中移除 `!important`、破坏声明的字符、`url()` 或 `javascript:` |
+| DESIGN-03 | 补齐缺失的活变量；缺失时导入仍会用 ColaMD 默认值回退，但无损往返需要完整的 DESIGN.md |
+| DESIGN-04 | 将 `pt` 改为 `px` / `em` / `rem` |
+| DESIGN-05 | 加入中文字族（例如 `"Noto Sans SC"`），并以 `serif` / `sans-serif` / `monospace` 结尾 |
+
+外部提取（`from-url` / `from-html` / `from-docx` / `from-pdf`）生成的 `<name>.design.md` 若未通过 `DESIGN-01` / `DESIGN-02` / `DESIGN-04`，会在写入 CSS 前中止；可用 `cthemes validate <file.design.md>` 检查同目录的 DESIGN.md。
 
 ## Deck 校验失败
 
@@ -72,6 +85,7 @@ npm ls @bytechain.cn/colamd
 | 导入的 DSH 主题不出现 | CSS 无效、没有 `:root` 或重名 | 查看导入面板提示；重命名主题 |
 | PowerShell 吞参数 | 引号或 `--` 处理问题 | 给路径加引号；源码运行优先用 `npx tsx src/cli.ts ...` |
 | 导出文件过大 | 内嵌了 KaTeX 字体 | 移除源中的公式，或依赖自动剥离；仅在需要时用 `--keep-fonts` |
+| 提取停在 "Generated DESIGN.md failed validation" | 中间 DESIGN.md 未通过 `DESIGN-01` / `DESIGN-02` / `DESIGN-04` | 用 `cthemes validate` 检查同目录的 `<name>.design.md`；修正来源色板/字体栈，仅在确属刻意时使用 `--force` |
 
 ## 渲染器 API 漂移
 

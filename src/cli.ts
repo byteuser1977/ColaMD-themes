@@ -11,8 +11,17 @@ import { UrlExtractor } from "./extractors/url-extractor.js";
 import { LocalHtmlExtractor } from "./extractors/local-html.js";
 import { DocxExtractor } from "./extractors/docx-extractor.js";
 import { PdfExtractor } from "./extractors/pdf-extractor.js";
+import {
+  DesignMdExtractor,
+  loadThemeCssForDesign,
+  themeCssToDesignMd,
+  DESIGN_SPEC_VERSION,
+  validateDesignMd,
+  parseDesignMd,
+  isDesignMd,
+} from "./design-md.js";
 import type { Extractor } from "./extractors/base.js";
-import { writeThemeFile } from "./generator.js";
+import { writeThemeFile, generateCss } from "./generator.js";
 import { COLOR_SYSTEMS, getColorSystem } from "./color-systems.js";
 import { validateSeedPalette, validateThemeCss, summarizeIssues, parseIssueWaivers } from "./validators.js";
 import type { ValidationIssue } from "./validators.js";
@@ -242,6 +251,17 @@ program.addHelpText(
 
 // ── Shared extract options builder ──
 
+/** DESIGN.md 与 CSS 同目录同名落盘：-o theme.css → theme.design.md；-d dir → dir/<safeName>.design.md */
+function resolveDesignMdPath(themeName: string, target: string): string {
+  const safeName = themeName.replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-");
+  if (target.endsWith(".css")) {
+    const cssPath = isAbsolute(target) ? target : join(process.cwd(), target);
+    return cssPath.replace(/\.css$/i, ".design.md");
+  }
+  const dirPath = isAbsolute(target) ? target : join(process.cwd(), target);
+  return join(dirPath, `${safeName}.design.md`);
+}
+
 function addExtractOptions(cmd: Command): Command {
   return cmd
     .option("-n, --name <name>", "Theme name")
@@ -293,11 +313,41 @@ async function runExtraction(
       style.colorSystemId = cs.id;
     }
     if (options.autoMatch) style.colorSystemId = "";
+
+    // 外部来源（HTML / URL / DOCX / PDF）的提取以 DESIGN.md 为规范中间产物：
+    // 生成 DESIGN.md → 校验合格性（MUST / MUST_NOT）→ 用 DESIGN.md 的 27 个令牌生成最终 CSS。
+    let designMdPath: string | undefined;
+    if (!(extractor instanceof DesignMdExtractor)) {
+      spinner.setText("Generating DESIGN.md...");
+      const previewCss = generateCss(style, {
+        allowContractIssues: Boolean(options.force),
+        quiet: true,
+      });
+      const designMd = themeCssToDesignMd({ id: style.name, css: previewCss });
+      const designIssues = validateDesignMd(designMd);
+      const designFailures = designIssues.filter((i) => i.level === "MUST" || i.level === "MUST_NOT");
+      if (designFailures.length > 0) {
+        fail(`Generated DESIGN.md failed validation: ${designFailures.map((i) => `[${i.ruleId}] ${i.message}`).join("; ")}`);
+        return;
+      }
+      designMdPath = resolveDesignMdPath(style.name, options.output || options.themesDir);
+      mkdirSync(dirname(designMdPath), { recursive: true });
+      writeFileSync(designMdPath, designMd, "utf-8");
+
+      // 最终 CSS 的 27 个活变量取自通过校验的 DESIGN.md（其余版式/字体元数据沿用提取结果）。
+      const designTokens = parseDesignMd(designMd).tokens;
+      style.liveTokens = { ...(style.liveTokens ?? {}), ...designTokens };
+    }
+
     spinner.setText("Generating CSS (2.8.5 contract)...");
     const outputPath = writeThemeFile(style, options.output || options.themesDir, {
       allowContractIssues: Boolean(options.force),
     });
-    spinner.succeed(chalk.green(`Theme "${style.name}" generated: ${outputPath}`));
+    spinner.succeed(chalk.green(`Theme "${style.name}" generated: ${outputPath}${designMdPath ? ` (via ${designMdPath})` : ""}`));
+    if (designMdPath) console.log(chalk.dim(`  DESIGN.md validated: ${designMdPath}`));
+    if (style.warnings && style.warnings.length > 0) {
+      for (const warning of style.warnings) console.log(chalk.yellow(`  ⚠ ${warning}`));
+    }
     printSummary(style);
   } catch (err) {
     fail(`Failed: ${(err as Error).message}`);
@@ -343,17 +393,72 @@ addExtractOptions(
   await runExtraction(new LocalHtmlExtractor(), file, options as Record<string, string>);
 });
 
+// ── from-design-md ──
+addExtractOptions(
+  program.command("from-design-md")
+    .description("Extract theme from a DESIGN.md file (YAML tokens + prose)")
+    .argument("<file>", "Path to the DESIGN.md file")
+).action(async (file: string, options: Record<string, string>) => {
+  if (!existsSync(file)) { console.error(chalk.red(`File not found: ${file}`)); process.exit(1); }
+  await runExtraction(new DesignMdExtractor(), file, options);
+});
+
 // ── extract (auto-detect) ──
 addExtractOptions(
   program.command("extract")
     .description("Auto-detect source type and extract theme")
-    .argument("<source>", "URL, .html file, .docx file, or .pdf file")
+    .argument("<source>", "URL, .html file, .docx file, .pdf file, or DESIGN.md file")
 ).action(async (source: string, options: Record<string, string>) => {
-  const extractors: Extractor[] = [new LocalHtmlExtractor(), new UrlExtractor(), new DocxExtractor(), new PdfExtractor()];
+  const extractors: Extractor[] = [new LocalHtmlExtractor(), new UrlExtractor(), new DocxExtractor(), new PdfExtractor(), new DesignMdExtractor()];
   const ext = extractors.find((e) => e.canHandle(source));
   if (!ext) { console.error(chalk.red(`Cannot detect source type for: ${source}`)); process.exit(1); }
   await runExtraction(ext, source, options);
 });
+
+// ── export-design-md ──
+program
+  .command("export-design-md")
+  .description("Export a ColaMD theme as DESIGN.md (YAML tokens + prose for AI coding agents)")
+  .argument("[theme]", "Theme name (built-in, custom, or .css file path); omit to use the configured default")
+  .option("-t, --theme <name>", "Theme name (built-in, custom, or .css file path)")
+  .option("-o, --output <path>", "Output DESIGN.md file path (default: <theme>.design.md)")
+  .option("--spec-version <version>", "DESIGN.md spec version label", DESIGN_SPEC_VERSION)
+  .option("--json", "Print a one-line JSON result")
+  .option("--verbose", "Print detail lines")
+  .action(async (themeArg: string | undefined, options: {
+    theme?: string; output?: string; specVersion?: string; json?: boolean; verbose?: boolean;
+  }) => {
+    const out = { json: options.json, verbose: options.verbose };
+    try {
+      const requested = options.theme ?? themeArg;
+      const specVersion = (options.specVersion ?? DESIGN_SPEC_VERSION).trim();
+      if (!specVersion) throw new Error("--spec-version must not be empty");
+      const target = await loadThemeCssForDesign(requested);
+      const design = themeCssToDesignMd({ id: target.id, css: target.css, specVersion });
+      let outputPath: string;
+      if (options.output) {
+        outputPath = isAbsolute(options.output) ? options.output : resolve(process.cwd(), options.output);
+      } else if (requested && /\.css$/i.test(requested)) {
+        outputPath = resolve(process.cwd(), requested.replace(/\.css$/i, ".design.md"));
+      } else {
+        outputPath = resolve(process.cwd(), `${target.id}.design.md`);
+      }
+      mkdirSync(dirname(outputPath), { recursive: true });
+      writeFileSync(outputPath, design, "utf-8");
+      emit(out, {
+        ok: true,
+        summary: `DESIGN.md: ${outputPath} · ${target.id} · 27 tokens · spec ${specVersion}`,
+        data: { ok: true, output: outputPath, theme: target.id, tokens: 27, specVersion },
+      });
+    } catch (err) {
+      emit(out, {
+        ok: false,
+        summary: `DESIGN.md export failed: ${(err as Error).message}`,
+        data: { ok: false, error: (err as Error).message },
+        exitCode: 1,
+      });
+    }
+  });
 
 // ── to-slides ──
 program
@@ -617,13 +722,34 @@ program
 // ── validate ──
 program
   .command("validate")
-  .description("Validate a theme CSS (2.8.5 contract + slide tokens) or slides markdown (directive + content contract)")
-  .argument("<file>", "Path to a .css theme file or a .md slides file")
+  .description("Validate a theme CSS (2.8.5 contract + slide tokens), slides markdown (directive + content contract), or DESIGN.md")
+  .argument("<file>", "Path to a .css theme file, a .md slides file, or a DESIGN.md file")
   .option("--json", "Print a one-line JSON result")
   .option("--verbose", "Print the full validation report")
   .action((file: string, options: { json?: boolean; verbose?: boolean }) => {
     if (!existsSync(file)) { console.error(chalk.red(`File not found: ${file}`)); process.exit(1); }
     const css = readFileSync(file, "utf-8");
+
+    // DESIGN.md: YAML frontmatter + 27 live variables + value constraints.
+    if (file.toLowerCase().endsWith(".md") && isDesignMd(css)) {
+      const issues = validateDesignMd(css);
+      const failed = hasFailures(issues);
+      if (options.verbose && !options.json) {
+        console.log(chalk.bold("DESIGN.md contract:"));
+        console.log(issues.length === 0
+          ? chalk.green("  ✔ YAML frontmatter、27 个活变量与取值约束校验通过")
+          : summarizeIssues(issues));
+        if (failed) process.exitCode = 1;
+        return;
+      }
+      emit({ json: options.json, verbose: options.verbose }, {
+        ok: !failed,
+        summary: `${file}: ${failed ? `DESIGN.md 校验失败（${issues.filter((i) => i.level === "MUST" || i.level === "MUST_NOT").length} 项）` : "DESIGN.md 校验通过"}`,
+        details: [...formatFailures(issues), ...formatWarnings(issues)],
+        data: { ok: !failed, file, kind: "design-md", issues: issues.map((i) => ({ rule: i.ruleId, level: i.level, message: i.message })) },
+      });
+      return;
+    }
 
     // Slides markdown: directive + layout-content contract checks.
     if (file.toLowerCase().endsWith(".md")) {

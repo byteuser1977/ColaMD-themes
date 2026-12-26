@@ -104,7 +104,7 @@ Or run it directly:
 npm run mcp
 ```
 
-The MCP server exposes theme extraction, validation, and export operations to MCP-compatible clients such as Chatbox, Cursor, and Claude Desktop.
+The MCP server exposes theme extraction, validation, and export operations to MCP-compatible clients such as Chatbox, Cursor, and Claude Desktop, including the `export_design_md` and `extract_from_design_md` tools for the DESIGN.md bridge.
 
 ## Troubleshooting the plugin
 

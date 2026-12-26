@@ -12,7 +12,8 @@
 
 | 能力 | 入口 |
 |---|---|
-| 从 URL、DOCX、PDF 或本地 HTML 提取主题 | `cthemes extract <source>` |
+| 从 URL、DOCX、PDF、本地 HTML 或 DESIGN.md 提取主题 | `cthemes extract <source>` |
+| 在主题与 DESIGN.md 之间双向转换（27 活变量 + prose） | `cthemes export-design-md` / `cthemes from-design-md` |
 | 按 2.8.5 契约校验主题 | `cthemes validate theme.css` |
 | 把 Markdown 转换为幻灯片 Markdown | `cthemes to-slides report.md` |
 | 一条命令生成完整的 16:9 幻灯片 PDF | `cthemes ppt report.md -t elegant` |
@@ -47,6 +48,10 @@ npm i -g @bytechain.cn/colamd-themes
 
 # Extract a theme from a live page
 cthemes from-url "https://example.com" --name my-theme
+
+# Bridge a theme to DESIGN.md and back
+cthemes export-design-md elegant -o elegant.design.md
+cthemes from-design-md elegant.design.md -n my-brand
 
 # Export a Markdown document
 cthemes export-pdf report.md -t elegant -o report.pdf

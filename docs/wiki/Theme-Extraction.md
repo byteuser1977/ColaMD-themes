@@ -2,7 +2,7 @@
 
 # Theme Extraction
 
-Extraction turns an existing design source into a ColaMD **2.8.5 contract** CSS theme. Four source types are supported, plus an auto-detecting `extract` command.
+Extraction turns an existing design source into a ColaMD **2.8.5 contract** CSS theme. Five source types are supported, plus an auto-detecting `extract` command.
 
 ## Source types
 
@@ -12,6 +12,7 @@ Extraction turns an existing design source into a ColaMD **2.8.5 contract** CSS 
 | Local HTML | `from-html <file>` | A sibling `template.json` (optional) and `:root` custom properties |
 | Word | `from-docx <file>` | H1–H6, tables, code blocks via mammoth |
 | PDF | `from-pdf <file>` | Typography metadata via multi-layer heuristics |
+| DESIGN.md | `from-design-md <file>` | YAML frontmatter tokens (`colors` / `typography` / `spacing` / `diagram`) plus prose |
 | Any of the above | `extract <source>` | Detects by file extension or URL protocol |
 
 ## `from-url`
@@ -85,7 +86,40 @@ cthemes extract https://example.com --name auto-theme
 cthemes extract templates/vellum/template.html --name auto-theme
 ```
 
-`extract` routes by extension (`.html` / `.htm`, `.docx`, `.pdf`) or by URL protocol.
+`extract` routes by extension (`.html` / `.htm`, `.docx`, `.pdf`, `.md` as DESIGN.md) or by URL protocol.
+
+## DESIGN.md sources
+
+```bash
+cthemes from-design-md design.md --name my-theme
+cthemes export-design-md elegant -o elegant.design.md
+```
+
+A DESIGN.md file carries the 27 contract live variables in the YAML frontmatter `colors` / `typography` / `spacing` / `diagram` sections (`--pele-*` under `diagram`). `export-design-md` writes that file from any theme (built-in, registered custom, or `.css` path) and appends generated prose: overview, tone and usage guidance, a full token table, and the ColaMD 2.8 contract constraints. Importing carries every present token over verbatim so CSS → DESIGN.md → CSS is lossless; missing tokens fall back to ColaMD defaults with warnings, and low-contrast palettes report WCAG `CR-*` warnings. Invalid frontmatter, malformed YAML or a missing `colors` section fails with a readable error.
+
+External style imports (`from-url` / `from-html` / `from-docx` / `from-pdf`, and `extract` for those sources) always pass through this bridge: the extracted style is converted to a sibling `<name>.design.md`, validated with `validateDesignMd` (`DESIGN-01`…`DESIGN-05`: YAML/shape, unsafe values, missing tokens, `pt` units, font stacks) and only then rendered to CSS from the DESIGN.md tokens. A `MUST` / `MUST_NOT` failure stops the extraction before any CSS is written. `cthemes validate <file.design.md>` validates a DESIGN.md standalone.
+
+The repository ships a pre-generated DESIGN.md collection under `design-md/`: 60 contract themes in `design-md/themes/` and 12 built-in themes in `design-md/builtin/`, all passing `validateDesignMd` with 0 MUST / MUST_NOT. Regenerate with `npm run design:md`, validate with `npm run check:design`, and reverse-verify consistency with `npm run verify:design`.
+
+### Reverse verification mechanism
+
+```bash
+npm run design:md          # regenerate design-md/ from every shipped theme CSS
+npm run check:design       # validate every DESIGN.md against DESIGN-01…DESIGN-05
+npm run verify:design      # reverse each DESIGN.md to CSS and check consistency
+node scripts/verify-design-md.js --out .tmp/reversed --verbose
+```
+
+`scripts/verify-design-md.js` walks every `design-md/themes/<id>.design.md` and `design-md/builtin/<id>.design.md`, pairs it with its source CSS (`themes/<id>.css` or `themes/core/colamd-<id>.css`), and verifies:
+
+1. **DESIGN.md compliance** — `validateDesignMd` reports 0 `MUST` / `MUST_NOT` (any violation marks the file invalid and stops the check).
+2. **Reverse generation** — the DESIGN.md is imported with `designMdToThemeStyle` and rendered with `generateCss`, the same path as `from-design-md`.
+3. **Live-token consistency** — `resolveLiveTokens(sourceCss)` and `resolveLiveTokens(reverseCss)` must match on all 27 live variables (0 token mismatches).
+4. **CSS contract** — `validateThemeCss(reverseCss)` must report 0 `MUST` / `MUST_NOT` failures.
+
+Optionally pass `--out <dir>` to write the reverse-generated CSS files to `<dir>/themes/<id>.css` and `<dir>/builtin/<id>.css`, and `--verbose` to print a per-file line (`27/27 live variables matched · contract passed`). The script exits with code `1` on any invalid DESIGN.md, token mismatch, or contract failure, and runs as part of `npm run check:all`.
+
+Scope: this verifies token and contract consistency. DESIGN.md deliberately models only the 27 live variables, so the reverse CSS uses the standard generator template — theme-specific layout selectors, `colamd-allow` identity waivers, and `--slide-*` tokens are not encoded in DESIGN.md. Seed-palette contrast deviations surface as import warnings (`CR-*`) rather than contract failures.
 
 ## Slide token generation
 

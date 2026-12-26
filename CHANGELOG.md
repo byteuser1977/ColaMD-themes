@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.28] - 2026-12-27
+
+### Added — DESIGN.md bidirectional bridge
+
+- `export-design-md [theme] [-t <theme>] [-o design.md] [--spec-version <version>]`: exports any theme (built-in, registered custom, or `.css` path; omit for the configured default) as a DESIGN.md document for AI coding agents (Claude Code / Cursor / Windsurf …). The YAML frontmatter carries all 27 live variables across `colors` / `typography` / `spacing` / `diagram` (`--pele-*` under `diagram`) and is parseable by `js-yaml` / `gray-matter`; generated prose follows (overview, tone, usage guidance, token reference, ColaMD 2.8 contract constraints). `--spec-version` labels the draft spec version (default `2026-04`).
+- `from-design-md <file.md>`: imports a DESIGN.md as a ColaMD 2.8.5 contract theme; `extract <file.md>` auto-detects `.md` input. Every token present in the file is carried verbatim through the generator (`liveTokens` override) so CSS → DESIGN.md → CSS is lossless; `var()` references are resolved on export, missing tokens fall back to ColaMD defaults with warnings, and low-contrast palettes emit WCAG `CR-*` warnings instead of failing.
+- Shared DESIGN.md token mapping module (`src/design-md.ts`): 27 live variables ↔ `colors` / `typography` / `spacing` / `diagram`, alias-tolerant key lookup, seed palette derivation with luminance-ordering / hue-axis sanitisation, and `validateDesignMd` (`DESIGN-01`…`DESIGN-05`: YAML/shape, unsafe values, missing tokens, `pt` units, font stack hygiene).
+- External extraction pipeline (`from-url` / `from-html` / `from-docx` / `from-pdf` and `extract` for those sources) now routes through DESIGN.md: the extracted style is written to a sibling `<name>.design.md`, validated with `validateDesignMd`, and the final CSS is generated from those DESIGN.md tokens. `MUST` / `MUST_NOT` failures abort before any CSS is written; `validate <file.design.md>` validates a DESIGN.md standalone.
+- Repository ships the full pre-generated DESIGN.md collection under `design-md/`: 60 contract themes in `design-md/themes/` and 12 built-in themes in `design-md/builtin/`. Added `npm run design:md` to regenerate the collection, `npm run check:design` to validate every file with `validateDesignMd`, and `npm run verify:design` to reverse every DESIGN.md back into CSS and verify 27/27 live variables match the source CSS with 0 CSS contract failures (supports `--out <dir>` to write the reverse CSS files). Both checks run in `npm run check:all`; the folder is packaged through the `files` whitelist and `./design-md/*` export.
+- MCP tools `export_design_md` and `extract_from_design_md` (18 → 20 tools); README / README_CN command and MCP tool tables, wiki pages (EN / ZH) and skill mirrors updated.
+- `tests/design-md.test.mjs`: 27-variable coverage across all shipped and built-in CSS files, three Chinese-font DESIGN.md fixtures validated with 0 MUST / MUST_NOT, CSS → DESIGN.md → CSS round-trip idempotency, missing-field fallback, invalid input errors, `validateDesignMd` rule coverage, external HTML extraction via DESIGN.md, shipped `design-md/` collection freshness + validation + reverse-to-CSS consistency, and MCP tool registration.
+
+### Changed
+
+- `generateCss` keeps explicit `style.liveTokens` overrides verbatim instead of re-deriving them from the seed palette, and skips the legacy palette → seed remap when overrides are present.
+- Added `js-yaml` as a direct dependency for DESIGN.md parsing.
+
+### Verified
+
+- `npm run build:all` passes; `npm test` passes 37 / 37 cases (10 new DESIGN.md cases).
+- All 60 shipped contract CSS files plus 12 built-in `themes/core` CSS files export to DESIGN.md with all 27 live variables; the 72 files under `design-md/` pass `npm run check:design` with 0 MUST / MUST_NOT failures (32 non-blocking DESIGN-05 SHOULD font-stack hints).
+- `npm run verify:design` reverses all 72 DESIGN.md files back to CSS: 27/27 live variables match the source theme CSS on every file and all 72 reverse CSS outputs pass the 2.8.5 contract with 0 MUST / MUST_NOT failures.
+- Three DESIGN.md fixtures with Chinese font stacks import and pass `cthemes validate` with 0 MUST / MUST_NOT findings; consistency and wiki sync checks pass.
+
 ## [0.8.27] - 2026-12-26
 
 ### Added — DSH 0.3.0-rc.4 / rc.5 compatibility matrix

@@ -34,41 +34,41 @@
   --seed-border-strong: {{ seed.borderStrong }};
 
   /* ── 1.2 Semantic Colors（活变量）── */
-  --bg-color:         var(--seed-surface);
-  --text-color:       var(--seed-ink);
-  --text-secondary:   var(--seed-ink-muted);
-  --text-muted:       var(--seed-ink-dim);
-  --border-color:     var(--seed-border);
-  --link-color:       var(--seed-accent);
+  --bg-color:         {{#if live.bgColor}}{{{ live.bgColor }}}{{else}}var(--seed-surface){{/if}};
+  --text-color:       {{#if live.textColor}}{{{ live.textColor }}}{{else}}var(--seed-ink){{/if}};
+  --text-secondary:   {{#if live.textSecondary}}{{{ live.textSecondary }}}{{else}}var(--seed-ink-muted){{/if}};
+  --text-muted:       {{#if live.textMuted}}{{{ live.textMuted }}}{{else}}var(--seed-ink-dim){{/if}};
+  --border-color:     {{#if live.borderColor}}{{{ live.borderColor }}}{{else}}var(--seed-border){{/if}};
+  --link-color:       {{#if live.linkColor}}{{{ live.linkColor }}}{{else}}var(--seed-accent){{/if}};
 
-  --code-bg:          var(--seed-panel);
-  --code-block-bg:    var(--seed-panel-alt);
-  --code-block-text:  {{ codeBlockText }};
+  --code-bg:          {{#if live.codeBg}}{{{ live.codeBg }}}{{else}}var(--seed-panel){{/if}};
+  --code-block-bg:    {{#if live.codeBlockBg}}{{{ live.codeBlockBg }}}{{else}}var(--seed-panel-alt){{/if}};
+  --code-block-text:  {{#if live.codeBlockText}}{{{ live.codeBlockText }}}{{else}}{{ codeBlockText }}{{/if}};
 
-  --blockquote-border: var(--seed-accent);
-  --blockquote-bg:     var(--seed-panel);
-  --table-header-bg:   var(--seed-panel);
+  --blockquote-border: {{#if live.blockquoteBorder}}{{{ live.blockquoteBorder }}}{{else}}var(--seed-accent){{/if}};
+  --blockquote-bg:     {{#if live.blockquoteBg}}{{{ live.blockquoteBg }}}{{else}}var(--seed-panel){{/if}};
+  --table-header-bg:   {{#if live.tableHeaderBg}}{{{ live.tableHeaderBg }}}{{else}}var(--seed-panel){{/if}};
 
-  --selection-bg:  {{rgba seed.accent 0.18}};
-  --highlight-bg:  {{rgba seed.accent 0.18}};
+  --selection-bg:  {{#if live.selectionBg}}{{{ live.selectionBg }}}{{else}}{{rgba seed.accent 0.18}}{{/if}};
+  --highlight-bg:  {{#if live.highlightBg}}{{{ live.highlightBg }}}{{else}}{{rgba seed.accent 0.18}}{{/if}};
 
   /* ── 1.3 Typography & Metrics（活变量）── */
-  --font-body: {{{ seedTypography.fontBody }}};
-  --font-mono: {{{ seedTypography.fontCode }}};
-  --editor-font-size:    {{ seedTypography.fontSizeRoot }};
-  --editor-column-width: {{ contentWidth }};
+  --font-body: {{#if live.fontBody}}{{{ live.fontBody }}}{{else}}{{{ seedTypography.fontBody }}}{{/if}};
+  --font-mono: {{#if live.fontMono}}{{{ live.fontMono }}}{{else}}{{{ seedTypography.fontCode }}}{{/if}};
+  --editor-font-size:    {{#if live.editorFontSize}}{{{ live.editorFontSize }}}{{else}}{{ seedTypography.fontSizeRoot }}{{/if}};
+  --editor-column-width: {{#if live.editorColumnWidth}}{{{ live.editorColumnWidth }}}{{else}}{{ contentWidth }}{{/if}};
 
   /* ── 1.4 Pele Diagram（9 个变量，全部可省略）──
      图直接画在代码块底色上，所以底色与字色都从 --code-block-* 推导。 */
-  --pele-bg:          var(--code-block-bg);
-  --pele-fg:          var(--code-block-text);
-  --pele-muted:       color-mix(in srgb, var(--code-block-text) 70%, var(--code-block-bg));
-  --pele-line:        var(--code-block-text);
-  --pele-surface:     color-mix(in srgb, var(--code-block-text) 18%, var(--code-block-bg));
-  --pele-surface-alt: color-mix(in srgb, var(--code-block-text) 28%, var(--code-block-bg));
-  --pele-border:      color-mix(in srgb, var(--code-block-text) 45%, var(--code-block-bg));
-  --pele-accent:      var(--link-color);
-  --pele-radius:      {{ radiusMd }};
+  --pele-bg:          {{#if live.peleBg}}{{{ live.peleBg }}}{{else}}var(--code-block-bg){{/if}};
+  --pele-fg:          {{#if live.peleFg}}{{{ live.peleFg }}}{{else}}var(--code-block-text){{/if}};
+  --pele-muted:       {{#if live.peleMuted}}{{{ live.peleMuted }}}{{else}}color-mix(in srgb, var(--code-block-text) 70%, var(--code-block-bg)){{/if}};
+  --pele-line:        {{#if live.peleLine}}{{{ live.peleLine }}}{{else}}var(--code-block-text){{/if}};
+  --pele-surface:     {{#if live.peleSurface}}{{{ live.peleSurface }}}{{else}}color-mix(in srgb, var(--code-block-text) 18%, var(--code-block-bg)){{/if}};
+  --pele-surface-alt: {{#if live.peleSurfaceAlt}}{{{ live.peleSurfaceAlt }}}{{else}}color-mix(in srgb, var(--code-block-text) 28%, var(--code-block-bg)){{/if}};
+  --pele-border:      {{#if live.peleBorder}}{{{ live.peleBorder }}}{{else}}color-mix(in srgb, var(--code-block-text) 45%, var(--code-block-bg)){{/if}};
+  --pele-accent:      {{#if live.peleAccent}}{{{ live.peleAccent }}}{{else}}var(--link-color){{/if}};
+  --pele-radius:      {{#if live.peleRadius}}{{{ live.peleRadius }}}{{else}}{{ radiusMd }}{{/if}};
 }
 
 {{#if slideTokens}}

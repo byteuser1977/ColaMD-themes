@@ -2,7 +2,7 @@
 
 # 主题提取
 
-主题提取把已有设计来源转换为 ColaMD **2.8.5 契约** CSS 主题。支持四种来源，另有自动识别的 `extract` 命令。
+主题提取把已有设计来源转换为 ColaMD **2.8.5 契约** CSS 主题。支持五种来源，另有自动识别的 `extract` 命令。
 
 ## 来源类型
 
@@ -12,6 +12,7 @@
 | 本地 HTML | `from-html <file>` | 同目录 `template.json`（可选）与 `:root` 自定义属性 |
 | Word | `from-docx <file>` | 通过 mammoth 读取 H1–H6、表格、代码块 |
 | PDF | `from-pdf <file>` | 通过多层启发式提取排版元数据 |
+| DESIGN.md | `from-design-md <file>` | YAML frontmatter 令牌（`colors` / `typography` / `spacing` / `diagram`）与 prose |
 | 以上任意一种 | `extract <source>` | 按扩展名或 URL 协议自动路由 |
 
 ## `from-url`
@@ -85,7 +86,40 @@ cthemes extract https://example.com --name auto-theme
 cthemes extract templates/vellum/template.html --name auto-theme
 ```
 
-`extract` 按扩展名（`.html` / `.htm`、`.docx`、`.pdf`）或 URL 协议路由。
+`extract` 按扩展名（`.html` / `.htm`、`.docx`、`.pdf`、作为 DESIGN.md 处理的 `.md`）或 URL 协议路由。
+
+## DESIGN.md 来源
+
+```bash
+cthemes from-design-md design.md --name my-theme
+cthemes export-design-md elegant -o elegant.design.md
+```
+
+DESIGN.md 文件在 YAML frontmatter 的 `colors` / `typography` / `spacing` / `diagram` 分区中携带 27 个契约活变量（`--pele-*` 归入 `diagram`）。`export-design-md` 可从任意主题（内置、已注册自定义或 `.css` 路径）写出该文件，并追加自动生成的 prose：概览、语气与使用建议、完整令牌对照表以及 ColaMD 2.8 契约约束。导入时文件中出现的令牌全部原样保留，CSS → DESIGN.md → CSS 无损往返；缺失令牌回退 ColaMD 默认值并给出 warning，对比度不足的色板报告 WCAG `CR-*` warning。frontmatter 缺失、YAML 语法错误或缺少 `colors` 分区会给出可读报错。
+
+外部样式导入（`from-url` / `from-html` / `from-docx` / `from-pdf` 及其 `extract`）统一经过该桥接：提取结果先写成同目录同名的 `<name>.design.md`，由 `validateDesignMd` 校验合格性（`DESIGN-01`…`DESIGN-05`：YAML/结构、危险取值、缺失令牌、`pt` 单位、字体栈），通过后再以 DESIGN.md 中的令牌渲染最终 CSS。`MUST` / `MUST_NOT` 失败会在写入任何 CSS 之前中止提取。`cthemes validate <file.design.md>` 可单独校验 DESIGN.md。
+
+仓库在 `design-md/` 下预置了完整的 DESIGN.md 集合：60 个契约主题位于 `design-md/themes/`，12 个内置主题位于 `design-md/builtin/`，全部通过 `validateDesignMd`（0 MUST / MUST_NOT）。用 `npm run design:md` 重新生成，`npm run check:design` 校验，`npm run verify:design` 逆向校验一致性。
+
+### 逆向校验机制
+
+```bash
+npm run design:md          # regenerate design-md/ from every shipped theme CSS
+npm run check:design       # validate every DESIGN.md against DESIGN-01…DESIGN-05
+npm run verify:design      # reverse each DESIGN.md to CSS and check consistency
+node scripts/verify-design-md.js --out .tmp/reversed --verbose
+```
+
+`scripts/verify-design-md.js` 遍历每个 `design-md/themes/<id>.design.md` 与 `design-md/builtin/<id>.design.md`，与对应源 CSS（`themes/<id>.css` 或 `themes/core/colamd-<id>.css`）配对，并校验：
+
+1. **DESIGN.md 合规性** —— `validateDesignMd` 报告 0 个 `MUST` / `MUST_NOT`（任一违规即标记文件无效并中止校验）。
+2. **逆向生成** —— 用 `designMdToThemeStyle` 导入 DESIGN.md，再以 `generateCss` 渲染，路径与 `from-design-md` 完全相同。
+3. **活变量一致性** —— `resolveLiveTokens(sourceCss)` 与 `resolveLiveTokens(reverseCss)` 的 27 个活变量必须全部一致（0 个令牌不匹配）。
+4. **CSS 契约** —— `validateThemeCss(reverseCss)` 必须报告 0 个 `MUST` / `MUST_NOT` 失败。
+
+可选用 `--out <dir>` 将逆向生成的 CSS 写入 `<dir>/themes/<id>.css` 与 `<dir>/builtin/<id>.css`，用 `--verbose` 打印逐文件结果行（`27/27 live variables matched · contract passed`）。任一 DESIGN.md 无效、令牌不匹配或契约失败都会以退出码 `1` 结束，并已纳入 `npm run check:all`。
+
+范围说明：本校验针对令牌与契约一致性。DESIGN.md 有意只建模 27 个活变量，因此逆向 CSS 使用标准生成器模板 —— 主题特有的版式选择器、`colamd-allow` 身份豁免与 `--slide-*` 令牌不会编码进 DESIGN.md。种子色板的对比度偏差会以导入 warning（`CR-*`）呈现，而非契约失败。
 
 ## 幻灯片令牌生成
 
