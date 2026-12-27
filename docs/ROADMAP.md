@@ -86,6 +86,7 @@
   - `apply_theme`：按 id 切换当前主题并持久化选择。
   - `export_document`：按 `format`（`pdf|docx|pptx`）、`mode`（`document|slides`）、`markdown`、`title` 导出，返回文件路径或可读结果。
 - 与 MCP server 共享同一实现模块（抽到 `src/` 公共函数，`mcp-server` 与 `dsh-plugin` 都调用），避免双份逻辑漂移。
+- dsh 所支持的版本进行收敛，确保新增功能 dsh 版本能够满足。
 - 模型可见 schema 保持稳定（name / description / parameters 固定，不随主题列表动态变化，避免 KV cache 前缀失效）。
 - 文档：wiki 中英补「原生工具」一节，说明与 MCP 工具的对应关系及二选一建议。
 
