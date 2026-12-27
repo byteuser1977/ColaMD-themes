@@ -24,6 +24,7 @@ After installing or updating:
 |---|---|
 | Agent skill | Bundles the `colamd-themes` skill for extraction, validation, slides, and export |
 | UI integration | Theme capsule, sidebar preview tab, in-place Markdown rendering, export, fullscreen presentation |
+| Slash commands | `/theme` and `/export` in the DSH composer (registered when the host exposes `ctx.commands`; older hosts skip silently) |
 | CLI commands | `colamd-themes` / `cthemes` inside the profile |
 
 ## Architecture
@@ -31,7 +32,7 @@ After installing or updating:
 | Component | File | Responsibility |
 |---|---|---|
 | Plugin contract | `cordis.patch.yml` | `package.json` declares `dsh.bundle.patch`, inserting the `colamd-themes` Cordis entry |
-| Host entry | `src/dsh-plugin.ts` | Exports `name` / `inject: ["skills", "webServer"]` / `apply`; registers the bundled skill provider and mounts HTTP routes |
+| Host entry | `src/dsh-plugin.ts` | Exports `name` / `inject: ["skills", "webServer"]` / `apply`; registers the bundled skill provider, mounts HTTP routes, and registers optional `/theme` + `/export` commands when the host exposes `ctx.commands` |
 | Client entry | `client/client.js` | Hand-written React client bundle; theme capsule and sidebar panes |
 | Theme catalog | `src/dsh-theme-catalog.ts` | Parses `themes/*.css` headers and `:root` seeds into catalog entries; 15-second TTL cache |
 | Preview renderer | `src/dsh-preview.ts` | Built-in Markdown renderer, document template, shadow fragment, and slide rendering |
@@ -46,6 +47,22 @@ After installing or updating:
 - **Slide mode** — switch between Document and Slides. Pages split on `---`; 15 layouts and deck directives follow the upstream contract.
 - **Export** — slide mode offers 16:9 slide PDF and PPTX; document mode offers A4 PDF and DOCX. Images in paragraphs, raw `<img>` blocks, and table cells are embedded (PNG / JPEG / GIF).
 - **Fullscreen presentation** — a real separate window with arrow keys, space, Home/End, `F` for fullscreen, and click-left/right navigation.
+
+## Slash commands
+
+When the host exposes `ctx.commands`, the plugin registers two slash commands defensively (not added to hard `inject`; hosts without the service skip registration silently and keep the plugin active):
+
+| Command | Input | Behavior |
+|---|---|---|
+| `/theme <id>` | Theme id from the catalog | Switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; unknown ids return a readable error |
+| `/theme list` | `list` | Lists every catalog theme as `id — title`, marks the current one, and reports the actual catalog count |
+| `/export <format>` | `pdf`, `docx`, `pptx`, or `slides` | Exports the most recently previewed/exported document with the current theme into `~/.colamd-themes/exports/` and returns the output path |
+
+- `/export` reuses the same export pipeline as `POST /export`: `pdf` is a document A4 PDF, `docx` is document DOCX, `pptx` is slide PPTX, and `slides` is the 16:9 slide PDF. PDF paths pre-render mermaid blocks exactly like the HTTP route.
+- The host caches the latest document from the most recent `/render`, `/present`, or `/export` request. If no document has been loaded yet, the command returns a readable error prompting you to open a Markdown file with the ColaMD Theme renderer first.
+- Missing Chromium for PDF, unknown formats, and missing arguments also return readable bilingual errors instead of throwing; command disposal is wired into `apply()` alongside HTTP route disposal.
+- The client re-syncs `/selection` on window `focus` / `visibilitychange`, so `/theme` takes effect in an already-open window without a reload; a local selection write in flight is never overwritten by the sync.
+- Result messages use bilingual Chinese / English copy aligned with the client locale terminology, since the server-side command handler has no locale context.
 
 ## HTTP API
 
@@ -68,7 +85,7 @@ Selection is persisted to `~/.colamd-themes/dsh-ui.json`.
 
 - **Explicit DSH engines** — `engines.dsh` declares `>=0.2.0-rc <0.4.0-0`; the official DSH install gate evaluates `engines.dsh` first (prereleases included, so 0.3.0 alpha/rc/stable all pass) and ignores peer requirements, while standalone `npm install` is unaffected. The window covers the latest published builds as of 2026-12-26: `0.3.0-rc.4` (npm `latest`, Bash tool parameter compatibility) and `0.3.0-rc.5` (npm `next`, pwsh tool parameter compatibility + foreground-to-background status display).
 - **Optional peer fallback** — `@deepseek-ai/dsh-skill` remains declared as an optional peer covering the 0.2.0-rc → 0.4.0 window (`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`) for older gates and markets that only inspect `peerDependencies`.
-- **0.4.0-alpha.1 intentionally out of scope** — the 2026-12-23 alpha pre-release carries Cordis breaking changes (association-service separator `.` → `:`, `ctx.on()` / `ctx.once()` tightened to `EventOptions` objects), an Agent interface refactor (`AgentFactory.start`, removal of `agentCarrier` / `parentAgentOptionsForDelegation`, `agent/request-finish` replaces `agent/request-error`) and tool removals (`workflow`, Ralph, subagent structured-output protocol, `@deepseek-ai/dsh-agent-tool-presentation`). None of these touch the surface this plugin consumes (`ctx.skills.registerProvider`, `ctx.webServer.register`, `ctx.logger?.warn`), and the existing `try/catch` fault-tolerance degrades cleanly on future drift, so the version stays excluded until the 0.4.0 line stabilises.
+- **0.4.0-alpha.1 intentionally out of scope** — the 2026-12-23 alpha pre-release carries Cordis breaking changes (association-service separator `.` → `:`, `ctx.on()` / `ctx.once()` tightened to `EventOptions` objects), an Agent interface refactor (`AgentFactory.start`, removal of `agentCarrier` / `parentAgentOptionsForDelegation`, `agent/request-finish` replaces `agent/request-error`) and tool removals (`workflow`, Ralph, subagent structured-output protocol, `@deepseek-ai/dsh-agent-tool-presentation`). None of these touch the surface this plugin consumes (`ctx.skills.registerProvider`, `ctx.webServer.register`, `ctx.logger?.warn`, plus the optional `ctx.commands?.register` probe added in 0.8.29), and the existing `try/catch` fault-tolerance degrades cleanly on future drift, so the version stays excluded until the 0.4.0 line stabilises.
 - **Stable constants only** — the runtime consumes `BUNDLED_SKILL_RANK` and tolerates skill-service protocol drift with warnings instead of blocking profile load.
 - **Renderer compatibility** — the same compat layer probes `@bytechain.cn/colamd` version, `themes/contract.json`, and the export API surface.
 

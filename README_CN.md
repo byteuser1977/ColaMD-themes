@@ -229,11 +229,12 @@ npm run build:skills -- dsh
 
 ### DSH 插件 (dsh-market)
 
-本包同时是可从 dsh-market 安装的 **DSH（DeepSeek Harness）插件 bundle**。装入 DSH Profile 后同时提供三类能力：
+本包同时是可从 dsh-market 安装的 **DSH（DeepSeek Harness）插件 bundle**。装入 DSH Profile 后同时提供四类能力：
 
 1. **Agent skill** — 捆绑的 `colamd-themes` skill（主题提取 / 校验 / 幻灯片 / 导出），注册到 Harness `skills` 服务
 2. **UI 集成** — 输入框主题胶囊、侧边栏预览页签、Markdown 就地渲染（含幻灯片模式）、文件导出与全屏演示窗口
-3. **CLI 命令** — `colamd-themes` / `cthemes`，安装后 Profile 内 Agent 可直接调用
+3. **斜杠命令** — DSH 输入框中的 `/theme` 与 `/export`（宿主暴露 `ctx.commands` 时注册，旧宿主静默跳过）
+4. **CLI 命令** — `colamd-themes` / `cthemes`，安装后 Profile 内 Agent 可直接调用
 
 从 DSH Profile 安装（npm 发布后）：在 dsh-market 界面添加 `@bytechain.cn/colamd-themes`，或执行 `dsh plugin --profile <name> add @bytechain.cn/colamd-themes`。
 
@@ -242,7 +243,7 @@ npm run build:skills -- dsh
 | 组成 | 文件 | 职责 |
 |------|------|------|
 | 插件契约 | [`cordis.patch.yml`](cordis.patch.yml) | `package.json` 声明 `dsh.bundle.patch`，向 Profile 组合树插入 `colamd-themes` Cordis Entry |
-| 宿主入口 | [`src/dsh-plugin.ts`](src/dsh-plugin.ts) | 导出 Cordis 协议（`name` / `inject: ["skills", "webServer"]` / `apply`）。经 `ctx.skills.registerProvider` 把捆绑的 `skills/colamd-themes/SKILL.md` 注册到 Harness `skills` 服务（与内置 dsh-ppt 插件同一 provider 协议），并在 Harness `webServer` 服务上挂载下表六条 HTTP 路由。某个服务不可用时只告警——skill 注册与 CLI 命令照常生效 |
+| 宿主入口 | [`src/dsh-plugin.ts`](src/dsh-plugin.ts) | 导出 Cordis 协议（`name` / `inject: ["skills", "webServer"]` / `apply`）。经 `ctx.skills.registerProvider` 把捆绑的 `skills/colamd-themes/SKILL.md` 注册到 Harness `skills` 服务（与内置 dsh-ppt 插件同一 provider 协议），在 Harness `webServer` 服务上挂载下表 HTTP 路由，并在宿主提供 `ctx.commands` 时注册 `/theme` 与 `/export` 斜杠命令（防御式探测，不加入硬 `inject`，旧宿主静默跳过）。某个服务不可用时只告警——skill 注册与 CLI 命令照常生效 |
 | 客户端入口 | [`client/client.js`](client/client.js) | 手写的客户端 bundle（`package.json` 的 `dsh.client`，无需构建，只依赖 React）。占三个席位：输入框工具行的主题胶囊（`conversation.input.left`）、侧边栏 `colamd-themes-preview` 页签（`sidebar.right.pane.tab`）、文档标题栏胶囊（`sidebar.right.tab.document` / `sidebar.right.tab.document.action`） |
 | 主题目录 | [`src/dsh-theme-catalog.ts`](src/dsh-theme-catalog.ts) | 解析 `themes/*.css` 的头注释与 `:root` 种子色，产出目录条目（标题 / 副标题 / 明暗 / 色温 / 令牌）；15 秒 TTL 缓存 + 并发合并——一张坏样式表不会拖垮整个目录 |
 | 预览渲染 | [`src/dsh-preview.ts`](src/dsh-preview.ts) | 自带 Markdown→HTML 渲染器，外加独立文档模板、shadow 片段渲染与幻灯片渲染。预览运行时不需要 `@bytechain.cn/colamd`，主题 CSS 完整隔离在 iframe / shadow root 内，不污染应用 DOM |
@@ -266,6 +267,10 @@ npm run build:skills -- dsh
   - PPTX 由零依赖 OOXML 构造器写成显式文本框（kicker、accent 标题、正文、要点、可选代码框）与图片，可继续编辑，但只是**尽力还原**——PowerPoint 的文本框位置固定、不随页面缩放，`--slide-*` 令牌、分栏与 hairline 不会 1:1 重现，要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 只在 `mode=slides` 下接受（文稿模式返回 400 `bad-format`）
   - PDF 由宿主侧 puppeteer 打印（切 print 媒体 + 等 `document.fonts.ready` + 页面零边距、逐页克隆 `15mm 14mm` 内边距、`--page-bg` 铺满整页）
 - **全屏演示** — 「全屏」胶囊（以及预览页签上的独立按钮）打开真正的独立窗口，不在侧边栏里挤。Electron 外壳只放行指向 `http://127.0.0.1|localhost` 的弹窗，因此演示页由宿主渲染并用一次性地址交付。幻灯片支持 `←/→`、空格翻页，`Home`/`End` 跳页，`F` 切全屏，左右半屏点击也能翻页；文稿模式是居中的 920px 单栏
+- **斜杠命令（v0.8.29+）** — 宿主暴露 `ctx.commands` 时，插件注册 `/theme` 与 `/export`：
+  - `/theme <id>` 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（`id — title`，标记当前项）；未知 id、缺参数等返回中英双语可读错误。
+  - `/export <pdf|docx|pptx|slides>` 用当前主题导出最近一次预览/导出的文档（宿主缓存自最近一次 `/render`、`/present` 或 `/export` 请求）到 `~/.colamd-themes/exports/` 并返回输出路径；复用与 `POST /export` 相同的导出链路（`slides` 对应 16:9 幻灯片 PDF，`pptx` 对应幻灯片 PPTX）。没有已加载文档、格式非法或 PDF 缺少 Chromium 时返回可读错误而不会抛异常。
+  - 窗口重新获得焦点时 UI 会重新同步 `/selection`，因此 `/theme` 在已打开的 DSH 窗口中无需刷新即可生效；旧宿主没有 `ctx.commands` 时静默跳过命令注册。
 
 #### HTTP API
 

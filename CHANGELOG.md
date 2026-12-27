@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.29] - 2026-12-27
+
+### Added — DSH slash commands (`/theme`, `/export`)
+
+- DSH host entry (`src/dsh-plugin.ts`) registers `/theme` and `/export` through the optional `ctx.commands.register` service. `commands` is deliberately kept out of hard `inject`: older hosts without the service skip registration silently, and a failing `register` call degrades to a warning without affecting skill registration, HTTP routes, or the CLI bins.
+- `/theme <id>` validates the id against the live theme catalog, writes the selection to `~/.colamd-themes/dsh-ui.json`, and returns the chosen id/title; `/theme list` prints every catalog theme as `id — title` with the current selection marked and the live catalog count; unknown ids and missing arguments return readable bilingual errors.
+- `/export <pdf|docx|pptx|slides>` exports the most recently previewed/exported document with the currently selected theme into `~/.colamd-themes/exports/` and returns the output path. It reuses the same export pipeline as `POST /export` (PDF pre-renders mermaid blocks first; `pptx` maps to slide PPTX, `slides` to the 16:9 slide PDF). The host caches the latest document from `/render`, `/present`, and `/export` requests; missing documents, invalid formats, and Chromium-less PDF attempts return readable errors instead of throwing.
+- Client selection sync: the DSH web UI re-reads `/selection` on window `focus` / `visibilitychange` so `/theme` takes effect in an already-open window without reload; in-flight local selection writes are never overwritten by the sync.
+- Command disposal is combined with HTTP route disposal in `apply()`; result copy is bilingual Chinese / English and aligned with the client locale terminology. Internal env overrides `COLAMD_THEMES_DSH_STATE` and `COLAMD_THEMES_EXPORT_DIR` allow isolated tests while defaulting to `~/.colamd-themes/`.
+- `tests/dsh-commands.test.mjs`: command registration / name compliance / metadata, legacy-host and broken-registry degradation, `/theme list`, `/theme` persistence, `/export` argument + missing-document errors, and DOCX/PPTX exports written from a document cached via the `/render` route.
+- README / README_CN plugin sections, bilingual wiki `DSH-Plugin-and-MCP` pages, version sync (`package.json`, `mcp-server/package.json`, both lockfiles), CHANGELOG, and RELEASENOTE updated for 0.8.29.
+
+### Verified
+
+- `npm run build:all` passes; `npm test` passes 43 / 43 cases (6 new DSH command cases).
+- `npm run check:all` passes (60-theme contract, version/document consistency, 72 DESIGN.md checks, reverse DESIGN.md verification); bilingual wiki sync and `scripts/check-pack.js` pass.
+- `/theme list` returns all catalog entries; `/theme elegant` persists to the state file; DOCX/PPTX exports from the cached preview document produce valid ZIP-based files; PDF export was smoke-tested when Chromium is available and otherwise returns a readable hint.
+
 ## [0.8.28] - 2026-12-27
 
 ### Added — DESIGN.md bidirectional bridge

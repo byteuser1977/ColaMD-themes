@@ -393,7 +393,12 @@ window.__ModuleLoader__.load({
     /** 宿主句柄：`apply` 时捕获，供非组件代码（如卡片点击）打开侧边栏。 */
     let host = null;
 
+    /** 本地主题选择的写入序号：在途的服务端 selection 同步不能覆盖刚点选的本地值。 */
+    let selectionWriteSeq = 0;
+    let selectionSyncing = false;
+
     function selectTheme(id) {
+      selectionWriteSeq += 1;
       const previous = store.get().selected;
       store.patch({ selected: id, savedAt: Date.now() });
       return fetch(resolveApiUrl(API_BASE + '/selection'), {
@@ -407,6 +412,26 @@ window.__ModuleLoader__.load({
         })
         .catch((error) => {
           store.patch({ selected: previous, noticeKind: '', notice: (error && error.message) || String(error) });
+        });
+    }
+
+    /** 窗口回到前台时同步宿主 selection，让 `/theme` 斜杠命令在已打开的 UI 中生效。 */
+    function syncSelectionFromServer() {
+      if (selectionSyncing) return Promise.resolve();
+      selectionSyncing = true;
+      const seq = selectionWriteSeq;
+      return fetch(resolveApiUrl(API_BASE + '/selection'), { headers: { accept: 'application/json' } })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (seq !== selectionWriteSeq) return;
+          if (!data || data.ok !== true || typeof data.selected !== 'string' || data.selected === '') return;
+          if (store.get().selected !== data.selected) {
+            store.patch({ selected: data.selected, savedAt: Date.now() });
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          selectionSyncing = false;
         });
     }
 
@@ -1993,6 +2018,21 @@ window.__ModuleLoader__.load({
         tDict = ctx.locale.bind(NS);
         return injectStyles();
       }, 'colamd-themes: ui styles');
+
+      safeEffect(ctx, 'selection sync', () => {
+        const onFocus = () => {
+          void syncSelectionFromServer();
+        };
+        const onVisibility = () => {
+          if (document.visibilityState === 'visible') void syncSelectionFromServer();
+        };
+        window.addEventListener('focus', onFocus);
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => {
+          window.removeEventListener('focus', onFocus);
+          document.removeEventListener('visibilitychange', onVisibility);
+        };
+      });
 
       safeEffect(ctx, 'composer picker', () =>
         ctx.slots.inject(PICKER_SLOT, () =>

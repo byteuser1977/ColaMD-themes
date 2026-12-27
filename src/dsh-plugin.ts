@@ -40,6 +40,7 @@ import {
   renderThemePreviewDocument,
 } from "./dsh-preview.js";
 import { exportDocument } from "./dsh-export.js";
+import type { ExportFormat, ExportMode, ExportedFile } from "./dsh-export.js";
 import { inlineLocalImages } from "./dsh-assets.js";
 import { validateThemeCss } from "./validators.js";
 
@@ -60,8 +61,22 @@ const DESCRIPTION =
 
 /** 客户端与宿主约定的接口前缀。 */
 const ROUTE_BASE = "/api/bytechain/colamd-themes";
+
 /** 选择结果落盘位置：与 CLI 的 ~/.colamd-themes/config.json 并列，互不覆盖。 */
-const UI_STATE_FILE = path.join(homedir(), ".colamd-themes", "dsh-ui.json");
+function uiStateFile(): string {
+  const override = process.env.COLAMD_THEMES_DSH_STATE;
+  return override !== undefined && override.trim() !== ""
+    ? path.resolve(override.trim())
+    : path.join(homedir(), ".colamd-themes", "dsh-ui.json");
+}
+
+/** `/export` 斜杠命令的落盘目录。 */
+function exportDir(): string {
+  const override = process.env.COLAMD_THEMES_EXPORT_DIR;
+  return override !== undefined && override.trim() !== ""
+    ? path.resolve(override.trim())
+    : path.join(homedir(), ".colamd-themes", "exports");
+}
 /** 单个导入样式表的上限（与 CLI 的 1 MB 主题上限一致）。 */
 const IMPORT_CSS_LIMIT = 1024 * 1024;
 /** 导入主题的子目录名：`themes/custom/`，与自带主题一起被目录扫描。 */
@@ -100,12 +115,84 @@ interface WebServerService {
   }): () => void;
 }
 
+interface DshCommandResult {
+  kind: "success" | "error";
+  text: string;
+}
+
+interface DshCommandDefinition {
+  name: string;
+  description: string;
+  input?: { hint: string; attachments?: boolean };
+  handler: (invocation: { rawInput: string }) => DshCommandResult | Promise<DshCommandResult>;
+}
+
+interface DshCommandsService {
+  register(definition: DshCommandDefinition): (() => void) | void;
+}
+
 interface DshPluginContext {
   skills: {
     registerProvider(factory: () => SkillProvider): void;
   };
   webServer: WebServerService;
+  /** Optional host command registry (DSH 0.3+); absent on older hosts. */
+  commands?: DshCommandsService;
   logger?: { warn?(message: string): void };
+}
+
+interface LatestDocument {
+  markdown: string;
+  title: string;
+  base?: string;
+  at: number;
+}
+
+/** 最近一次由客户端 `/render` / `/present` / `/export` 提交的文档，供 `/export` 命令复用。 */
+let latestDocument: LatestDocument | undefined;
+
+function rememberDocument(input: { markdown: string; title?: string; base?: string }): void {
+  if (input.markdown.trim() === "") return;
+  const previous = latestDocument;
+  const same = previous !== undefined && previous.markdown === input.markdown;
+  latestDocument = {
+    markdown: input.markdown,
+    title: input.title !== undefined && input.title !== "" ? input.title : same ? previous.title : "",
+    base: input.base !== undefined && input.base !== "" ? input.base : same ? previous.base : undefined,
+    at: Date.now(),
+  };
+}
+
+/** PDF 导出前预渲染 mermaid；docx / pptx 按块模型排版，不做这一步。 */
+async function performExport(input: {
+  format: ExportFormat;
+  mode: ExportMode;
+  markdown: string;
+  theme: ThemeEntry;
+  css: string;
+  title: string;
+  base?: string;
+}): Promise<ExportedFile> {
+  const markdown = input.format === "pdf" ? await preRenderMermaidBlocks(input.markdown) : input.markdown;
+  return exportDocument({
+    format: input.format,
+    mode: input.mode,
+    markdown,
+    theme: input.theme,
+    css: input.css,
+    title: input.title,
+    base: input.base,
+  });
+}
+
+async function readThemeCssById(themesDir: string, entries: ThemeEntry[], id: string): Promise<string | undefined> {
+  const found = entries.find((entry) => entry.id === id);
+  if (found === undefined) return undefined;
+  try {
+    return await readFile(themeFilePath(found, themesDir), "utf8");
+  } catch {
+    return undefined;
+  }
 }
 
 /** Resolve the bundled skill rank; fall back when the host module differs. */
@@ -241,7 +328,7 @@ interface UiState {
 
 async function readUiState(): Promise<UiState> {
   try {
-    const raw = await readFile(UI_STATE_FILE, "utf8");
+    const raw = await readFile(uiStateFile(), "utf8");
     const parsed = JSON.parse(raw) as unknown;
     if (typeof parsed === "object" && parsed !== null && typeof (parsed as UiState).theme === "string") {
       return { theme: (parsed as UiState).theme };
@@ -253,8 +340,9 @@ async function readUiState(): Promise<UiState> {
 }
 
 async function writeUiState(state: UiState): Promise<void> {
-  await mkdir(path.dirname(UI_STATE_FILE), { recursive: true });
-  await writeFile(UI_STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+  const file = uiStateFile();
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, `${JSON.stringify(state, null, 2)}\n`, "utf8");
 }
 
 /** 当前选择：无效或缺失时回落到 elegant，再回落到目录首项。 */
@@ -281,15 +369,8 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
   const loadEntries = (): Promise<ThemeEntry[]> => loadThemeCatalog(themesDir);
 
   /** 取主题样式表全文；id 先过目录白名单，避免路径穿越。 */
-  const readThemeCss = async (entries: ThemeEntry[], id: string): Promise<string | undefined> => {
-    const found = entries.find((entry) => entry.id === id);
-    if (found === undefined) return undefined;
-    try {
-      return await readFile(themeFilePath(found, themesDir), "utf8");
-    } catch {
-      return undefined;
-    }
-  };
+  const readThemeCss = (entries: ThemeEntry[], id: string): Promise<string | undefined> =>
+    readThemeCssById(themesDir, entries, id);
 
   const catalogHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -568,6 +649,8 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       sendJson(response, 400, { ok: false, error: "missing-markdown" });
       return;
     }
+    const renderBase = typeof payload.base === "string" ? payload.base : undefined;
+    rememberDocument({ markdown: payload.markdown, base: renderBase });
     const entries = await loadEntries();
     const requested = typeof payload.theme === "string" && /^[A-Za-z0-9._-]+$/.test(payload.theme) ? payload.theme : undefined;
     const id =
@@ -582,7 +665,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     }
     // 先把 ```mermaid 预渲染成 SVG（块级 HTML），document / slides 两条路径都能画出图。
     const markdown = await preRenderMermaidBlocks(payload.markdown);
-    const base = typeof payload.base === "string" ? payload.base : undefined;
+    const base = renderBase;
     const fragment =
       payload.mode === "slides"
         ? renderSlidesFragment(entry, css, markdown, { title: entry.title })
@@ -648,12 +731,10 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     }
     const title =
       typeof payload.title === "string" && payload.title.trim() !== "" ? payload.title.trim() : entry.title;
+    const base = typeof payload.base === "string" ? payload.base : undefined;
+    rememberDocument({ markdown: payload.markdown, title, base });
     try {
-      // PDF 走页面同一条渲染链：先把 ```mermaid 预渲染成 SVG，导出才和预览一致。
-      // docx / pptx 不做这一步——它们按块模型排版，不认块级 HTML，转换反而会把 SVG 当正文。
-      const markdown = format === "pdf" ? await preRenderMermaidBlocks(payload.markdown) : payload.markdown;
-      const base = typeof payload.base === "string" ? payload.base : undefined;
-      const file = await exportDocument({ format, mode, markdown, theme: entry, css, title, base });
+      const file = await performExport({ format, mode, markdown: payload.markdown, theme: entry, css, title, base });
       sendBytes(response, 200, file.contentType, Buffer.from(file.bytes), file.filename);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -739,6 +820,8 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     }
     const title =
       typeof payload.title === "string" && payload.title.trim() !== "" ? payload.title.trim() : entry.title;
+    const presentBase = typeof payload.base === "string" ? payload.base : undefined;
+    rememberDocument({ markdown: payload.markdown, title, base: presentBase });
     // 客户端可以复用同一个 token 反复刷新内容：这样「全屏」链接在重渲染后
     // 地址不变，页签已开着的窗口也不会因为过期而 404。
     const reuse =
@@ -757,7 +840,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     presentStore.set(token, {
       html: await inlineLocalImages(
         renderPresentDocument(entry, css, await preRenderMermaidBlocks(payload.markdown), { title, mode }),
-        typeof payload.base === "string" ? payload.base : undefined
+        presentBase
       ),
       at: now,
     });
@@ -806,6 +889,153 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
   return disposers;
 }
 
+/* ─────────────────────────── 斜杠命令 ─────────────────────────── */
+
+const COMMAND_EXPORT_SPECS: Record<
+  string,
+  { format: ExportFormat; mode: ExportMode; label: string }
+> = {
+  pdf: { format: "pdf", mode: "document", label: "PDF" },
+  docx: { format: "docx", mode: "document", label: "DOCX" },
+  pptx: { format: "pptx", mode: "slides", label: "PPTX" },
+  slides: { format: "pdf", mode: "slides", label: "slides PDF" },
+};
+
+async function handleThemeCommand(themesDir: string, rawInput: string): Promise<DshCommandResult> {
+  const arg = rawInput.trim();
+  const entries = await loadThemeCatalog(themesDir);
+  const current = resolveSelection(entries, await readUiState());
+  if (arg === "") {
+    return {
+      kind: "error",
+      text: `用法 / Usage: /theme <id> | /theme list（当前 / current: ${current}）`,
+    };
+  }
+  if (arg.toLowerCase() === "list") {
+    const lines = entries.map(
+      (entry) => `${entry.id === current ? "* " : "  "}${entry.id} — ${entry.title}`
+    );
+    return {
+      kind: "success",
+      text: `可用主题 / Themes (${entries.length}) · 当前 / current: ${current}\n${lines.join("\n")}`,
+    };
+  }
+  const found = entries.find((entry) => entry.id === arg);
+  if (found === undefined) {
+    return {
+      kind: "error",
+      text: `未知主题 / Unknown theme: ${arg}. 使用 /theme list 查看 ${entries.length} 个可用主题 / Use /theme list to browse themes.`,
+    };
+  }
+  await writeUiState({ theme: arg });
+  return {
+    kind: "success",
+    text: `已切换主题 / Theme switched: ${found.id} — ${found.title}`,
+  };
+}
+
+async function handleExportCommand(themesDir: string, rawInput: string): Promise<DshCommandResult> {
+  const arg = rawInput.trim().toLowerCase();
+  if (arg === "") {
+    return { kind: "error", text: "用法 / Usage: /export <pdf|docx|pptx|slides>" };
+  }
+  const spec = COMMAND_EXPORT_SPECS[arg];
+  if (spec === undefined) {
+    return {
+      kind: "error",
+      text: `未知导出格式 / Unknown export format: ${arg}. 用法 / Usage: /export <pdf|docx|pptx|slides>`,
+    };
+  }
+  const doc = latestDocument;
+  if (doc === undefined || doc.markdown.trim() === "") {
+    return {
+      kind: "error",
+      text: "当前没有可导出的文档：请先在右侧边栏用「ColaMD 主题」打开 Markdown 文档，再执行 /export。 / No document loaded yet: open a Markdown file with the ColaMD Theme renderer first.",
+    };
+  }
+  const entries = await loadThemeCatalog(themesDir);
+  const id = resolveSelection(entries, await readUiState());
+  const entry = entries.find((item) => item.id === id);
+  const css = entry === undefined ? undefined : await readThemeCssById(themesDir, entries, id);
+  if (entry === undefined || css === undefined) {
+    return {
+      kind: "error",
+      text: `导出失败 / Export failed: 主题不可用 / theme unavailable: ${id}`,
+    };
+  }
+  const title = doc.title !== "" ? doc.title : entry.title;
+  try {
+    const file = await performExport({
+      format: spec.format,
+      mode: spec.mode,
+      markdown: doc.markdown,
+      theme: entry,
+      css,
+      title,
+      base: doc.base,
+    });
+    const dir = exportDir();
+    await mkdir(dir, { recursive: true });
+    const outputPath = path.join(dir, file.filename);
+    await writeFile(outputPath, file.bytes);
+    return {
+      kind: "success",
+      text: `已导出 / Exported ${spec.label}: ${outputPath}（主题 / theme: ${id}）`,
+    };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const hint =
+      spec.format === "pdf"
+        ? " PDF 导出需要 Puppeteer 自带 Chromium；可执行 npm rebuild puppeteer 或改用 /export docx|pptx。 / PDF export needs Chromium; try /export docx or /export pptx."
+        : "";
+    return {
+      kind: "error",
+      text: `导出失败 / Export failed: ${message.slice(0, 300)}${hint}`,
+    };
+  }
+}
+
+/** 注册 `/theme` 与 `/export`；宿主没有 commands 服务时静默跳过。 */
+function registerCommands(ctx: DshPluginContext): () => void {
+  const service = ctx.commands;
+  if (service === undefined || typeof service.register !== "function") return () => {};
+  const themesDir = themesDirFrom(import.meta.url);
+  const definitions: DshCommandDefinition[] = [
+    {
+      name: "theme",
+      description: "切换 ColaMD 主题或列出主题 / Switch ColaMD theme or list themes",
+      input: { hint: "<id> | list" },
+      handler: ({ rawInput }) => handleThemeCommand(themesDir, rawInput),
+    },
+    {
+      name: "export",
+      description: "导出当前文档 / Export the current document",
+      input: { hint: "<pdf|docx|pptx|slides>" },
+      handler: ({ rawInput }) => handleExportCommand(themesDir, rawInput),
+    },
+  ];
+  const disposers: (() => void)[] = [];
+  for (const definition of definitions) {
+    try {
+      const dispose = service.register(definition);
+      if (typeof dispose === "function") disposers.push(dispose);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      ctx.logger?.warn?.(`[colamd-themes] command /${definition.name} unavailable: ${message}`);
+      console.warn(`[colamd-themes] command /${definition.name} unavailable (host commands registry changed?): ${message}`);
+    }
+  }
+  return () => {
+    for (const dispose of disposers) {
+      try {
+        dispose();
+      } catch {
+        /* 已经卸载或宿主未提供 disposer */
+      }
+    }
+  };
+}
+
 /** 挂载 HTTP 接口；失败只告警，不影响 skill 注册。 */
 function registerRoutes(ctx: DshPluginContext): () => void {
   try {
@@ -844,7 +1074,11 @@ async function apply(ctx: DshPluginContext): Promise<() => void> {
   }
 
   const disposeRoutes = registerRoutes(ctx);
-  return disposeRoutes;
+  const disposeCommands = registerCommands(ctx);
+  return () => {
+    disposeRoutes();
+    disposeCommands();
+  };
 }
 
 export { apply, inject, name };

@@ -1,6 +1,26 @@
 # Release Notes
 
 
+## Version 0.8.29 (2026-12-27) — DSH Slash Commands
+
+### Added
+- DSH host entry registers `/theme` and `/export` slash commands through an optional `ctx.commands.register` probe (not added to hard `inject`; older hosts without the service skip command registration silently, and registration failures warn without breaking skills or HTTP routes).
+- `/theme <id>` switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; `/theme list` prints every catalog theme as `id — title` with the current selection marked; unknown ids and missing arguments return readable bilingual errors.
+- `/export <pdf|docx|pptx|slides>` exports the most recently previewed/exported document (cached on the host from `/render`, `/present`, or `/export` requests) with the current theme into `~/.colamd-themes/exports/` and returns the output path. It reuses the `POST /export` pipeline: PDF pre-renders mermaid blocks, `pptx` maps to slide PPTX, and `slides` maps to the 16:9 slide PDF; missing documents, invalid formats, and Chromium-less PDF attempts return readable errors instead of throwing.
+- The DSH web UI re-syncs `/selection` on window focus / visibility change, so `/theme` takes effect in an already-open window without a reload while local in-flight selection writes take precedence.
+- `tests/dsh-commands.test.mjs`: command registration and metadata, legacy host / broken registry degradation, `/theme list`, `/theme` persistence, `/export` validation and missing-document errors, and DOCX/PPTX exports from a document cached through `/render`.
+- README / README_CN, bilingual wiki `DSH-Plugin-and-MCP` pages, version metadata and lockfiles updated for 0.8.29.
+
+### Verified
+- `npm run build:all` passes; `npm test` passes 43 / 43 cases.
+- `npm run check:all`, bilingual wiki sync, and package integrity checks pass.
+- `/theme list` covers the live theme catalog; `/theme elegant` persists to the state file; DOCX/PPTX exports produce valid ZIP-based files; PDF export smoke-tested with Chromium or returns a readable hint when unavailable.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.29
+```
+
 ## Version 0.8.28 (2026-12-27) — DESIGN.md Bidirectional Bridge
 
 ### Added

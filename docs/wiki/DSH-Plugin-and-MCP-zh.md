@@ -24,6 +24,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 |---|---|
 | Agent skill | 捆绑 `colamd-themes` skill，覆盖提取、校验、幻灯片与导出 |
 | 界面集成 | 主题胶囊、侧边栏预览页签、Markdown 就地渲染、导出、全屏放映 |
+| 斜杠命令 | DSH 输入框中的 `/theme` 与 `/export`（宿主暴露 `ctx.commands` 时注册，旧宿主静默跳过） |
 | CLI 命令 | Profile 内可直接调用 `colamd-themes` / `cthemes` |
 
 ## 架构
@@ -31,7 +32,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 | 组成 | 文件 | 职责 |
 |---|---|---|
 | 插件契约 | `cordis.patch.yml` | `package.json` 声明 `dsh.bundle.patch`，向 Profile 组合树插入 `colamd-themes` Cordis Entry |
-| 宿主入口 | `src/dsh-plugin.ts` | 导出 `name` / `inject: ["skills", "webServer"]` / `apply`；注册捆绑 skill provider 并挂载 HTTP 路由 |
+| 宿主入口 | `src/dsh-plugin.ts` | 导出 `name` / `inject: ["skills", "webServer"]` / `apply`；注册捆绑 skill provider、挂载 HTTP 路由，并在宿主暴露 `ctx.commands` 时可选注册 `/theme` 与 `/export` 命令 |
 | 客户端入口 | `client/client.js` | 手写 React 客户端 bundle；主题胶囊与侧边栏面板 |
 | 主题目录 | `src/dsh-theme-catalog.ts` | 解析 `themes/*.css` 头注释与 `:root` 种子色，生成目录条目；15 秒 TTL 缓存 |
 | 预览渲染 | `src/dsh-preview.ts` | 自带 Markdown 渲染器、文档模板、shadow 片段与幻灯片渲染 |
@@ -46,6 +47,22 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 - **幻灯片模式** —— 在「文稿 / 幻灯片」之间切换。页面按 `---` 分页；15 种版式与 deck 指令遵循上游契约。
 - **导出** —— 幻灯片模式提供 16:9 幻灯片 PDF 与 PPTX；文稿模式提供 A4 PDF 与 DOCX。段落图片、裸 `<img>` 块与表格单元格图片都会嵌入（PNG / JPEG / GIF）。
 - **全屏放映** —— 打开独立窗口，支持方向键、空格、Home/End、`F` 全屏，以及左右半屏点击翻页。
+
+## 斜杠命令
+
+宿主暴露 `ctx.commands` 时，插件以防御式方式注册两个斜杠命令（不加入硬 `inject`；缺少该服务的旧宿主静默跳过命令注册，插件仍正常激活）：
+
+| 命令 | 输入 | 行为 |
+|---|---|---|
+| `/theme <id>` | 主题目录中的主题 id | 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；未知 id 返回可读错误 |
+| `/theme list` | `list` | 以 `id — title` 列出全部目录主题、标记当前项，并输出实际目录条目数 |
+| `/export <format>` | `pdf`、`docx`、`pptx` 或 `slides` | 用当前主题把最近一次预览/导出的文档导出到 `~/.colamd-themes/exports/` 并返回输出路径 |
+
+- `/export` 复用与 `POST /export` 相同的导出链路：`pdf` 为文稿 A4 PDF、`docx` 为文稿 DOCX、`pptx` 为幻灯片 PPTX、`slides` 为 16:9 幻灯片 PDF；PDF 路径与 HTTP 路由一样先预渲染 mermaid 块。
+- 宿主从最近一次 `/render`、`/present` 或 `/export` 请求缓存当前文档。若尚未加载任何文档，命令会返回可读错误，提示先用 ColaMD Theme 渲染器打开 Markdown 文件。
+- PDF 缺少 Chromium、格式未知与缺少参数同样返回中英双语可读错误，不抛异常；命令 disposer 与 HTTP 路由 disposer 一并由 `apply()` 清理。
+- 客户端会在窗口 `focus` / `visibilitychange` 时重新同步 `/selection`，让 `/theme` 在已打开的窗口中无需刷新即可生效；在途的本地选择写入不会被同步覆盖。
+- 服务端命令 handler 没有 locale 上下文，结果文案统一使用与客户端术语一致的中英双语。
 
 ## HTTP API
 
@@ -68,7 +85,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 
 - **显式 DSH engines** —— `engines.dsh` 声明 `>=0.2.0-rc <0.4.0-0`；官方 DSH 安装门控优先评估 `engines.dsh`（包含预发布版本，0.3.0 的 alpha/rc/稳定版均可通过）并忽略 peer 要求，独立 `npm install` 不受影响。该窗口已覆盖 2026-12-26 前最新发布的两个构建：`0.3.0-rc.4`（npm `latest`，Bash 工具参数兼容优化）与 `0.3.0-rc.5`（npm `next`，pwsh 工具参数兼容 + 前台超时转后台状态显示优化）。
 - **可选 peer 兜底** —— `@deepseek-ai/dsh-skill` 仍声明为 optional peer，覆盖同一 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），供只读取 `peerDependencies` 的旧门控与市场使用。
-- **0.4.0-alpha.1 刻意排除** —— 2026-12-23 发布的 alpha 预发布引入 Cordis 破坏性变更（关联服务键名分隔符 `.` → `:`、`ctx.on()` / `ctx.once()` 收紧为 `EventOptions` 对象）、Agent 接口重构（`AgentFactory.start`、移除 `agentCarrier` / `parentAgentOptionsForDelegation`、`agent/request-finish` 取代 `agent/request-error`）与工具移除（`workflow`、Ralph、子代理结构化输出协议、`@deepseek-ai/dsh-agent-tool-presentation`）。本插件消费的接口面（`ctx.skills.registerProvider`、`ctx.webServer.register`、`ctx.logger?.warn`）均未受影响，且现有 `try/catch` 容错已能在未来漂移时优雅降级，因此版本暂不纳入，等 0.4.0 线稳定后再放开。
+- **0.4.0-alpha.1 刻意排除** —— 2026-12-23 发布的 alpha 预发布引入 Cordis 破坏性变更（关联服务键名分隔符 `.` → `:`、`ctx.on()` / `ctx.once()` 收紧为 `EventOptions` 对象）、Agent 接口重构（`AgentFactory.start`、移除 `agentCarrier` / `parentAgentOptionsForDelegation`、`agent/request-finish` 取代 `agent/request-error`）与工具移除（`workflow`、Ralph、子代理结构化输出协议、`@deepseek-ai/dsh-agent-tool-presentation`）。本插件消费的接口面（`ctx.skills.registerProvider`、`ctx.webServer.register`、`ctx.logger?.warn`，以及 0.8.29 新增的可选 `ctx.commands?.register` 探测）均未受影响，且现有 `try/catch` 容错已能在未来漂移时优雅降级，因此版本暂不纳入，等 0.4.0 线稳定后再放开。
 - **只消费稳定常量** —— 运行时使用 `BUNDLED_SKILL_RANK`，对 skill 服务协议漂移以降级警告处理，不阻塞 Profile 加载。
 - **渲染器兼容** —— 同一兼容层会探测 `@bytechain.cn/colamd` 版本、`themes/contract.json` 与导出 API 面。
 

@@ -260,11 +260,12 @@ To customize: edit `skills/colamd-themes/SKILL.md`, then run `npm run build:skil
 
 ### DSH Plugin (dsh-market)
 
-The package is also a **DSH (DeepSeek Harness) plugin bundle** installable from dsh-market. Inside a DSH profile it ships three kinds of capability at once:
+The package is also a **DSH (DeepSeek Harness) plugin bundle** installable from dsh-market. Inside a DSH profile it ships four kinds of capability at once:
 
 1. **Agent skill** — the bundled `colamd-themes` skill (theme extraction / validation / slides / export), registered with the Harness `skills` service
 2. **UI integration** — a composer theme chip, a sidebar preview tab, an in-place Markdown renderer with slide mode, file export and a fullscreen present window
-3. **CLI bins** — `colamd-themes` / `cthemes`, available to profile agents after install
+3. **Slash commands** — `/theme` and `/export` in the DSH composer (registered when the host exposes `ctx.commands`, silently skipped on older hosts)
+4. **CLI bins** — `colamd-themes` / `cthemes`, available to profile agents after install
 
 Install from a DSH profile (once published to npm): add `@bytechain.cn/colamd-themes` through the dsh-market UI, or run `dsh plugin --profile <name> add @bytechain.cn/colamd-themes`.
 
@@ -273,7 +274,7 @@ Install from a DSH profile (once published to npm): add `@bytechain.cn/colamd-th
 | Piece | File | Role |
 |------|------|------|
 | Plugin contract | [`cordis.patch.yml`](cordis.patch.yml) | `package.json` declares `dsh.bundle.patch`; the patch inserts the `colamd-themes` Cordis entry into the profile composition |
-| Host entry | [`src/dsh-plugin.ts`](src/dsh-plugin.ts) | Exports the Cordis protocol (`name` / `inject: ["skills", "webServer"]` / `apply`). Registers the bundled `skills/colamd-themes/SKILL.md` via `ctx.skills.registerProvider` (same provider protocol as the bundled dsh-ppt plugin) and mounts the six HTTP routes below on the Harness `webServer` service. If a service is unavailable the entry only warns — the skill registration and the CLI bins keep working |
+| Host entry | [`src/dsh-plugin.ts`](src/dsh-plugin.ts) | Exports the Cordis protocol (`name` / `inject: ["skills", "webServer"]` / `apply`). Registers the bundled `skills/colamd-themes/SKILL.md` via `ctx.skills.registerProvider` (same provider protocol as the bundled dsh-ppt plugin), mounts the HTTP routes below on the Harness `webServer` service, and registers the `/theme` and `/export` slash commands when the host exposes `ctx.commands` (defensive probe, not part of hard `inject` — older hosts skip commands silently). If a service is unavailable the entry only warns — the skill registration and the CLI bins keep working |
 | Client entry | [`client/client.js`](client/client.js) | Hand-written client bundle (`dsh.client` in `package.json`, no build step, React only). Mounts three seats: the composer theme chip (`conversation.input.left`), the `colamd-themes-preview` sidebar tab (`sidebar.right.pane.tab`) and the document toolbar chips (`sidebar.right.tab.document` / `sidebar.right.tab.document.action`) |
 | Theme catalog | [`src/dsh-theme-catalog.ts`](src/dsh-theme-catalog.ts) | Parses `themes/*.css` banner comments and `:root` seed colors into catalog entries (title / subtitle / tone / accent temperature / tokens); 15 s TTL cache with in-flight dedup — a broken stylesheet never takes the catalog down |
 | Preview renderer | [`src/dsh-preview.ts`](src/dsh-preview.ts) | Self-contained Markdown→HTML renderer plus a standalone document template, a shadow-DOM fragment renderer and the slide deck renderer. Previews need no `@bytechain.cn/colamd` at runtime; theme CSS is fully isolated inside an iframe or shadow root and never touches the app DOM |
@@ -297,6 +298,10 @@ Install from a DSH profile (once published to npm): add `@bytechain.cn/colamd-th
   - The PPTX is written by the zero-dependency OOXML builder as explicit text boxes (kicker, accent title, body, bullets, optional code frame) and pictures, so it stays editable, but it is **best-effort**: PowerPoint keeps text boxes fixed instead of scaling them with the page, so `--slide-*` tokens, columns and hairlines will not match 1:1 — use the slide PDF when you need exactly what the page shows. `format=pptx` is accepted only with `mode=slides` (document mode answers 400 `bad-format`)
   - PDFs are printed through the host's puppeteer (print media + `document.fonts.ready` + zero page margins with per-page cloned `15mm 14mm` padding and a full-bleed `--page-bg`)
 - **Fullscreen present** — the `全屏` chip (and the preview tab's own button) opens a real detached window instead of the sidebar. Because the Electron shell only lets `window.open()` reach `http://127.0.0.1|localhost`, the host renders the page and hands back a one-time URL. Slide decks page with `←/→`/space, jump with `Home`/`End`, toggle fullscreen with `F`, and flip on half-screen clicks; documents get a centred 920px column
+- **Slash commands (v0.8.29+)** — when the host exposes `ctx.commands`, the plugin registers `/theme` and `/export`:
+  - `/theme <id>` switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; `/theme list` returns every catalog theme (`id — title`, marking the current one); unknown ids, missing arguments or missing commands return readable bilingual errors.
+  - `/export <pdf|docx|pptx|slides>` exports the most recently previewed/exported document (cached on the host from the latest `/render`, `/present` or `/export` request) with the current theme into `~/.colamd-themes/exports/` and returns the output path. It reuses the same export pipeline as `POST /export` (`slides` maps to the 16:9 slide PDF, `pptx` to slide PPTX); with no loaded document, an invalid format or missing Chromium for PDF it returns a readable error instead of throwing.
+  - The UI re-syncs `/selection` when the window regains focus, so `/theme` takes effect in an already-open DSH window without a reload. Older hosts without `ctx.commands` simply skip command registration.
 
 #### HTTP API
 
