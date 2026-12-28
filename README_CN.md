@@ -273,14 +273,14 @@ npm run build:skills -- dsh
   - `/theme <id>` 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（`id — title`，标记当前项）；未知 id、缺参数等返回中英双语可读错误。
   - `/export <pdf|docx|pptx|slides>` 用当前主题导出最近一次预览/导出的文档（宿主缓存自最近一次 `/render`、`/present` 或 `/export` 请求）到 `~/.colamd-themes/exports/` 并返回输出路径；复用与 `POST /export` 相同的导出链路（`slides` 对应 16:9 幻灯片 PDF，`pptx` 对应幻灯片 PPTX）。没有已加载文档、格式非法或 PDF 缺少 Chromium 时返回可读错误而不会抛异常。
   - 窗口重新获得焦点时 UI 会重新同步 `/selection`，因此 `/theme` 在已打开的 DSH 窗口中无需刷新即可生效。
-  - 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）。`engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，更旧宿主会被 DSH 安装门控拒绝；缺少 `ctx.commands` 的宿主仍会静默跳过命令注册。
+  - 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本。`engines.dsh` 覆盖 `>=0.3.0-rc.1 <0.4.0-0`（`dsh-commands` 服务在 `0.3.0-rc.1` 到 `0.3.0-rc.4` 之间逐字节一致）；缺少 `ctx.commands` 的宿主仍会静默跳过命令注册。
 - **原生工具（v0.8.30+）** — 宿主暴露 `ctx.tools` 时，插件通过 `ctx.tools?.register(defineTool(...))` 注册三个模型可调用工具：
   - `list_themes` — 返回实时目录 `{ ok, count, selected, themes: [{ id, title, tone, group }], message }`，并渲染可读的 `id — title [tone/group]` 列表（标记当前选择）。可选参数 `themesDir` 覆盖默认目录。
   - `apply_theme` — 接收必填 `id`，按目录校验后把选择持久化到 `~/.colamd-themes/dsh-ui.json`，返回 `{ ok, id, title, tone, group, message }`；未知 id 返回 `ok: false` 与可读的双语错误。
   - `export_document` — 接收 `format`（`pdf` / `docx` / `pptx`）、可选 `mode`（`document` / `slides`，默认 `document`；`pptx` 默认 `slides`）、`markdown` 与可选 `title`；用当前主题导出到 `~/.colamd-themes/exports/` 并返回 `{ ok, format, mode, theme, title, filename, path, message }`。`pptx` 仅支持 `slides`、`docx` 仅支持 `document`，空 markdown 或缺少 Chromium 时返回 `ok: false` 与可读提示。
   - 工具 schema 固定（名称 / 描述 / 参数不内嵌主题列表，保持 KV-cache 前缀稳定）；三个工具与 MCP 服务器共用 `src/theme-agent-tools.ts`，MCP 现已提供同名的 `list_themes` / `apply_theme` / `export_document`（共 22 个 MCP 工具）。
   - 注册为防御式：`tools` 不加入硬 `inject`，缺少 `tools` 服务时静默跳过，注册失败时告警且不影响路由 / skill / 命令，工具 disposer 由 `apply()` 统一清理。`@deepseek-ai/dsh-tools` 采用动态 import；当宿主包在插件安装位置（Profile 安装）不可解析时，回退到与 `defineTool` 等价的内置 schema 编译器。
-  - 宿主版本要求：原生工具需要暴露 `ctx.tools` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）。`engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，更旧宿主会被 DSH 安装门控拒绝；缺少 `ctx.tools` 的宿主仍会静默跳过工具注册。
+  - 宿主版本要求：原生工具需要暴露 `ctx.tools` 的 DSH 版本。`engines.dsh` 覆盖 `>=0.3.0-rc.1 <0.4.0-0`（`dsh-tools` 服务在 `0.3.0-rc.1` 到 `0.3.0-rc.4` 之间逐字节一致）；缺少 `ctx.tools` 的宿主仍会静默跳过工具注册。
 
 #### HTTP API
 
@@ -299,7 +299,7 @@ npm run build:skills -- dsh
 
 #### 兼容性
 
-- **运行时兼容** — `engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，即支持斜杠命令与原生工具的版本窗口；官方 DSH 安装门控会优先采用它（包含预发布版本，`0.3.0-rc.4` / `0.3.0-rc.5` / 稳定版 `0.3.x` 均可通过），独立 `npm install` 不受影响。DSH `0.2.x` 与 `0.3.0-rc.3` 及更早版本不再被 DSH 安装门控接受。`0.4.0-alpha.1`（2026-12-23）刻意排除，等 0.4.0 线稳定后再放开——其 Cordis / Agent 破坏性变更未命中本插件消费的接口面，宿主入口的容错已能在未来漂移时优雅降级。`@deepseek-ai/dsh-skill` 仍保留为 *optional* peer，覆盖更宽的 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），作为只读 `peerDependencies` 的旧门控/市场的兜底
+- **运行时兼容** — `engines.dsh` 覆盖 `>=0.3.0-rc.1 <0.4.0-0`，即支持斜杠命令与原生工具的版本窗口（`dsh-commands`、`dsh-tools`、`dsh-skill`、`dsh-host-webserver` 宿主包在 `0.3.0-rc.1` 到 `0.3.0-rc.4` 之间逐字节一致）；官方 DSH 安装门控会优先采用它（包含预发布版本，`0.3.0-rc.1` … `0.3.0-rc.5` / 稳定版 `0.3.x` 均可通过），独立 `npm install` 不受影响。DSH `0.2.x` 与 `0.3.0-alpha.1` 及更早版本不再被 DSH 安装门控接受。`0.4.0-alpha.1`（2026-12-23）刻意排除，等 0.4.0 线稳定后再放开——其 Cordis / Agent 破坏性变更未命中本插件消费的接口面，宿主入口的容错已能在未来漂移时优雅降级。`@deepseek-ai/dsh-skill` 仍保留为 *optional* peer，覆盖更宽的 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），作为只读 `peerDependencies` 的旧门控/市场的兜底
 - **向后兼容** — 运行时只消费 dsh-skill 的稳定常量 `BUNDLED_SKILL_RANK`，宿主入口 `apply()` 对 skills 服务协议漂移以及可选的 `ctx.commands?.register` / `ctx.tools?.register` 探测容错（告警或静默跳过，而非阻塞 Profile 加载）
 - **平台兼容层** — [`src/compat.ts`](src/compat.ts) 运行时探测已安装 `@bytechain.cn/colamd` 的版本与 `themes/contract.json` 契约漂移，渲染器初始化时校验导出 API 面；平台升级导致的契约/API 变化在 `cthemes validate` 与导出阶段给出明确诊断，而非神秘报错
 - **Bundle 内容** — `dist/`（CLI + 宿主入口 + 预览/幻灯片渲染器 + OOXML 写入器）、`client/`（客户端 bundle）、`themes/`（57 个契约 CSS 主题文件 + `themes/core/` 下 12 个 ColaMD 内置主题，全部通过 `validate`）、`skills/`（捆绑 skill）、`cordis.patch.yml`

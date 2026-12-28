@@ -64,7 +64,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 - 宿主从最近一次 `/render`、`/present` 或 `/export` 请求缓存当前文档。若尚未加载任何文档，命令会返回可读错误，提示先用 ColaMD Theme 渲染器打开 Markdown 文件。
 - PDF 缺少 Chromium、格式未知与缺少参数同样返回中英双语可读错误，不抛异常；命令 disposer 与 HTTP 路由 disposer 一并由 `apply()` 清理。
 - 客户端会在窗口 `focus` / `visibilitychange` 时重新同步 `/selection`，让 `/theme` 在已打开的窗口中无需刷新即可生效；在途的本地选择写入不会被同步覆盖。
-- 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）。`engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，更旧宿主会被 DSH 安装门控拒绝；缺少 `ctx.commands` 的宿主仍会静默跳过命令注册。
+- 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本。`engines.dsh` 覆盖 `>=0.3.0-rc.1 <0.4.0-0`（`dsh-commands` 服务在 `0.3.0-rc.1` 到 `0.3.0-rc.4` 之间逐字节一致）；缺少 `ctx.commands` 的宿主仍会静默跳过命令注册。
 - 服务端命令 handler 没有 locale 上下文，结果文案统一使用与客户端术语一致的中英双语。
 
 ## 原生工具
@@ -81,7 +81,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 - 工具 schema 固定（名称 / 描述 / 参数不内嵌主题列表，保持 KV-cache 前缀稳定）。工具内部调用 `src/theme-agent-tools.ts`，与 `/theme` + `/export` 斜杠命令共用同一实现。
 - MCP 服务器现提供同名三个工具——`list_themes`（改用共享实现）、`apply_theme` 与 `export_document`——共 22 个 MCP 工具。在 DSH 内优先选**原生工具**（进程内调用，无需额外进程）；连接外部 MCP 客户端时选 **MCP 工具**。两条路径共用同一实现，结果完全一致。
 - `@deepseek-ai/dsh-tools` 采用动态 import；当宿主包在插件安装位置（Profile 安装）不可解析时，回退到与 `defineTool` 等价的内置 schema 编译器。注册失败时告警且不影响路由 / skill / 命令，工具 disposer 由 `apply()` 统一清理。
-- 宿主版本要求：原生工具需要暴露 `ctx.tools` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）。`engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，更旧宿主会被 DSH 安装门控拒绝；缺少 `ctx.tools` 的宿主仍会静默跳过工具注册。
+- 宿主版本要求：原生工具需要暴露 `ctx.tools` 的 DSH 版本。`engines.dsh` 覆盖 `>=0.3.0-rc.1 <0.4.0-0`（`dsh-tools` 服务在 `0.3.0-rc.1` 到 `0.3.0-rc.4` 之间逐字节一致）；缺少 `ctx.tools` 的宿主仍会静默跳过工具注册。
 
 ## HTTP API
 
@@ -102,7 +102,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 
 ## 兼容性
 
-- **显式 DSH engines** —— `engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，即支持斜杠命令与原生工具的版本窗口；官方 DSH 安装门控优先评估 `engines.dsh`（包含预发布版本，`0.3.0-rc.4` / `0.3.0-rc.5` / 稳定版 `0.3.x` 均可通过）并忽略 peer 要求，独立 `npm install` 不受影响。DSH `0.2.x` 与 `0.3.0-rc.3` 及更早版本不再被 DSH 安装门控接受。
+- **显式 DSH engines** —— `engines.dsh` 覆盖 `>=0.3.0-rc.1 <0.4.0-0`，即支持斜杠命令与原生工具的版本窗口（`dsh-commands`、`dsh-tools`、`dsh-skill`、`dsh-host-webserver` 宿主包在 `0.3.0-rc.1` 到 `0.3.0-rc.4` 之间逐字节一致）；官方 DSH 安装门控优先评估 `engines.dsh`（包含预发布版本，`0.3.0-rc.1` … `0.3.0-rc.5` / 稳定版 `0.3.x` 均可通过）并忽略 peer 要求，独立 `npm install` 不受影响。DSH `0.2.x` 与 `0.3.0-alpha.1` 及更早版本不再被 DSH 安装门控接受。
 - **可选 peer 兜底** —— `@deepseek-ai/dsh-skill` 仍声明为 optional peer，覆盖更宽的 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），供只读取 `peerDependencies` 的旧门控与市场使用。
 - **0.4.0-alpha.1 刻意排除** —— 2026-12-23 发布的 alpha 预发布引入 Cordis 破坏性变更（关联服务键名分隔符 `.` → `:`、`ctx.on()` / `ctx.once()` 收紧为 `EventOptions` 对象）、Agent 接口重构（`AgentFactory.start`、移除 `agentCarrier` / `parentAgentOptionsForDelegation`、`agent/request-finish` 取代 `agent/request-error`）与工具移除（`workflow`、Ralph、子代理结构化输出协议、`@deepseek-ai/dsh-agent-tool-presentation`）。本插件消费的接口面（`ctx.skills.registerProvider`、`ctx.webServer.register`、`ctx.logger?.warn`，以及 0.8.29 新增的可选 `ctx.commands?.register` 探测、0.8.30 新增的可选 `ctx.tools?.register` 探测）均未受影响，且现有 `try/catch` 容错已能在未来漂移时优雅降级，因此版本暂不纳入，等 0.4.0 线稳定后再放开。
 - **只消费稳定常量** —— 运行时使用 `BUNDLED_SKILL_RANK`，对 skill 服务协议漂移以降级警告处理，不阻塞 Profile 加载。

@@ -60,14 +60,19 @@ function satisfies(version, range) {
   return range.split("||").some((clause) => satisfiesClause(version, clause));
 }
 
-test("engines.dsh converges to the supported DSH 0.3.0-rc.4+ window", () => {
+test("engines.dsh covers the supported DSH 0.3.0-rc.1+ window", () => {
   const range = pkg.engines?.dsh;
   assert.equal(typeof range, "string", "package.json must declare engines.dsh");
-  assert.equal(range, ">=0.3.0-rc.4 <0.4.0-0");
-  // Native tools and slash commands rely on ctx.tools / ctx.commands, which
-  // are verified from 0.3.0-rc.4 onward; older 0.2.x and earlier 0.3.0
-  // prereleases are no longer accepted by the DSH install gate.
+  assert.equal(range, ">=0.3.0-rc.1 <0.4.0-0");
+  // Native tools and slash commands rely on ctx.tools / ctx.commands. The
+  // dsh-commands, dsh-tools, dsh-skill and dsh-host-webserver host packages
+  // are byte-identical from 0.3.0-rc.1 through 0.3.0-rc.4, and dsh-base loads
+  // dsh-commands / dsh-tools from 0.3.0-rc.1 onward; older 0.2.x and 0.3.0
+  // alpha prereleases are not accepted by the DSH install gate.
   for (const version of [
+    "0.3.0-rc.1",
+    "0.3.0-rc.2",
+    "0.3.0-rc.3",
     "0.3.0-rc.4",
     "0.3.0-rc.5",
     "0.3.0",
@@ -84,8 +89,6 @@ test("engines.dsh converges to the supported DSH 0.3.0-rc.4+ window", () => {
     "0.2.0-rc.1",
     "0.2.9-rc.1",
     "0.3.0-alpha.1",
-    "0.3.0-rc.1",
-    "0.3.0-rc.3",
     "0.4.0-alpha.1",
     "0.4.0-0",
     "0.4.0",

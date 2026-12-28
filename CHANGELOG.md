@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.31] - 2026-12-28
+
+### Changed
+
+- `engines.dsh` widened from `>=0.3.0-rc.4 <0.4.0-0` to `>=0.3.0-rc.1 <0.4.0-0`. The host packages this plugin consumes (`dsh-commands`, `dsh-tools`, `dsh-skill`, `dsh-host-webserver`) are byte-identical from `0.3.0-rc.1` through `0.3.0-rc.4`, and `dsh-base` loads `dsh-commands` / `dsh-tools` from `0.3.0-rc.1` onward, so slash commands and native tools work on `0.3.0-rc.1` / `0.3.0-rc.2` hosts as well. `0.2.x`, `0.3.0-alpha.1` and `0.4.0+` remain outside the window.
+- The DSH compatibility test matrix now asserts `0.3.0-rc.1` … `0.3.0-rc.5` / stable `0.3.x` pass while `0.2.x`, `0.3.0-alpha.1`, and `0.4.0+` fail.
+- README / README_CN, bilingual wiki `DSH-Plugin-and-MCP` pages, and ROADMAP updated to describe the `0.3.0-rc.1+` host window and the byte-identical host package evidence.
+
+### Verified
+
+- `npm test` passes 47 / 47 cases; `npm run check:all` and `npm run check:docs` pass.
+
 ## [0.8.30] - 2026-12-28
 
 ### Added — DSH native tools (`list_themes`, `apply_theme`, `export_document`)

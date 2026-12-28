@@ -1,6 +1,21 @@
 # Release Notes
 
 
+## Version 0.8.31 (2026-12-28) — DSH 0.3.0-rc.1 Host Window
+
+### Changed
+- `engines.dsh` widened from `>=0.3.0-rc.4 <0.4.0-0` to `>=0.3.0-rc.1 <0.4.0-0`. The `dsh-commands`, `dsh-tools`, `dsh-skill` and `dsh-host-webserver` host packages are byte-identical from `0.3.0-rc.1` through `0.3.0-rc.4`, and `dsh-base` loads `dsh-commands` / `dsh-tools` from `0.3.0-rc.1` onward, so slash commands and native tools work on `0.3.0-rc.1` / `0.3.0-rc.2` hosts as well; `0.2.x`, `0.3.0-alpha.1` and `0.4.0+` remain outside the window.
+- The DSH compatibility test matrix now asserts `0.3.0-rc.1` … `0.3.0-rc.5` / stable `0.3.x` pass while `0.2.x`, `0.3.0-alpha.1`, and `0.4.0+` fail.
+- README / README_CN, bilingual wiki `DSH-Plugin-and-MCP` pages, and ROADMAP updated for the `0.3.0-rc.1+` host window.
+
+### Verified
+- `npm test` passes 47 / 47 cases; `npm run check:all` and `npm run check:docs` pass.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.31
+```
+
 ## Version 0.8.30 (2026-12-28) — DSH Native Tools
 
 ### Added
