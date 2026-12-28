@@ -301,7 +301,8 @@ Install from a DSH profile (once published to npm): add `@bytechain.cn/colamd-th
 - **Slash commands (v0.8.29+)** — when the host exposes `ctx.commands`, the plugin registers `/theme` and `/export`:
   - `/theme <id>` switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; `/theme list` returns every catalog theme (`id — title`, marking the current one); unknown ids, missing arguments or missing commands return readable bilingual errors.
   - `/export <pdf|docx|pptx|slides>` exports the most recently previewed/exported document (cached on the host from the latest `/render`, `/present` or `/export` request) with the current theme into `~/.colamd-themes/exports/` and returns the output path. It reuses the same export pipeline as `POST /export` (`slides` maps to the 16:9 slide PDF, `pptx` to slide PPTX); with no loaded document, an invalid format or missing Chromium for PDF it returns a readable error instead of throwing.
-  - The UI re-syncs `/selection` when the window regains focus, so `/theme` takes effect in an already-open DSH window without a reload. Older hosts without `ctx.commands` simply skip command registration.
+  - The UI re-syncs `/selection` when the window regains focus, so `/theme` takes effect in an already-open DSH window without a reload.
+  - Host requirement: slash commands need a DSH build that exposes `ctx.commands` (verified on `0.3.0-rc.4` / `0.3.0-rc.5`). DSH `0.2.x` hosts remain installable and simply skip command registration while the UI, skill, and CLI keep working.
 
 #### HTTP API
 

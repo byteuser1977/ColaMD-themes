@@ -1,7 +1,7 @@
 # ColaMD Themes 版本执行计划（Roadmap）
 
 > 原则：**每个版本只实现一个任务**，可独立发布、独立验证、独立回滚。
-> 基线版本：`0.8.27`（2026-12-26）· 当前 npm 状态：`NPM_TOKEN` secret 待配置，`0.8.27` 已推 tag / GitHub Release / Discussion，npm 包尚未发布。
+> 基线版本：`0.8.29`（2026-12-27）· 当前 npm 状态：`NPM_TOKEN` secret 待配置，`0.8.27`–`0.8.29` 已推 tag / GitHub Release，npm 包尚未发布。
 
 ## 任务总览
 
@@ -65,10 +65,11 @@
   - `/export <pdf|docx|pptx|slides>` 复用现有导出链路（`/export` 路由同一实现），返回可读的结果/下载提示。
 - 命令名符合 DSH 约束 `/^[a-z][a-z0-9_-]*$/`；文案走现有中英双语表（`client.js` 同源 key）。
 - 文档：wiki `DSH-Plugin-and-MCP` 中英补命令表；README 插件章节补充。
+- 宿主版本收敛：斜杠命令依赖 DSH 暴露 `ctx.commands`（`0.3.0-rc.4` / `0.3.0-rc.5` 已验证）；DSH `0.2.x` 旧宿主仍可安装并静默跳过命令，文档明确标注该版本要求。
 - 复用现有 `dsh-theme-catalog` / `dsh-export`，不新增重复逻辑。
 
 **验收**
-- DSH `0.3.0-rc.5` 下 `/theme elegant` 生效并持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出 69 主题。
+- DSH `0.3.0-rc.5` 下 `/theme elegant` 生效并持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（当前 71 条：59 契约 + 12 内置）。
 - `/export pdf` 走通导出链路（有 Chromium 时产出文件，无 Chromium 时给出可读提示）。
 - 未知主题 / 缺参数返回可读错误而非抛异常。
 - 新增测试：mock `ctx.commands.register` 断言命令注册与 name 合规；mock 缺 `commands` 服务时 `apply()` 不抛错。

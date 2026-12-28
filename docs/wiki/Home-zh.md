@@ -19,7 +19,7 @@
 | 一条命令生成完整的 16:9 幻灯片 PDF | `cthemes ppt report.md -t elegant` |
 | 导出 Markdown 为 HTML 或 A4 PDF | `cthemes export-html` / `cthemes export-pdf` |
 | 批量导出目录 | `cthemes export docs/ --format html,pdf` |
-| 在 DSH 中使用主题 | 安装 DSH 插件 |
+| 在 DSH 中使用主题（UI、`/theme`、`/export` 斜杠命令） | 安装 DSH 插件 |
 
 ## 文档地图
 

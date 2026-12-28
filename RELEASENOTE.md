@@ -8,6 +8,7 @@
 - `/theme <id>` switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; `/theme list` prints every catalog theme as `id — title` with the current selection marked; unknown ids and missing arguments return readable bilingual errors.
 - `/export <pdf|docx|pptx|slides>` exports the most recently previewed/exported document (cached on the host from `/render`, `/present`, or `/export` requests) with the current theme into `~/.colamd-themes/exports/` and returns the output path. It reuses the `POST /export` pipeline: PDF pre-renders mermaid blocks, `pptx` maps to slide PPTX, and `slides` maps to the 16:9 slide PDF; missing documents, invalid formats, and Chromium-less PDF attempts return readable errors instead of throwing.
 - The DSH web UI re-syncs `/selection` on window focus / visibility change, so `/theme` takes effect in an already-open window without a reload while local in-flight selection writes take precedence.
+- Host requirement: slash commands need a DSH build exposing `ctx.commands` (verified on `0.3.0-rc.4` / `0.3.0-rc.5`); DSH `0.2.x` hosts remain installable and silently skip command registration while the UI, skill, and CLI keep working.
 - `tests/dsh-commands.test.mjs`: command registration and metadata, legacy host / broken registry degradation, `/theme list`, `/theme` persistence, `/export` validation and missing-document errors, and DOCX/PPTX exports from a document cached through `/render`.
 - README / README_CN, bilingual wiki `DSH-Plugin-and-MCP` pages, version metadata and lockfiles updated for 0.8.29.
 

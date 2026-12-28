@@ -19,7 +19,7 @@ Official website: <https://colamd-themes.traesite.cn/>
 | Produce a complete 16:9 slide PDF in one command | `cthemes ppt report.md -t elegant` |
 | Export Markdown as HTML or A4 PDF | `cthemes export-html` / `cthemes export-pdf` |
 | Batch export a directory | `cthemes export docs/ --format html,pdf` |
-| Use themes inside DSH | Install the DSH plugin |
+| Use themes inside DSH (UI, `/theme`, `/export` slash commands) | Install the DSH plugin |
 
 ## Documentation map
 

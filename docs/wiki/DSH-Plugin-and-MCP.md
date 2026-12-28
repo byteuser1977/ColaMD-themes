@@ -62,6 +62,7 @@ When the host exposes `ctx.commands`, the plugin registers two slash commands de
 - The host caches the latest document from the most recent `/render`, `/present`, or `/export` request. If no document has been loaded yet, the command returns a readable error prompting you to open a Markdown file with the ColaMD Theme renderer first.
 - Missing Chromium for PDF, unknown formats, and missing arguments also return readable bilingual errors instead of throwing; command disposal is wired into `apply()` alongside HTTP route disposal.
 - The client re-syncs `/selection` on window `focus` / `visibilitychange`, so `/theme` takes effect in an already-open window without a reload; a local selection write in flight is never overwritten by the sync.
+- Host requirement: slash commands need a DSH build that exposes `ctx.commands` (verified on `0.3.0-rc.4` / `0.3.0-rc.5`). DSH `0.2.x` hosts remain installable and silently skip command registration while the UI, skill, and CLI keep working.
 - Result messages use bilingual Chinese / English copy aligned with the client locale terminology, since the server-side command handler has no locale context.
 
 ## HTTP API

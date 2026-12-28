@@ -62,6 +62,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 - 宿主从最近一次 `/render`、`/present` 或 `/export` 请求缓存当前文档。若尚未加载任何文档，命令会返回可读错误，提示先用 ColaMD Theme 渲染器打开 Markdown 文件。
 - PDF 缺少 Chromium、格式未知与缺少参数同样返回中英双语可读错误，不抛异常；命令 disposer 与 HTTP 路由 disposer 一并由 `apply()` 清理。
 - 客户端会在窗口 `focus` / `visibilitychange` 时重新同步 `/selection`，让 `/theme` 在已打开的窗口中无需刷新即可生效；在途的本地选择写入不会被同步覆盖。
+- 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）；DSH `0.2.x` 旧宿主仍可正常安装，只是静默跳过命令注册，UI、skill 与 CLI 不受影响。
 - 服务端命令 handler 没有 locale 上下文，结果文案统一使用与客户端术语一致的中英双语。
 
 ## HTTP API

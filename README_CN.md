@@ -270,7 +270,8 @@ npm run build:skills -- dsh
 - **斜杠命令（v0.8.29+）** — 宿主暴露 `ctx.commands` 时，插件注册 `/theme` 与 `/export`：
   - `/theme <id>` 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（`id — title`，标记当前项）；未知 id、缺参数等返回中英双语可读错误。
   - `/export <pdf|docx|pptx|slides>` 用当前主题导出最近一次预览/导出的文档（宿主缓存自最近一次 `/render`、`/present` 或 `/export` 请求）到 `~/.colamd-themes/exports/` 并返回输出路径；复用与 `POST /export` 相同的导出链路（`slides` 对应 16:9 幻灯片 PDF，`pptx` 对应幻灯片 PPTX）。没有已加载文档、格式非法或 PDF 缺少 Chromium 时返回可读错误而不会抛异常。
-  - 窗口重新获得焦点时 UI 会重新同步 `/selection`，因此 `/theme` 在已打开的 DSH 窗口中无需刷新即可生效；旧宿主没有 `ctx.commands` 时静默跳过命令注册。
+  - 窗口重新获得焦点时 UI 会重新同步 `/selection`，因此 `/theme` 在已打开的 DSH 窗口中无需刷新即可生效。
+  - 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）；DSH `0.2.x` 旧宿主仍可正常安装，只是静默跳过命令注册，UI、skill 与 CLI 不受影响。
 
 #### HTTP API
 
