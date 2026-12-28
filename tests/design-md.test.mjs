@@ -373,7 +373,9 @@ test("MCP server registers export_design_md and extract_from_design_md", () => {
   assert.ok(source.includes('ToolSchemas.extract_from_design_md.parse(args)'));
 
   const readme = readFileSync(join(ROOT, "README.md"), "utf-8");
-  assert.match(readme, /\*\*20 MCP tools\*\*/);
+  assert.match(readme, /\*\*22 MCP tools\*\*/);
   assert.ok(readme.includes("`export_design_md`"));
   assert.ok(readme.includes("`extract_from_design_md`"));
+  assert.ok(readme.includes("`apply_theme`"));
+  assert.ok(readme.includes("`export_document`"));
 });

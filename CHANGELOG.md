@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.30] - 2026-12-28
+
+### Added — DSH native tools (`list_themes`, `apply_theme`, `export_document`)
+
+- DSH host entry (`src/dsh-plugin.ts`) registers three model-callable tools through the optional `ctx.tools.register(defineTool(...))` service. `tools` is deliberately kept out of hard `inject`: older hosts without the service skip registration silently, and registration failures degrade to a warning without affecting skill registration, HTTP routes, slash commands, or the CLI bins.
+- `list_themes` returns the live catalog as `{ ok, count, selected, themes: [{ id, title, tone, group }], message }` and renders a readable `id — title [tone/group]` list marking the current selection; an optional `themesDir` overrides the bundled catalog.
+- `apply_theme` takes a required `id`, validates it against the catalog, persists the selection to `~/.colamd-themes/dsh-ui.json`, and returns `{ ok, id, title, tone, group, message }`; unknown ids return `ok: false` with a readable bilingual error.
+- `export_document` takes `format` (`pdf` / `docx` / `pptx`), optional `mode` (`document` / `slides`; default `document`, `pptx` defaults to `slides`), `markdown`, and optional `title`; exports with the current theme into `~/.colamd-themes/exports/` and returns `{ ok, format, mode, theme, title, filename, path, message }`. `pptx` requires `slides`, `docx` requires `document`, and empty markdown or missing Chromium return `ok: false` with readable hints.
+- Shared implementation module `src/theme-agent-tools.ts` is the single source for catalog listing, selection persistence, and markdown export, used by the DSH native tools, the `/theme` + `/export` slash commands, and the MCP server. The MCP server now exposes the same `list_themes` (switched to the shared implementation), `apply_theme`, and `export_document` tools (20 → 22 tools).
+- Tool schemas are fixed (name / description / parameters do not embed the theme list, preserving KV-cache prefixes). `@deepseek-ai/dsh-tools` is imported dynamically; when the host package is not resolvable from the plugin install (profile installs), a built-in schema compiler equivalent to `defineTool` is used. Tool disposers are combined with route and command disposal in `apply()`.
+- Added ambient type declarations in `src/types/dsh-tools.d.ts` for `@deepseek-ai/dsh-tools`.
+- Host requirement: native tools and slash commands need a DSH build exposing `ctx.tools` / `ctx.commands` (verified on `0.3.0-rc.4` / `0.3.0-rc.5`). `engines.dsh` is converged to `>=0.3.0-rc.4 <0.4.0-0`, so older hosts are rejected by the DSH install gate; hosts that lack the optional services still skip registration silently.
+- `tests/dsh-tools.test.mjs`: tool registration / names / descriptions / parameter and output schemas / disposer / unchanged `inject`; missing or failing `tools` service degradation; real execution of `list_themes`, `apply_theme`, and DOCX / PPTX `export_document`; and an MCP stdio regression asserting 22 tools plus shared `list_themes` / `apply_theme` / `export_document` calls.
+- README / README_CN plugin and MCP sections, bilingual wiki `DSH-Plugin-and-MCP` pages (new Native tools section), version sync (`package.json`, `mcp-server/package.json`, both lockfiles), ROADMAP, CHANGELOG, and RELEASENOTE updated for 0.8.30.
+
+### Changed
+
+- `engines.dsh` narrowed from `>=0.2.0-rc <0.4.0-0` to `>=0.3.0-rc.4 <0.4.0-0`, converging the supported host window on the DSH builds that provide slash commands and native tools. The compatibility test matrix now asserts `0.3.0-rc.4` / `0.3.0-rc.5` / stable `0.3.x` pass while `0.2.x`, `0.3.0-rc.3` and earlier, and `0.4.0+` fail.
+
+### Fixed
+
+- Optional `commands` and `tools` services are now resolved through Cordis's inject-free `ctx.get(name)` accessor instead of direct property reads (`ctx.commands` / `ctx.tools`). On real Cordis hosts, reading a service that is not listed in `inject` throws `cannot get property "commands" without inject`, which previously aborted profile startup in DSH Desktop. Missing services still skip registration silently, and `apply()` additionally wraps command registration in the same fault-tolerant guard used for tools.
+
+### Verified
+
+- `npm run build:all` passes; `npm test` passes 47 / 47 cases (4 new DSH native tool cases).
+- `npm run check:all` passes (60-theme contract, version/document consistency, 72 DESIGN.md checks, reverse DESIGN.md verification); bilingual wiki sync (12 pairs) and `scripts/check-pack.js` (271 files packed) pass.
+- Native tools return the live catalog, persist theme selection, and produce valid DOCX / PPTX archives; the MCP stdio server exposes 22 tools and shares the same implementation.
+
 ## [0.8.29] - 2026-12-27
 
 ### Added — DSH slash commands (`/theme`, `/export`)

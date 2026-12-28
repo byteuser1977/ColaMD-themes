@@ -25,6 +25,7 @@ After installing or updating:
 | Agent skill | Bundles the `colamd-themes` skill for extraction, validation, slides, and export |
 | UI integration | Theme capsule, sidebar preview tab, in-place Markdown rendering, export, fullscreen presentation |
 | Slash commands | `/theme` and `/export` in the DSH composer (registered when the host exposes `ctx.commands`; older hosts skip silently) |
+| Native tools | `list_themes`, `apply_theme`, and `export_document` for the DSH model (registered when the host exposes `ctx.tools`; older hosts skip silently) |
 | CLI commands | `colamd-themes` / `cthemes` inside the profile |
 
 ## Architecture
@@ -32,7 +33,8 @@ After installing or updating:
 | Component | File | Responsibility |
 |---|---|---|
 | Plugin contract | `cordis.patch.yml` | `package.json` declares `dsh.bundle.patch`, inserting the `colamd-themes` Cordis entry |
-| Host entry | `src/dsh-plugin.ts` | Exports `name` / `inject: ["skills", "webServer"]` / `apply`; registers the bundled skill provider, mounts HTTP routes, and registers optional `/theme` + `/export` commands when the host exposes `ctx.commands` |
+| Host entry | `src/dsh-plugin.ts` | Exports `name` / `inject: ["skills", "webServer"]` / `apply`; registers the bundled skill provider, mounts HTTP routes, registers optional `/theme` + `/export` commands when the host exposes `ctx.commands`, and registers optional `list_themes` / `apply_theme` / `export_document` native tools when the host exposes `ctx.tools` |
+| Shared agent tools | `src/theme-agent-tools.ts` | Single implementation of catalog listing, selection persistence, and markdown export shared by the DSH native tools, the `/theme` + `/export` slash commands, and the MCP server |
 | Client entry | `client/client.js` | Hand-written React client bundle; theme capsule and sidebar panes |
 | Theme catalog | `src/dsh-theme-catalog.ts` | Parses `themes/*.css` headers and `:root` seeds into catalog entries; 15-second TTL cache |
 | Preview renderer | `src/dsh-preview.ts` | Built-in Markdown renderer, document template, shadow fragment, and slide rendering |
@@ -62,8 +64,24 @@ When the host exposes `ctx.commands`, the plugin registers two slash commands de
 - The host caches the latest document from the most recent `/render`, `/present`, or `/export` request. If no document has been loaded yet, the command returns a readable error prompting you to open a Markdown file with the ColaMD Theme renderer first.
 - Missing Chromium for PDF, unknown formats, and missing arguments also return readable bilingual errors instead of throwing; command disposal is wired into `apply()` alongside HTTP route disposal.
 - The client re-syncs `/selection` on window `focus` / `visibilitychange`, so `/theme` takes effect in an already-open window without a reload; a local selection write in flight is never overwritten by the sync.
-- Host requirement: slash commands need a DSH build that exposes `ctx.commands` (verified on `0.3.0-rc.4` / `0.3.0-rc.5`). DSH `0.2.x` hosts remain installable and silently skip command registration while the UI, skill, and CLI keep working.
+- Host requirement: slash commands need a DSH build that exposes `ctx.commands` (verified on `0.3.0-rc.4` / `0.3.0-rc.5`). `engines.dsh` is converged to `>=0.3.0-rc.4 <0.4.0-0`, so older hosts are rejected by the DSH install gate; hosts that lack `ctx.commands` still skip registration silently.
 - Result messages use bilingual Chinese / English copy aligned with the client locale terminology, since the server-side command handler has no locale context.
+
+## Native tools
+
+When the host exposes `ctx.tools`, the plugin registers three model-callable tools defensively through `ctx.tools?.register(defineTool(...))` (not added to hard `inject`; hosts without the service skip registration silently and keep the plugin active):
+
+| Tool | Input | Behavior |
+|---|---|---|
+| `list_themes` | Optional `themesDir` | Returns `{ ok, count, selected, themes: [{ id, title, tone, group }], message }` and renders a readable `id — title [tone/group]` list marking the current selection |
+| `apply_theme` | Required `id` | Validates against the catalog, switches the current theme, persists the selection to `~/.colamd-themes/dsh-ui.json`, and returns `{ ok, id, title, tone, group, message }` |
+| `export_document` | `format` (`pdf` / `docx` / `pptx`), optional `mode` (`document` / `slides`), `markdown`, optional `title` | Exports with the current theme into `~/.colamd-themes/exports/` and returns `{ ok, format, mode, theme, title, filename, path, message }` |
+
+- `mode` defaults to `document`, except `pptx` which defaults to `slides`; `pptx` requires `slides`, `docx` requires `document`. Unknown ids, empty markdown, invalid modes, and missing Chromium return `ok: false` with readable bilingual hints instead of throwing.
+- Tool schemas are fixed (name / description / parameters do not embed the theme list, preserving KV-cache prefixes). The tools call `src/theme-agent-tools.ts`, which is the same module backing the `/theme` + `/export` slash commands.
+- The MCP server now exposes the same three tools — `list_themes` (updated to use the shared implementation), `apply_theme`, and `export_document` — for 22 MCP tools in total. Choose **native tools** inside DSH (in-process, no extra process) or **MCP tools** when connecting external MCP clients; both paths share one implementation and produce identical results.
+- `@deepseek-ai/dsh-tools` is imported dynamically; when the host package is not resolvable from the plugin install (profile installs), a built-in schema compiler equivalent to `defineTool` is used. Registration failures warn and leave routes/skills/commands intact, and tool disposers are cleaned up by `apply()`.
+- Host requirement: native tools need a DSH build that exposes `ctx.tools` (verified on `0.3.0-rc.4` / `0.3.0-rc.5`). `engines.dsh` is converged to `>=0.3.0-rc.4 <0.4.0-0`, so older hosts are rejected by the DSH install gate; hosts that lack `ctx.tools` still skip registration silently.
 
 ## HTTP API
 
@@ -84,9 +102,9 @@ Selection is persisted to `~/.colamd-themes/dsh-ui.json`.
 
 ## Compatibility
 
-- **Explicit DSH engines** — `engines.dsh` declares `>=0.2.0-rc <0.4.0-0`; the official DSH install gate evaluates `engines.dsh` first (prereleases included, so 0.3.0 alpha/rc/stable all pass) and ignores peer requirements, while standalone `npm install` is unaffected. The window covers the latest published builds as of 2026-12-26: `0.3.0-rc.4` (npm `latest`, Bash tool parameter compatibility) and `0.3.0-rc.5` (npm `next`, pwsh tool parameter compatibility + foreground-to-background status display).
-- **Optional peer fallback** — `@deepseek-ai/dsh-skill` remains declared as an optional peer covering the 0.2.0-rc → 0.4.0 window (`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`) for older gates and markets that only inspect `peerDependencies`.
-- **0.4.0-alpha.1 intentionally out of scope** — the 2026-12-23 alpha pre-release carries Cordis breaking changes (association-service separator `.` → `:`, `ctx.on()` / `ctx.once()` tightened to `EventOptions` objects), an Agent interface refactor (`AgentFactory.start`, removal of `agentCarrier` / `parentAgentOptionsForDelegation`, `agent/request-finish` replaces `agent/request-error`) and tool removals (`workflow`, Ralph, subagent structured-output protocol, `@deepseek-ai/dsh-agent-tool-presentation`). None of these touch the surface this plugin consumes (`ctx.skills.registerProvider`, `ctx.webServer.register`, `ctx.logger?.warn`, plus the optional `ctx.commands?.register` probe added in 0.8.29), and the existing `try/catch` fault-tolerance degrades cleanly on future drift, so the version stays excluded until the 0.4.0 line stabilises.
+- **Explicit DSH engines** — `engines.dsh` is converged to `>=0.3.0-rc.4 <0.4.0-0`, the window that supports slash commands and native tools; the official DSH install gate evaluates `engines.dsh` first (prereleases included, so `0.3.0-rc.4` / `0.3.0-rc.5` / stable `0.3.x` pass) and ignores peer requirements, while standalone `npm install` is unaffected. DSH `0.2.x` and `0.3.0-rc.3` and earlier are no longer accepted by the DSH install gate.
+- **Optional peer fallback** — `@deepseek-ai/dsh-skill` remains declared as an optional peer covering the wider 0.2.0-rc → 0.4.0 window (`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`) for older gates and markets that only inspect `peerDependencies`.
+- **0.4.0-alpha.1 intentionally out of scope** — the 2026-12-23 alpha pre-release carries Cordis breaking changes (association-service separator `.` → `:`, `ctx.on()` / `ctx.once()` tightened to `EventOptions` objects), an Agent interface refactor (`AgentFactory.start`, removal of `agentCarrier` / `parentAgentOptionsForDelegation`, `agent/request-finish` replaces `agent/request-error`) and tool removals (`workflow`, Ralph, subagent structured-output protocol, `@deepseek-ai/dsh-agent-tool-presentation`). None of these touch the surface this plugin consumes (`ctx.skills.registerProvider`, `ctx.webServer.register`, `ctx.logger?.warn`, plus the optional `ctx.commands?.register` probe added in 0.8.29 and the optional `ctx.tools?.register` probe added in 0.8.30), and the existing `try/catch` fault-tolerance degrades cleanly on future drift, so the version stays excluded until the 0.4.0 line stabilises.
 - **Stable constants only** — the runtime consumes `BUNDLED_SKILL_RANK` and tolerates skill-service protocol drift with warnings instead of blocking profile load.
 - **Renderer compatibility** — the same compat layer probes `@bytechain.cn/colamd` version, `themes/contract.json`, and the export API surface.
 
@@ -122,7 +140,7 @@ Or run it directly:
 npm run mcp
 ```
 
-The MCP server exposes theme extraction, validation, and export operations to MCP-compatible clients such as Chatbox, Cursor, and Claude Desktop, including the `export_design_md` and `extract_from_design_md` tools for the DESIGN.md bridge.
+The MCP server exposes theme extraction, validation, and export operations to MCP-compatible clients such as Chatbox, Cursor, and Claude Desktop, including the `export_design_md` and `extract_from_design_md` tools for the DESIGN.md bridge. It provides 22 tools in total; `list_themes`, `apply_theme`, and `export_document` share `src/theme-agent-tools.ts` with the DSH native tools and slash commands, so the MCP and in-DSH paths behave identically.
 
 ## Troubleshooting the plugin
 

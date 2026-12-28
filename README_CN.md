@@ -229,12 +229,13 @@ npm run build:skills -- dsh
 
 ### DSH 插件 (dsh-market)
 
-本包同时是可从 dsh-market 安装的 **DSH（DeepSeek Harness）插件 bundle**。装入 DSH Profile 后同时提供四类能力：
+本包同时是可从 dsh-market 安装的 **DSH（DeepSeek Harness）插件 bundle**。装入 DSH Profile 后同时提供五类能力：
 
 1. **Agent skill** — 捆绑的 `colamd-themes` skill（主题提取 / 校验 / 幻灯片 / 导出），注册到 Harness `skills` 服务
 2. **UI 集成** — 输入框主题胶囊、侧边栏预览页签、Markdown 就地渲染（含幻灯片模式）、文件导出与全屏演示窗口
 3. **斜杠命令** — DSH 输入框中的 `/theme` 与 `/export`（宿主暴露 `ctx.commands` 时注册，旧宿主静默跳过）
-4. **CLI 命令** — `colamd-themes` / `cthemes`，安装后 Profile 内 Agent 可直接调用
+4. **原生工具** — 供 DSH 模型调用的 `list_themes`、`apply_theme`、`export_document`（宿主暴露 `ctx.tools` 时注册，旧宿主静默跳过）
+5. **CLI 命令** — `colamd-themes` / `cthemes`，安装后 Profile 内 Agent 可直接调用
 
 从 DSH Profile 安装（npm 发布后）：在 dsh-market 界面添加 `@bytechain.cn/colamd-themes`，或执行 `dsh plugin --profile <name> add @bytechain.cn/colamd-themes`。
 
@@ -243,7 +244,8 @@ npm run build:skills -- dsh
 | 组成 | 文件 | 职责 |
 |------|------|------|
 | 插件契约 | [`cordis.patch.yml`](cordis.patch.yml) | `package.json` 声明 `dsh.bundle.patch`，向 Profile 组合树插入 `colamd-themes` Cordis Entry |
-| 宿主入口 | [`src/dsh-plugin.ts`](src/dsh-plugin.ts) | 导出 Cordis 协议（`name` / `inject: ["skills", "webServer"]` / `apply`）。经 `ctx.skills.registerProvider` 把捆绑的 `skills/colamd-themes/SKILL.md` 注册到 Harness `skills` 服务（与内置 dsh-ppt 插件同一 provider 协议），在 Harness `webServer` 服务上挂载下表 HTTP 路由，并在宿主提供 `ctx.commands` 时注册 `/theme` 与 `/export` 斜杠命令（防御式探测，不加入硬 `inject`，旧宿主静默跳过）。某个服务不可用时只告警——skill 注册与 CLI 命令照常生效 |
+| 宿主入口 | [`src/dsh-plugin.ts`](src/dsh-plugin.ts) | 导出 Cordis 协议（`name` / `inject: ["skills", "webServer"]` / `apply`）。经 `ctx.skills.registerProvider` 把捆绑的 `skills/colamd-themes/SKILL.md` 注册到 Harness `skills` 服务（与内置 dsh-ppt 插件同一 provider 协议），在 Harness `webServer` 服务上挂载下表 HTTP 路由，在宿主提供 `ctx.commands` 时注册 `/theme` 与 `/export` 斜杠命令，并在宿主提供 `ctx.tools` 时注册 `list_themes` / `apply_theme` / `export_document` 原生工具（防御式探测，不加入硬 `inject`，旧宿主静默跳过命令与工具）。某个服务不可用时只告警——skill 注册与 CLI 命令照常生效 |
+| 共享工具实现 | [`src/theme-agent-tools.ts`](src/theme-agent-tools.ts) | 主题目录列举、主题选择持久化与 Markdown 导出的唯一实现，供 DSH 原生工具、`/theme` + `/export` 斜杠命令以及 MCP 服务器（`list_themes` / `apply_theme` / `export_document`）共用，避免各集成之间逻辑漂移 |
 | 客户端入口 | [`client/client.js`](client/client.js) | 手写的客户端 bundle（`package.json` 的 `dsh.client`，无需构建，只依赖 React）。占三个席位：输入框工具行的主题胶囊（`conversation.input.left`）、侧边栏 `colamd-themes-preview` 页签（`sidebar.right.pane.tab`）、文档标题栏胶囊（`sidebar.right.tab.document` / `sidebar.right.tab.document.action`） |
 | 主题目录 | [`src/dsh-theme-catalog.ts`](src/dsh-theme-catalog.ts) | 解析 `themes/*.css` 的头注释与 `:root` 种子色，产出目录条目（标题 / 副标题 / 明暗 / 色温 / 令牌）；15 秒 TTL 缓存 + 并发合并——一张坏样式表不会拖垮整个目录 |
 | 预览渲染 | [`src/dsh-preview.ts`](src/dsh-preview.ts) | 自带 Markdown→HTML 渲染器，外加独立文档模板、shadow 片段渲染与幻灯片渲染。预览运行时不需要 `@bytechain.cn/colamd`，主题 CSS 完整隔离在 iframe / shadow root 内，不污染应用 DOM |
@@ -271,7 +273,14 @@ npm run build:skills -- dsh
   - `/theme <id>` 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（`id — title`，标记当前项）；未知 id、缺参数等返回中英双语可读错误。
   - `/export <pdf|docx|pptx|slides>` 用当前主题导出最近一次预览/导出的文档（宿主缓存自最近一次 `/render`、`/present` 或 `/export` 请求）到 `~/.colamd-themes/exports/` 并返回输出路径；复用与 `POST /export` 相同的导出链路（`slides` 对应 16:9 幻灯片 PDF，`pptx` 对应幻灯片 PPTX）。没有已加载文档、格式非法或 PDF 缺少 Chromium 时返回可读错误而不会抛异常。
   - 窗口重新获得焦点时 UI 会重新同步 `/selection`，因此 `/theme` 在已打开的 DSH 窗口中无需刷新即可生效。
-  - 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）；DSH `0.2.x` 旧宿主仍可正常安装，只是静默跳过命令注册，UI、skill 与 CLI 不受影响。
+  - 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）。`engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，更旧宿主会被 DSH 安装门控拒绝；缺少 `ctx.commands` 的宿主仍会静默跳过命令注册。
+- **原生工具（v0.8.30+）** — 宿主暴露 `ctx.tools` 时，插件通过 `ctx.tools?.register(defineTool(...))` 注册三个模型可调用工具：
+  - `list_themes` — 返回实时目录 `{ ok, count, selected, themes: [{ id, title, tone, group }], message }`，并渲染可读的 `id — title [tone/group]` 列表（标记当前选择）。可选参数 `themesDir` 覆盖默认目录。
+  - `apply_theme` — 接收必填 `id`，按目录校验后把选择持久化到 `~/.colamd-themes/dsh-ui.json`，返回 `{ ok, id, title, tone, group, message }`；未知 id 返回 `ok: false` 与可读的双语错误。
+  - `export_document` — 接收 `format`（`pdf` / `docx` / `pptx`）、可选 `mode`（`document` / `slides`，默认 `document`；`pptx` 默认 `slides`）、`markdown` 与可选 `title`；用当前主题导出到 `~/.colamd-themes/exports/` 并返回 `{ ok, format, mode, theme, title, filename, path, message }`。`pptx` 仅支持 `slides`、`docx` 仅支持 `document`，空 markdown 或缺少 Chromium 时返回 `ok: false` 与可读提示。
+  - 工具 schema 固定（名称 / 描述 / 参数不内嵌主题列表，保持 KV-cache 前缀稳定）；三个工具与 MCP 服务器共用 `src/theme-agent-tools.ts`，MCP 现已提供同名的 `list_themes` / `apply_theme` / `export_document`（共 22 个 MCP 工具）。
+  - 注册为防御式：`tools` 不加入硬 `inject`，缺少 `tools` 服务时静默跳过，注册失败时告警且不影响路由 / skill / 命令，工具 disposer 由 `apply()` 统一清理。`@deepseek-ai/dsh-tools` 采用动态 import；当宿主包在插件安装位置（Profile 安装）不可解析时，回退到与 `defineTool` 等价的内置 schema 编译器。
+  - 宿主版本要求：原生工具需要暴露 `ctx.tools` 的 DSH 版本（已在 `0.3.0-rc.4` / `0.3.0-rc.5` 验证）。`engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，更旧宿主会被 DSH 安装门控拒绝；缺少 `ctx.tools` 的宿主仍会静默跳过工具注册。
 
 #### HTTP API
 
@@ -290,8 +299,8 @@ npm run build:skills -- dsh
 
 #### 兼容性
 
-- **运行时兼容** — `engines.dsh` 显式声明 `>=0.2.0-rc <0.4.0-0`，官方 DSH 安装门控会优先采用它（包含预发布版本，0.3.0 的 alpha/rc/稳定版均可通过），独立 `npm install` 不受影响。该窗口已覆盖 2026-12-26 前最新发布的两个构建：`0.3.0-rc.4`（npm `latest`，Bash 工具参数兼容优化）与 `0.3.0-rc.5`（npm `next`，pwsh 工具参数兼容 + 前台超时转后台状态显示优化）。`0.4.0-alpha.1`（2026-12-23）刻意排除，等 0.4.0 线稳定后再放开——其 Cordis / Agent 破坏性变更未命中本插件消费的接口面，宿主入口的容错已能在未来漂移时优雅降级。`@deepseek-ai/dsh-skill` 仍保留为 *optional* peer，覆盖同一 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），作为只读 `peerDependencies` 的旧门控/市场的兜底
-- **向后兼容** — 运行时只消费 dsh-skill 的稳定常量 `BUNDLED_SKILL_RANK`，宿主入口 `apply()` 对 skills 服务协议漂移容错（降级为警告，不阻塞 Profile 加载）
+- **运行时兼容** — `engines.dsh` 已收敛为 `>=0.3.0-rc.4 <0.4.0-0`，即支持斜杠命令与原生工具的版本窗口；官方 DSH 安装门控会优先采用它（包含预发布版本，`0.3.0-rc.4` / `0.3.0-rc.5` / 稳定版 `0.3.x` 均可通过），独立 `npm install` 不受影响。DSH `0.2.x` 与 `0.3.0-rc.3` 及更早版本不再被 DSH 安装门控接受。`0.4.0-alpha.1`（2026-12-23）刻意排除，等 0.4.0 线稳定后再放开——其 Cordis / Agent 破坏性变更未命中本插件消费的接口面，宿主入口的容错已能在未来漂移时优雅降级。`@deepseek-ai/dsh-skill` 仍保留为 *optional* peer，覆盖更宽的 0.2.0-rc → 0.4.0 区间（`^0.2.0-rc || … || ^0.3.0-alpha || >=0.2.0 <0.4.0-0`），作为只读 `peerDependencies` 的旧门控/市场的兜底
+- **向后兼容** — 运行时只消费 dsh-skill 的稳定常量 `BUNDLED_SKILL_RANK`，宿主入口 `apply()` 对 skills 服务协议漂移以及可选的 `ctx.commands?.register` / `ctx.tools?.register` 探测容错（告警或静默跳过，而非阻塞 Profile 加载）
 - **平台兼容层** — [`src/compat.ts`](src/compat.ts) 运行时探测已安装 `@bytechain.cn/colamd` 的版本与 `themes/contract.json` 契约漂移，渲染器初始化时校验导出 API 面；平台升级导致的契约/API 变化在 `cthemes validate` 与导出阶段给出明确诊断，而非神秘报错
 - **Bundle 内容** — `dist/`（CLI + 宿主入口 + 预览/幻灯片渲染器 + OOXML 写入器）、`client/`（客户端 bundle）、`themes/`（57 个契约 CSS 主题文件 + `themes/core/` 下 12 个 ColaMD 内置主题，全部通过 `validate`）、`skills/`（捆绑 skill）、`cordis.patch.yml`
 
@@ -696,6 +705,8 @@ ColaMD-themes/
 ```
 
 ### MCP 服务器配置
+
+MCP 服务器现提供 22 个工具，其中 `list_themes` / `apply_theme` / `export_document` 与 DSH 原生工具共用 `src/theme-agent-tools.ts` 实现。
 
 在你的 MCP 客户端配置中添加（如 Chatbox、Cursor、Claude Desktop）：
 

@@ -1,7 +1,7 @@
 # ColaMD Themes 版本执行计划（Roadmap）
 
 > 原则：**每个版本只实现一个任务**，可独立发布、独立验证、独立回滚。
-> 基线版本：`0.8.29`（2026-12-27）· 当前 npm 状态：`NPM_TOKEN` secret 待配置，`0.8.27`–`0.8.29` 已推 tag / GitHub Release，npm 包尚未发布。
+> 基线版本：`0.8.30`（2026-12-28）· 当前 npm 状态：`NPM_TOKEN` secret 待配置，`0.8.27`–`0.8.30` 已推 tag / GitHub Release，npm 包尚未发布。
 
 ## 任务总览
 
@@ -24,7 +24,7 @@
 
 1. **版本号**：`package.json`、`mcp-server/package.json` 同步 +1；重生成两份 `package-lock.json`。
 2. **构建**：`npm run build`（clean → tsc → stamp-dist → 模板拷贝 → check-dist-assets）。
-3. **测试**：`npm test` 全绿（当前 27 例，每个版本新增本任务用例，只增不减）。
+3. **测试**：`npm test` 全绿（当前 47 例，每个版本新增本任务用例，只增不减）。
 4. **校验**：`npm run check:all`（60 主题契约 + 文档/实现一致性）。
 5. **发布记录**：`CHANGELOG.md`、`RELEASENOTE.md` 新增英文条目（发布文档必须全英文），当前版本表述同步到 CLI 帮助 / MCP 工具描述 / 中英 README / wiki / skill 镜像。
 6. **发布**：提交 → 打 `v0.8.x` tag → 推送 → 等 Release workflow（含 `npm publish`）→ 确认 GitHub Release → 在 Announcements 分类发 Discussion。
@@ -92,7 +92,7 @@
 - 文档：wiki 中英补「原生工具」一节，说明与 MCP 工具的对应关系及二选一建议。
 
 **验收**
-- DSH `0.3.0-rc.5` 中模型可调用 `list_themes`（返回 69 项）、`apply_theme`（切换生效）、`export_document`（产出 PDF/DOCX/PPTX）。
+- DSH `0.3.0-rc.5` 中模型可调用 `list_themes`（返回全部目录主题，当前 71 项：59 契约 + 12 内置）、`apply_theme`（切换生效）、`export_document`（产出 PDF/DOCX/PPTX）。
 - 无 `tools` 服务时 `apply()` 不抛错；工具注册失败降级为 warning。
 - 新增测试：mock `ctx.tools.register` 断言 3 个工具注册与参数 schema；与 MCP 共享实现的回归用例。
 

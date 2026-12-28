@@ -27,7 +27,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { loadThemeCatalog, themeFilePath, themesDirFrom, invalidateThemeCatalog, type ThemeEntry } from "./dsh-theme-catalog.js";
@@ -39,10 +38,19 @@ import {
   renderThemeFragment,
   renderThemePreviewDocument,
 } from "./dsh-preview.js";
-import { exportDocument } from "./dsh-export.js";
-import type { ExportFormat, ExportMode, ExportedFile } from "./dsh-export.js";
+import type { ExportFormat, ExportMode } from "./dsh-export.js";
 import { inlineLocalImages } from "./dsh-assets.js";
 import { validateThemeCss } from "./validators.js";
+import {
+  applyAgentTheme,
+  buildExportDocument,
+  exportAgentDocument,
+  listAgentThemes,
+  readThemeCssById,
+  readUiState,
+  resolveSelection,
+  writeUiState,
+} from "./theme-agent-tools.js";
 
 // Ambient shape of the host-provided skill service lives in
 // src/types/dsh-skill.d.ts — the package is never installed at build time.
@@ -62,21 +70,6 @@ const DESCRIPTION =
 /** 客户端与宿主约定的接口前缀。 */
 const ROUTE_BASE = "/api/bytechain/colamd-themes";
 
-/** 选择结果落盘位置：与 CLI 的 ~/.colamd-themes/config.json 并列，互不覆盖。 */
-function uiStateFile(): string {
-  const override = process.env.COLAMD_THEMES_DSH_STATE;
-  return override !== undefined && override.trim() !== ""
-    ? path.resolve(override.trim())
-    : path.join(homedir(), ".colamd-themes", "dsh-ui.json");
-}
-
-/** `/export` 斜杠命令的落盘目录。 */
-function exportDir(): string {
-  const override = process.env.COLAMD_THEMES_EXPORT_DIR;
-  return override !== undefined && override.trim() !== ""
-    ? path.resolve(override.trim())
-    : path.join(homedir(), ".colamd-themes", "exports");
-}
 /** 单个导入样式表的上限（与 CLI 的 1 MB 主题上限一致）。 */
 const IMPORT_CSS_LIMIT = 1024 * 1024;
 /** 导入主题的子目录名：`themes/custom/`，与自带主题一起被目录扫描。 */
@@ -131,6 +124,10 @@ interface DshCommandsService {
   register(definition: DshCommandDefinition): (() => void) | void;
 }
 
+interface DshToolsService {
+  register(definition: unknown): (() => void) | void;
+}
+
 interface DshPluginContext {
   skills: {
     registerProvider(factory: () => SkillProvider): void;
@@ -138,7 +135,31 @@ interface DshPluginContext {
   webServer: WebServerService;
   /** Optional host command registry (DSH 0.3+); absent on older hosts. */
   commands?: DshCommandsService;
+  /** Optional host tool registry (DSH 0.3+); absent on older hosts. */
+  tools?: DshToolsService;
+  /** Cordis inject-free service lookup (reading a non-injected property throws). */
+  get?(name: string): unknown;
   logger?: { warn?(message: string): void };
+}
+
+/**
+ * Resolve an optional host service without triggering Cordis's inject guard.
+ * Direct property access (`ctx.commands`) throws when the service is not in
+ * `inject`; `ctx.get(name)` reads from the store without that requirement.
+ */
+function optionalService<T>(ctx: DshPluginContext, name: "commands" | "tools"): T | undefined {
+  if (typeof ctx.get === "function") {
+    try {
+      return (ctx.get(name) ?? undefined) as T | undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  try {
+    return ctx[name] as T | undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 interface LatestDocument {
@@ -161,38 +182,6 @@ function rememberDocument(input: { markdown: string; title?: string; base?: stri
     base: input.base !== undefined && input.base !== "" ? input.base : same ? previous.base : undefined,
     at: Date.now(),
   };
-}
-
-/** PDF 导出前预渲染 mermaid；docx / pptx 按块模型排版，不做这一步。 */
-async function performExport(input: {
-  format: ExportFormat;
-  mode: ExportMode;
-  markdown: string;
-  theme: ThemeEntry;
-  css: string;
-  title: string;
-  base?: string;
-}): Promise<ExportedFile> {
-  const markdown = input.format === "pdf" ? await preRenderMermaidBlocks(input.markdown) : input.markdown;
-  return exportDocument({
-    format: input.format,
-    mode: input.mode,
-    markdown,
-    theme: input.theme,
-    css: input.css,
-    title: input.title,
-    base: input.base,
-  });
-}
-
-async function readThemeCssById(themesDir: string, entries: ThemeEntry[], id: string): Promise<string | undefined> {
-  const found = entries.find((entry) => entry.id === id);
-  if (found === undefined) return undefined;
-  try {
-    return await readFile(themeFilePath(found, themesDir), "utf8");
-  } catch {
-    return undefined;
-  }
 }
 
 /** Resolve the bundled skill rank; fall back when the host module differs. */
@@ -318,39 +307,6 @@ function isSameOrigin(request: IncomingMessage): boolean {
   } catch {
     return false;
   }
-}
-
-/* ─────────────────────────── 选择状态 ─────────────────────────── */
-
-interface UiState {
-  theme?: string;
-}
-
-async function readUiState(): Promise<UiState> {
-  try {
-    const raw = await readFile(uiStateFile(), "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed === "object" && parsed !== null && typeof (parsed as UiState).theme === "string") {
-      return { theme: (parsed as UiState).theme };
-    }
-    return {};
-  } catch {
-    return {};
-  }
-}
-
-async function writeUiState(state: UiState): Promise<void> {
-  const file = uiStateFile();
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-}
-
-/** 当前选择：无效或缺失时回落到 elegant，再回落到目录首项。 */
-function resolveSelection(entries: ThemeEntry[], stored: UiState): string {
-  const ids = new Set(entries.map((entry) => entry.id));
-  if (stored.theme !== undefined && ids.has(stored.theme)) return stored.theme;
-  if (ids.has("elegant")) return "elegant";
-  return entries[0]?.id ?? "";
 }
 
 /* ─────────────────────────── 路由实现 ─────────────────────────── */
@@ -734,7 +690,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const base = typeof payload.base === "string" ? payload.base : undefined;
     rememberDocument({ markdown: payload.markdown, title, base });
     try {
-      const file = await performExport({ format, mode, markdown: payload.markdown, theme: entry, css, title, base });
+      const file = await buildExportDocument({ format, mode, markdown: payload.markdown, theme: entry, css, title, base });
       sendBytes(response, 200, file.contentType, Buffer.from(file.bytes), file.filename);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -891,47 +847,31 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
 
 /* ─────────────────────────── 斜杠命令 ─────────────────────────── */
 
-const COMMAND_EXPORT_SPECS: Record<
-  string,
-  { format: ExportFormat; mode: ExportMode; label: string }
-> = {
-  pdf: { format: "pdf", mode: "document", label: "PDF" },
-  docx: { format: "docx", mode: "document", label: "DOCX" },
-  pptx: { format: "pptx", mode: "slides", label: "PPTX" },
-  slides: { format: "pdf", mode: "slides", label: "slides PDF" },
+const COMMAND_EXPORT_SPECS: Record<string, { format: ExportFormat; mode: ExportMode }> = {
+  pdf: { format: "pdf", mode: "document" },
+  docx: { format: "docx", mode: "document" },
+  pptx: { format: "pptx", mode: "slides" },
+  slides: { format: "pdf", mode: "slides" },
 };
 
 async function handleThemeCommand(themesDir: string, rawInput: string): Promise<DshCommandResult> {
   const arg = rawInput.trim();
-  const entries = await loadThemeCatalog(themesDir);
-  const current = resolveSelection(entries, await readUiState());
   if (arg === "") {
+    const entries = await loadThemeCatalog(themesDir);
+    const current = resolveSelection(entries, await readUiState());
     return {
       kind: "error",
       text: `用法 / Usage: /theme <id> | /theme list（当前 / current: ${current}）`,
     };
   }
   if (arg.toLowerCase() === "list") {
-    const lines = entries.map(
-      (entry) => `${entry.id === current ? "* " : "  "}${entry.id} — ${entry.title}`
-    );
-    return {
-      kind: "success",
-      text: `可用主题 / Themes (${entries.length}) · 当前 / current: ${current}\n${lines.join("\n")}`,
-    };
+    const listed = await listAgentThemes({ themesDir });
+    return { kind: "success", text: listed.message };
   }
-  const found = entries.find((entry) => entry.id === arg);
-  if (found === undefined) {
-    return {
-      kind: "error",
-      text: `未知主题 / Unknown theme: ${arg}. 使用 /theme list 查看 ${entries.length} 个可用主题 / Use /theme list to browse themes.`,
-    };
-  }
-  await writeUiState({ theme: arg });
-  return {
-    kind: "success",
-    text: `已切换主题 / Theme switched: ${found.id} — ${found.title}`,
-  };
+  const applied = await applyAgentTheme(arg, { themesDir });
+  return applied.ok
+    ? { kind: "success", text: applied.message }
+    : { kind: "error", text: applied.message };
 }
 
 async function handleExportCommand(themesDir: string, rawInput: string): Promise<DshCommandResult> {
@@ -953,51 +893,22 @@ async function handleExportCommand(themesDir: string, rawInput: string): Promise
       text: "当前没有可导出的文档：请先在右侧边栏用「ColaMD 主题」打开 Markdown 文档，再执行 /export。 / No document loaded yet: open a Markdown file with the ColaMD Theme renderer first.",
     };
   }
-  const entries = await loadThemeCatalog(themesDir);
-  const id = resolveSelection(entries, await readUiState());
-  const entry = entries.find((item) => item.id === id);
-  const css = entry === undefined ? undefined : await readThemeCssById(themesDir, entries, id);
-  if (entry === undefined || css === undefined) {
-    return {
-      kind: "error",
-      text: `导出失败 / Export failed: 主题不可用 / theme unavailable: ${id}`,
-    };
-  }
-  const title = doc.title !== "" ? doc.title : entry.title;
-  try {
-    const file = await performExport({
-      format: spec.format,
-      mode: spec.mode,
-      markdown: doc.markdown,
-      theme: entry,
-      css,
-      title,
-      base: doc.base,
-    });
-    const dir = exportDir();
-    await mkdir(dir, { recursive: true });
-    const outputPath = path.join(dir, file.filename);
-    await writeFile(outputPath, file.bytes);
-    return {
-      kind: "success",
-      text: `已导出 / Exported ${spec.label}: ${outputPath}（主题 / theme: ${id}）`,
-    };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    const hint =
-      spec.format === "pdf"
-        ? " PDF 导出需要 Puppeteer 自带 Chromium；可执行 npm rebuild puppeteer 或改用 /export docx|pptx。 / PDF export needs Chromium; try /export docx or /export pptx."
-        : "";
-    return {
-      kind: "error",
-      text: `导出失败 / Export failed: ${message.slice(0, 300)}${hint}`,
-    };
-  }
+  const result = await exportAgentDocument({
+    format: spec.format,
+    mode: spec.mode,
+    markdown: doc.markdown,
+    title: doc.title !== "" ? doc.title : undefined,
+    base: doc.base,
+    themesDir,
+  });
+  return result.ok
+    ? { kind: "success", text: result.message }
+    : { kind: "error", text: result.message };
 }
 
 /** 注册 `/theme` 与 `/export`；宿主没有 commands 服务时静默跳过。 */
 function registerCommands(ctx: DshPluginContext): () => void {
-  const service = ctx.commands;
+  const service = optionalService<DshCommandsService>(ctx, "commands");
   if (service === undefined || typeof service.register !== "function") return () => {};
   const themesDir = themesDirFrom(import.meta.url);
   const definitions: DshCommandDefinition[] = [
@@ -1023,6 +934,321 @@ function registerCommands(ctx: DshPluginContext): () => void {
       const message = e instanceof Error ? e.message : String(e);
       ctx.logger?.warn?.(`[colamd-themes] command /${definition.name} unavailable: ${message}`);
       console.warn(`[colamd-themes] command /${definition.name} unavailable (host commands registry changed?): ${message}`);
+    }
+  }
+  return () => {
+    for (const dispose of disposers) {
+      try {
+        dispose();
+      } catch {
+        /* 已经卸载或宿主未提供 disposer */
+      }
+    }
+  };
+}
+
+/* ─────────────────────────── 原生工具 ─────────────────────────── */
+
+type ToolSchemaSpec = Record<string, unknown> & {
+  type?: string;
+  properties?: Record<string, ToolSchemaSpec>;
+  items?: ToolSchemaSpec;
+  required?: boolean | string[];
+  enum?: unknown[];
+  additionalProperties?: boolean;
+};
+
+interface DefineToolOptions {
+  name: string;
+  description: string;
+  parameters: Record<string, ToolSchemaSpec>;
+  output: {
+    schema: ToolSchemaSpec;
+    render(args: unknown, value: unknown): Array<{ type: "text"; text: string }>;
+  };
+  execute(args: any, exec: { signal?: AbortSignal }): Promise<unknown>;
+}
+
+type DefineToolFn = (options: DefineToolOptions) => unknown;
+
+/** Compile author-style parameter specs (`required: true` per property) into JSON Schema. */
+function compileParameterSchema(spec: Record<string, ToolSchemaSpec> = {}): ToolSchemaSpec {
+  const properties: Record<string, ToolSchemaSpec> = {};
+  const required: string[] = [];
+  for (const [key, raw] of Object.entries(spec)) {
+    const { required: isRequired, ...node } = raw;
+    properties[key] = compileValueSchema(node);
+    if (isRequired === true) required.push(key);
+  }
+  return {
+    type: "object",
+    properties,
+    ...(required.length > 0 ? { required } : {}),
+  };
+}
+
+function compileValueSchema(spec: ToolSchemaSpec): ToolSchemaSpec {
+  const node: ToolSchemaSpec = {};
+  for (const [key, value] of Object.entries(spec)) {
+    if (key === "required" || key === "properties") continue;
+    if (key === "items" && typeof value === "object" && value !== null) {
+      node.items = compileValueSchema(value as ToolSchemaSpec);
+      continue;
+    }
+    node[key] = value;
+  }
+  if (spec.type === "object") {
+    const compiled = compileParameterSchema((spec.properties ?? {}) as Record<string, ToolSchemaSpec>);
+    node.properties = compiled.properties;
+    if (Array.isArray(compiled.required)) node.required = compiled.required;
+    if (spec.additionalProperties === undefined) node.additionalProperties = false;
+  }
+  return node;
+}
+
+function validateSchemaValue(schema: ToolSchemaSpec, value: unknown, at: string): string[] {
+  const errors: string[] = [];
+  if (schema.type === "string" && typeof value !== "string") return [`${at} must be a string`];
+  if (schema.type === "number" && (typeof value !== "number" || Number.isNaN(value))) {
+    return [`${at} must be a number`];
+  }
+  if (schema.type === "boolean" && typeof value !== "boolean") return [`${at} must be a boolean`];
+  if (schema.type === "array") {
+    if (!Array.isArray(value)) return [`${at} must be an array`];
+    if (schema.items !== undefined) {
+      value.forEach((item, index) => {
+        errors.push(...validateSchemaValue(schema.items as ToolSchemaSpec, item, `${at}[${index}]`));
+      });
+    }
+  }
+  if (schema.type === "object") {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return [`${at} must be an object`];
+    }
+    const obj = value as Record<string, unknown>;
+    const required = Array.isArray(schema.required) ? (schema.required as string[]) : [];
+    for (const key of required) {
+      if (obj[key] === undefined) errors.push(`${at}.${key} is required`);
+    }
+    const props = (schema.properties ?? {}) as Record<string, ToolSchemaSpec>;
+    for (const [key, propSchema] of Object.entries(props)) {
+      if (obj[key] !== undefined) {
+        errors.push(...validateSchemaValue(propSchema, obj[key], `${at}.${key}`));
+      }
+    }
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) {
+    errors.push(`${at} must be one of ${schema.enum.join(", ")}`);
+  }
+  return errors;
+}
+
+/** Local equivalent used when `@deepseek-ai/dsh-tools` is not resolvable from the plugin install. */
+function fallbackDefineTool(options: DefineToolOptions): unknown {
+  const parameters = compileParameterSchema(options.parameters);
+  const outputSchema = compileValueSchema(options.output.schema);
+  return {
+    name: options.name,
+    description: options.description,
+    parameters,
+    output: { schema: outputSchema, render: options.output.render },
+    execute: async (args: unknown, exec: { signal?: AbortSignal }) => {
+      const errors = validateSchemaValue(parameters, args ?? {}, "arguments");
+      if (errors.length > 0) throw new Error(`invalid tool arguments: ${errors.join("; ")}`);
+      return options.execute(args, exec);
+    },
+  };
+}
+
+async function resolveDefineTool(): Promise<DefineToolFn> {
+  try {
+    const mod = (await import("@deepseek-ai/dsh-tools")) as { defineTool?: DefineToolFn };
+    if (typeof mod.defineTool === "function") return mod.defineTool;
+  } catch {
+    /* profile installs resolve host packages differently; use the local compiler */
+  }
+  return fallbackDefineTool;
+}
+
+function buildNativeToolDefinitions(defineTool: DefineToolFn, themesDir: string): unknown[] {
+  const renderMessage = (_args: unknown, value: unknown): Array<{ type: "text"; text: string }> => [
+    { type: "text", text: String((value as { message?: unknown }).message ?? "") },
+  ];
+
+  const listTool = defineTool({
+    name: "list_themes",
+    description: "List ColaMD themes (id, title, tone, group) and the current selection.",
+    parameters: {
+      themesDir: {
+        type: "string",
+        description: "Optional themes directory override; defaults to the bundled catalog.",
+      },
+    },
+    output: {
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          ok: { type: "boolean", required: true },
+          count: { type: "number", required: true },
+          selected: { type: "string", required: true },
+          themes: {
+            type: "array",
+            required: true,
+            items: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                id: { type: "string", required: true },
+                title: { type: "string", required: true },
+                tone: { type: "string", required: true },
+                group: { type: "string", required: true },
+              },
+            },
+          },
+          message: { type: "string", required: true },
+        },
+      },
+      render: renderMessage,
+    },
+    execute: async (args: { themesDir?: string }) => {
+      const dir =
+        typeof args.themesDir === "string" && args.themesDir.trim() !== ""
+          ? path.resolve(args.themesDir.trim())
+          : themesDir;
+      const listed = await listAgentThemes({ themesDir: dir });
+      return {
+        ok: true,
+        count: listed.count,
+        selected: listed.selected,
+        themes: listed.themes,
+        message: listed.message,
+      };
+    },
+  });
+
+  const applyTool = defineTool({
+    name: "apply_theme",
+    description: "Switch the current ColaMD theme by id and persist the selection.",
+    parameters: {
+      id: { type: "string", required: true, description: "Theme id from list_themes." },
+    },
+    output: {
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          ok: { type: "boolean", required: true },
+          id: { type: "string", required: true },
+          title: { type: "string" },
+          tone: { type: "string" },
+          group: { type: "string" },
+          message: { type: "string", required: true },
+        },
+      },
+      render: renderMessage,
+    },
+    execute: async (args: { id: string }) => {
+      const applied = await applyAgentTheme(args.id, { themesDir });
+      return {
+        ok: applied.ok,
+        id: applied.id,
+        title: applied.title ?? "",
+        tone: applied.tone ?? "",
+        group: applied.group ?? "",
+        message: applied.message,
+      };
+    },
+  });
+
+  const exportTool = defineTool({
+    name: "export_document",
+    description:
+      "Export Markdown to PDF, DOCX, or PPTX with the current ColaMD theme and return the output file path.",
+    parameters: {
+      format: {
+        type: "string",
+        enum: ["pdf", "docx", "pptx"],
+        required: true,
+        description: "Output format: pdf, docx, or pptx.",
+      },
+      mode: {
+        type: "string",
+        enum: ["document", "slides"],
+        description: "Layout mode. Defaults to document; pptx defaults to slides.",
+      },
+      markdown: { type: "string", required: true, description: "Markdown source to export." },
+      title: { type: "string", description: "Optional document title." },
+    },
+    output: {
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          ok: { type: "boolean", required: true },
+          format: { type: "string", required: true },
+          mode: { type: "string", required: true },
+          theme: { type: "string", required: true },
+          title: { type: "string", required: true },
+          filename: { type: "string", required: true },
+          path: { type: "string", required: true },
+          message: { type: "string", required: true },
+        },
+      },
+      render: renderMessage,
+    },
+    execute: async (args: { format: ExportFormat; mode?: ExportMode; markdown: string; title?: string }) => {
+      const exported = await exportAgentDocument({
+        format: args.format,
+        mode: args.mode,
+        markdown: args.markdown,
+        title: args.title,
+        themesDir,
+      });
+      return {
+        ok: exported.ok,
+        format: exported.format,
+        mode: exported.mode,
+        theme: exported.theme,
+        title: exported.title,
+        filename: exported.filename,
+        path: exported.path,
+        message: exported.message,
+      };
+    },
+  });
+
+  return [listTool, applyTool, exportTool];
+}
+
+/** 注册 `list_themes` / `apply_theme` / `export_document`；宿主没有 tools 服务时静默跳过。 */
+async function registerTools(ctx: DshPluginContext): Promise<() => void> {
+  const service = optionalService<DshToolsService>(ctx, "tools");
+  if (service === undefined || typeof service.register !== "function") return () => {};
+  const themesDir = themesDirFrom(import.meta.url);
+  const disposers: (() => void)[] = [];
+  let definitions: unknown[];
+  try {
+    const defineTool = await resolveDefineTool();
+    definitions = buildNativeToolDefinitions(defineTool, themesDir);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    ctx.logger?.warn?.(`[colamd-themes] native tools unavailable: ${message}`);
+    console.warn(`[colamd-themes] native tools unavailable (host tools registry changed?): ${message}`);
+    return () => {};
+  }
+  for (const definition of definitions) {
+    const label =
+      typeof definition === "object" && definition !== null && typeof (definition as { name?: unknown }).name === "string"
+        ? (definition as { name: string }).name
+        : "unknown";
+    try {
+      const dispose = service.register(definition);
+      if (typeof dispose === "function") disposers.push(dispose);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      ctx.logger?.warn?.(`[colamd-themes] tool ${label} unavailable: ${message}`);
+      console.warn(`[colamd-themes] tool ${label} unavailable (host tools registry changed?): ${message}`);
     }
   }
   return () => {
@@ -1074,10 +1300,26 @@ async function apply(ctx: DshPluginContext): Promise<() => void> {
   }
 
   const disposeRoutes = registerRoutes(ctx);
-  const disposeCommands = registerCommands(ctx);
+  let disposeCommands: () => void = () => {};
+  try {
+    disposeCommands = registerCommands(ctx);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    ctx.logger?.warn?.(`[colamd-themes] slash commands unavailable: ${message}`);
+    console.warn(`[colamd-themes] slash commands unavailable (host commands registry changed?): ${message}`);
+  }
+  let disposeTools: () => void = () => {};
+  try {
+    disposeTools = await registerTools(ctx);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    ctx.logger?.warn?.(`[colamd-themes] native tools unavailable: ${message}`);
+    console.warn(`[colamd-themes] native tools unavailable (host tools registry changed?): ${message}`);
+  }
   return () => {
     disposeRoutes();
     disposeCommands();
+    disposeTools();
   };
 }
 

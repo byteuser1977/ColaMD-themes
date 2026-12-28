@@ -18,6 +18,7 @@ function makeCtx({ withCommands = true, commandsShape = undefined, registerError
   const commands = [];
   const warnings = [];
   const disposed = [];
+  const services = {};
   const ctx = {
     skills: {
       registerProvider(factory) {
@@ -31,6 +32,9 @@ function makeCtx({ withCommands = true, commandsShape = undefined, registerError
         return () => {};
       },
     },
+    get(name) {
+      return services[name];
+    },
     logger: {
       warn(message) {
         warnings.push(message);
@@ -38,7 +42,7 @@ function makeCtx({ withCommands = true, commandsShape = undefined, registerError
     },
   };
   if (withCommands) {
-    ctx.commands = commandsShape ?? {
+    services.commands = commandsShape ?? {
       register(definition) {
         if (registerError !== undefined) throw new Error(registerError);
         commands.push(definition);
@@ -48,6 +52,12 @@ function makeCtx({ withCommands = true, commandsShape = undefined, registerError
       },
     };
   }
+  // Mirror Cordis: reading a non-injected service property directly throws.
+  Object.defineProperty(ctx, "commands", {
+    get() {
+      throw new Error('cannot get property "commands" without inject');
+    },
+  });
   return { ctx, providers, routes, commands, warnings, disposed };
 }
 

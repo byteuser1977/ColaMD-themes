@@ -22,7 +22,7 @@ import {
 import { z } from "zod";
 import { spawn } from "node:child_process";
 import { resolve, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 
@@ -37,6 +37,15 @@ const CTHEMES_CLI = resolve(PROJECT_ROOT, "dist/cli.js");
 if (!existsSync(CTHEMES_CLI)) {
   console.error("[MCP] CLI not built. Run `npm run build` in project root first.", { cwd: PROJECT_ROOT });
   process.exit(1);
+}
+
+// Shared implementations with the DSH native tools (list_themes / apply_theme / export_document).
+let sharedToolsPromise: Promise<any> | undefined;
+function loadSharedTools(): Promise<any> {
+  if (sharedToolsPromise === undefined) {
+    sharedToolsPromise = import(pathToFileURL(resolve(PROJECT_ROOT, "dist/theme-agent-tools.js")).href);
+  }
+  return sharedToolsPromise;
 }
 
 /**
@@ -155,6 +164,11 @@ const ToolSchemas = {
     themesDir: z.string().optional().default("themes").describe("Themes directory to scan"),
   }),
 
+  apply_theme: z.object({
+    id: z.string().describe("Theme id from list_themes"),
+    themesDir: z.string().optional().default("themes").describe("Themes directory"),
+  }),
+
   validate_theme: z.object({
     file: z.string().describe("Path to a theme CSS, slides markdown, or DESIGN.md file to validate"),
   }),
@@ -199,6 +213,13 @@ const ToolSchemas = {
     input: z.string().describe("Path to .md or slide-deck .md file"),
     theme: z.string().optional().describe("Theme name (built-in, custom, or CSS file path)"),
     output: z.string().optional().describe("Output PPTX file path"),
+  }),
+
+  export_document: z.object({
+    format: z.enum(["pdf", "docx", "pptx"]).describe("Output format"),
+    mode: z.enum(["document", "slides"]).optional().describe("Layout mode (default document; pptx defaults to slides)"),
+    markdown: z.string().describe("Markdown source to export"),
+    title: z.string().optional().describe("Optional document title"),
   }),
 
   export_design_md: z.object({
@@ -383,6 +404,18 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "apply_theme",
+        description: "Switch the current ColaMD theme by id and persist the selection (shared with DSH native tools).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "Theme id from list_themes" },
+            themesDir: { type: "string", description: "Themes directory", default: "themes" },
+          },
+          required: ["id"],
+        },
+      },
+      {
         name: "validate_theme",
         description: "Validate a theme CSS against the ColaMD 2.8.5 contract and paradigm rules (15+ design constraints), or validate slides markdown / DESIGN.md files. Reports contrast, palette, and structural issues.",
         inputSchema: {
@@ -484,6 +517,21 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             output: { type: "string", description: "Output PPTX file path" },
           },
           required: ["input"],
+        },
+      },
+      {
+        name: "export_document",
+        description:
+          "Export Markdown content to PDF, DOCX, or PPTX with the current theme and return the output path (shared with DSH native tools).",
+        inputSchema: {
+          type: "object",
+          properties: {
+            format: { type: "string", enum: ["pdf", "docx", "pptx"], description: "Output format" },
+            mode: { type: "string", enum: ["document", "slides"], description: "Layout mode (default document; pptx defaults to slides)" },
+            markdown: { type: "string", description: "Markdown source to export" },
+            title: { type: "string", description: "Optional document title" },
+          },
+          required: ["format", "markdown"],
         },
       },
       {
@@ -676,7 +724,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       // Theme Management
       case "list_themes": {
         const parsed = ToolSchemas.list_themes.parse(args);
-        result = await runCThemesCommand(["list", "-d", parsed.themesDir]);
+        const shared = await loadSharedTools();
+        const listed = await shared.listAgentThemes({ themesDir: resolve(PROJECT_ROOT, parsed.themesDir) });
+        result = { stdout: listed.message, stderr: "", exitCode: 0 };
+        break;
+      }
+
+      case "apply_theme": {
+        const parsed = ToolSchemas.apply_theme.parse(args);
+        const shared = await loadSharedTools();
+        const applied = await shared.applyAgentTheme(parsed.id, {
+          themesDir: resolve(PROJECT_ROOT, parsed.themesDir),
+        });
+        result = { stdout: applied.message, stderr: applied.ok ? "" : applied.message, exitCode: applied.ok ? 0 : 1 };
         break;
       }
 
@@ -747,6 +807,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.output) cmdArgs.push("-o", parsed.output);
         result = await runCThemesCommand(cmdArgs);
+        break;
+      }
+
+      case "export_document": {
+        const parsed = ToolSchemas.export_document.parse(args);
+        const shared = await loadSharedTools();
+        const exported = await shared.exportAgentDocument({
+          format: parsed.format,
+          mode: parsed.mode,
+          markdown: parsed.markdown,
+          title: parsed.title,
+          themesDir: resolve(PROJECT_ROOT, "themes"),
+        });
+        result = { stdout: exported.message, stderr: exported.ok ? "" : exported.message, exitCode: exported.ok ? 0 : 1 };
         break;
       }
 
