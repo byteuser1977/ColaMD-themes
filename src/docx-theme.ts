@@ -294,7 +294,10 @@ function resolveVars(input: string, tokens: Record<string, string>, depth = 0): 
       break;
     }
     out += input.slice(index, start);
-    let level = 0;
+        // 扫描从 "(" 之后开始，进入时已在括号内一层，level 从 1 起算；
+        // 从 0 起算会让第一个 ")" 把 level 减到 -1，永远匹配不到闭合，
+        // 整个 var() 会被原样保留（字体/颜色全部解析失败）。
+        let level = 1;
     let end = start + 4;
     for (; end < input.length; end += 1) {
       const ch = input[end];
@@ -695,7 +698,6 @@ interface SelectorClass {
   spec: number;
 }
 
-const CONTEXT_TAGS = new Set(["body", "html", "table", "thead", "tbody", "tr", "pre", "blockquote", "li", "ul", "ol", "article", "section", "main"]);
 const TARGET_TAGS = new Set([
   "h1",
   "h2",
@@ -720,6 +722,46 @@ const TARGET_TAGS = new Set([
   "ul",
   "ol",
 ]);
+
+/**
+ * 各键允许的祖先标签；`.colamd-document` 包装层由 isDocWrapper 单独放行。
+ * 祖先不匹配的规则直接丢弃——例如 `.colamd-document blockquote p` 只该作用于
+ * 引用块内部，若并入 `p` 键会把所有正文段落的首行缩进/段距改掉。
+ */
+const EMPTY_ANCESTORS: ReadonlySet<string> = new Set();
+const INLINE_ANCESTORS = new Set<string>([
+  "h1", "h2", "h3", "h4", "h5", "h6",
+  "p", "li", "ul", "ol", "blockquote",
+  "td", "th", "table", "thead", "tbody", "pre", "code",
+]);
+const KEY_ANCESTORS: Record<string, ReadonlySet<string>> = {
+  doc: EMPTY_ANCESTORS,
+  body: EMPTY_ANCESTORS,
+  marker: EMPTY_ANCESTORS,
+  h1: EMPTY_ANCESTORS,
+  h2: EMPTY_ANCESTORS,
+  h3: EMPTY_ANCESTORS,
+  h4: EMPTY_ANCESTORS,
+  h5: EMPTY_ANCESTORS,
+  h6: EMPTY_ANCESTORS,
+  p: EMPTY_ANCESTORS,
+  pre: EMPTY_ANCESTORS,
+  preCode: new Set(["pre"]),
+  code: new Set(["blockquote", "li", "td", "th"]),
+  table: EMPTY_ANCESTORS,
+  th: new Set(["table", "thead", "tbody"]),
+  td: new Set(["table", "tbody", "tr"]),
+  hr: EMPTY_ANCESTORS,
+  blockquote: EMPTY_ANCESTORS,
+  list: new Set(["li", "ul", "ol"]),
+  li: new Set(["ul", "ol"]),
+  strong: INLINE_ANCESTORS,
+  em: INLINE_ANCESTORS,
+  del: INLINE_ANCESTORS,
+  mark: INLINE_ANCESTORS,
+  a: INLINE_ANCESTORS,
+  evenRow: new Set(["table", "tbody"]),
+};
 
 function childArray(list: unknown): any[] {
   const candidate = list as { toArray?: () => unknown[]; forEach?: (cb: (node: unknown) => void) => void };
@@ -779,44 +821,64 @@ function classifySelector(selector: string): SelectorClass | null {
     spec += classes.length * 10 + pseudos.length * 10 + (tag !== null ? 1 : 0);
   }
 
-  const validAncestor = (compound: Compound): boolean => {
-    if (compound.pseudos.length > 0) return false;
-    if (compound.classes.length > 0) {
-      return compound.classes.length === 1 && compound.classes[0] === "colamd-document" && (compound.tag === null || compound.tag === "article" || compound.tag === "div" || compound.tag === "section");
-    }
-    return compound.tag !== null && CONTEXT_TAGS.has(compound.tag);
-  };
-  for (let i = 0; i < parsed.length - 1; i += 1) {
-    if (!validAncestor(parsed[i]!)) return null;
-  }
+  const isDocWrapper = (compound: Compound): boolean =>
+    compound.pseudos.length === 0 &&
+    compound.classes.length === 1 &&
+    compound.classes[0] === "colamd-document" &&
+    (compound.tag === null || compound.tag === "article" || compound.tag === "div" || compound.tag === "section");
 
   const last = parsed[parsed.length - 1]!;
+  let key: string;
   if (isMarker) {
-    return last.tag === "li" && last.classes.length === 0 ? { key: "marker", spec } : null;
-  }
-  if (even) {
-    if (last.tag === "tr" || last.tag === "td" || last.tag === "th") return { key: "evenRow", spec: spec + 10 };
-    return null;
-  }
-  if (last.classes.length > 0) {
+    if (last.tag !== "li" || last.classes.length > 0) return null;
+    key = "marker";
+  } else if (even) {
+    if (last.tag !== "tr" && last.tag !== "td" && last.tag !== "th") return null;
+    key = "evenRow";
+  } else if (last.classes.length > 0) {
     const onlyDoc = last.classes.length === 1 && last.classes[0] === "colamd-document";
-    if (onlyDoc && parsed.length === 1 && (last.tag === null || last.tag === "article" || last.tag === "div" || last.tag === "section")) {
-      return { key: "doc", spec };
+    const wrapperTagOk =
+      last.tag === null || last.tag === "article" || last.tag === "div" || last.tag === "section";
+    if (!onlyDoc || parsed.length !== 1 || !wrapperTagOk) return null;
+    key = "doc";
+  } else {
+    const tag = last.tag;
+    if (tag === null) return null;
+    if (tag === "body") {
+      if (parsed.length !== 1) return null;
+      key = "body";
+    } else if (!TARGET_TAGS.has(tag) && tag !== "b" && tag !== "i" && tag !== "s") {
+      return null;
+    } else if (tag === "code" && parsed.length >= 2 && parsed[parsed.length - 2]!.tag === "pre") {
+      key = "preCode";
+    } else if (tag === "ul" || tag === "ol") {
+      key = "list";
+    } else if (tag === "b") {
+      key = "strong";
+    } else if (tag === "i") {
+      key = "em";
+    } else if (tag === "s") {
+      key = "del";
+    } else {
+      key = tag;
     }
-    return null;
   }
-  const tag = last.tag;
-  if (tag === null) return null;
-  if (tag === "body") return parsed.length === 1 ? { key: "body", spec } : null;
-  if (!TARGET_TAGS.has(tag)) return null;
-  if (tag === "code" && parsed.length >= 2 && parsed[parsed.length - 2]!.tag === "pre") {
-    return { key: "preCode", spec };
+
+  const allowed = KEY_ANCESTORS[key];
+  if (allowed === undefined) return null;
+  for (let i = 0; i < parsed.length - 1; i += 1) {
+    const ancestor = parsed[i]!;
+    if (isDocWrapper(ancestor)) continue;
+    if (
+      ancestor.pseudos.length > 0 ||
+      ancestor.classes.length > 0 ||
+      ancestor.tag === null ||
+      !allowed.has(ancestor.tag)
+    ) {
+      return null;
+    }
   }
-  if (tag === "ul" || tag === "ol") return { key: "list", spec };
-  if (tag === "b") return { key: "strong", spec };
-  if (tag === "i") return { key: "em", spec };
-  if (tag === "s") return { key: "del", spec };
-  return { key: tag, spec };
+  return { key, spec };
 }
 
 function expandBox(parts: string[]): [string, string, string, string] {
@@ -1140,25 +1202,25 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
   const delDecoration = delBag["text-decoration"];
   const linkDecoration = aBag["text-decoration"];
   const inline: DocxInlineTheme = {
-    strong: { bold: strongWeight >= 600, ...(pickOptionalColor(resolveColor(strongBag["color"], pageBg))) },
-    em: { italic: emStyle === undefined ? true : isItalic(emStyle), ...(pickOptionalColor(resolveColor(emBag["color"], pageBg))) },
+    strong: { bold: strongWeight >= 600, color: resolveColor(strongBag["color"], pageBg) },
+    em: { italic: emStyle === undefined ? true : isItalic(emStyle), color: resolveColor(emBag["color"], pageBg) },
     del: {
       strike: delDecoration === undefined ? true : /line-through/i.test(delDecoration),
-      ...(pickOptionalColor(resolveColor(delBag["color"], pageBg))),
+      color: resolveColor(delBag["color"], pageBg),
     },
     mark: {
-      ...(pickOptionalColor(resolveColor(markBag["background-color"], pageBg), "fill")),
-      ...(pickOptionalColor(resolveColor(markBag["color"], pageBg))),
+      fill: resolveColor(markBag["background-color"], pageBg),
+      color: resolveColor(markBag["color"], pageBg),
     },
     link: {
       underline: linkDecoration === undefined ? true : /underline/i.test(linkDecoration),
-      ...(pickOptionalColor(resolveColor(aBag["color"], pageBg) ?? resolveColor(tokens["--link-color"], pageBg))),
+      color: resolveColor(aBag["color"], pageBg) ?? resolveColor(tokens["--link-color"], pageBg),
     },
     code: {
       font: parseFontStack(codeBag["font-family"], baseFont),
       sizeScale: clampNumber(inlineCodeFontPx / baseFontPx, 0.5, 1.5),
-      ...(pickOptionalColor(resolveColor(codeBag["color"], pageBg))),
-      ...(pickOptionalColor(resolveColor(codeBag["background-color"], pageBg), "fill")),
+      color: resolveColor(codeBag["color"], pageBg),
+      fill: resolveColor(codeBag["background-color"], pageBg),
     },
   };
 
@@ -1166,7 +1228,7 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
     parseBorder(source[`border-${side}`], color, pageBg, tableFontPx);
 
   return {
-    ...(pageBg === "FFFFFF" ? {} : { pageBackground: pageBg }),
+    pageBackground: pageBg === "FFFFFF" ? undefined : pageBg,
     font: baseFont,
     fontSize: Math.max(12, Math.round(baseFontPx * 1.5)),
     page: { topTwips: 850, rightTwips: 794, bottomTwips: 850, leftTwips: 794 },
@@ -1175,7 +1237,7 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
     paragraph,
     listItem,
     listIndentTwips,
-    ...(listMarkerColor !== undefined ? { listMarkerColor } : {}),
+    listMarkerColor,
     codeBlock,
     quote,
     table: {
@@ -1185,14 +1247,14 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
       borderLeft: borderOf(tableBag, "left", tableColor),
       borderRight: borderOf(tableBag, "right", tableColor),
       header: tableHeader,
-      ...(pickOptionalColor(resolveColor(thBag["background-color"], pageBg), "fill")),
+      headerFill: resolveColor(thBag["background-color"], pageBg),
       headerBorderBottom: borderOf(thBag, "bottom", thColor),
       cell: tableCell,
-      ...(pickOptionalColor(resolveColor(tdBag["background-color"], pageBg), "fill")),
+      cellFill: resolveColor(tdBag["background-color"], pageBg),
       cellBorderBottom: borderOf(tdBag, "bottom", tdColor),
       headerPadding: paddingOf(thBag, thFontPx),
       cellPadding: paddingOf(tdBag, tdFontPx),
-      ...(evenRowFill !== undefined ? { evenRowFill } : {}),
+      evenRowFill,
     },
     divider: {
       color: hrBorder?.color ?? tableBorderColor,
@@ -1202,11 +1264,6 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
     },
     inline,
   };
-}
-
-/** 把 `{ color: "XXXXXX" }` 或 `{ fill: "XXXXXX" }` 变成可展开的空对象/单键对象。 */
-function pickOptionalColor(color: string | undefined, key: "color" | "fill" = "color"): Record<string, string> {
-  return color === undefined ? {} : { [key]: color };
 }
 
 let cachedDefault: DocxTheme | undefined;
