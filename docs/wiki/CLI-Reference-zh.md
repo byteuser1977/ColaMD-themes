@@ -22,7 +22,7 @@
 | `export-pdf <input.md>` | 把 Markdown 导出为 A4 / Letter / A3 PDF |
 | `export <inputs...>` | 批量导出文件或目录为 HTML 和/或 PDF |
 | `validate <file>` | 校验主题 CSS、幻灯片 deck 或 DESIGN.md 文件 |
-| `check-pdf <file.pdf>` | 检查纸型、页数、空白页与 deck chrome |
+| `check-pdf <file.pdf>` | 检查纸型、页数、空白页、deck chrome 与结构标签（PDF-01…07） |
 | `check-fonts [theme]` | 检查主题所需字体是否安装；省略主题时检查全部可用主题 |
 | `color-systems` | 列出 15 套内置色彩系统 |
 | `list` | 列出已生成主题 |
@@ -85,6 +85,7 @@
 | `-d, --output-dir` | 批量导出的输出目录 |
 | `--format` | 批量：`html`、`pdf` 或逗号组合如 `html,pdf`；PDF：`A4`、`Letter`、`A3` |
 | `--keep-fonts` | 保留内嵌 base64 数学字体（源文档无公式时默认剥离） |
+| `--tagged` | 产出带结构标签的可访问 PDF（`/MarkInfo` + `/StructTreeRoot`，默认关闭） |
 
 ## `to-slides` 选项
 
@@ -106,6 +107,7 @@
 | `--deck-brand` / `--deck-title` / `--deck-meta` / `--deck-logo` | deck 页脚字段 |
 | `--no-adapt` | 保持原文不变 |
 | `--md-only` | 只产出 deck Markdown，跳过 PDF |
+| `--tagged` | 产出带结构标签的可访问 PDF |
 | `--json` / `--verbose` | 单行 JSON 结果 / 明细行 |
 
 ## 检查选项
@@ -115,6 +117,7 @@
 | `-d, --themes-dir` | `list` 使用的目录 |
 | `-j, --json` | `color-systems` 的 JSON 输出 |
 | `-d, --deck` | `check-pdf` 配对的 deck，用于页数与 chrome 检查 |
+| `--tagged` | `check-pdf` 要求 tagged PDF；缺少结构标签时 PDF-07 失败 |
 | `--json` / `--verbose` | `validate` 等产出命令的单行 JSON 结果 / 明细行 |
 
 ## 主题管理

@@ -13,6 +13,10 @@
  *   PDF-03 (MUST*)  slide page count matches the deck markdown
  *   PDF-04 (SHOULD) no blank pages (page text extraction < 5 chars)
  *   PDF-05 (SHOULD) deck chrome fidelity — deck title present in the PDF text
+ *   PDF-06 (SHOULD) deck directive block printed as page text
+ *   PDF-07 (MUST*)  tagged PDF structure: /MarkInfo + /StructTreeRoot present when
+ *                   tagging is expected, heading levels continuous (H1 → H3 skips
+ *                   are flagged as SHOULD)
  *
  * (*) enforced only when the source is a slide deck (deck directives present,
  *     or a companion deck markdown was supplied); document exports keep the
@@ -23,12 +27,15 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { StringDecoder } from "node:string_decoder";
 import type { ValidationIssue } from "./validators.js";
+import { inspectPdfStructure, type PdfStructureInfo } from "./tagged-pdf.js";
 
 export interface PdfCheckOptions {
   /** Companion deck markdown — enables page-count and chrome checks. */
   deckMd?: string;
   /** Force slide expectations; auto-detected from the paper ratio when unset. */
   slides?: boolean;
+  /** Expect a tagged (accessible) PDF — PDF-07 fails when structure tags are missing. */
+  tagged?: boolean;
 }
 
 export interface PdfCheckResult {
@@ -37,6 +44,8 @@ export interface PdfCheckResult {
   /** Unique MediaBox sizes in pt (w×h) as printed by Chromium. */
   paperSizes: PaperSize[];
   pageTexts: string[];
+  /** Detected tagged-PDF status (/MarkInfo Marked=true + /StructTreeRoot + elements). */
+  tagged: boolean;
 }
 
 export interface PaperSize {
@@ -168,7 +177,7 @@ export async function checkExportedPdf(buffer: Buffer, options: PdfCheckOptions 
       message: `导出 PDF 无法解析（页文本提取失败）：${(err as Error).message}`,
       fix: "重跑 export-pdf；若稳定复现，检查 Puppeteer 版本与磁盘空间",
     });
-    return { issues, pageCount: 0, paperSizes, pageTexts: [] };
+    return { issues, pageCount: 0, paperSizes, pageTexts: [], tagged: false };
   }
 
   // PDF-01: at least one page.
@@ -279,5 +288,50 @@ export async function checkExportedPdf(buffer: Buffer, options: PdfCheckOptions 
     }
   }
 
-  return { issues, pageCount, paperSizes, pageTexts };
+  // PDF-07: tagged PDF / accessibility structure.
+  const tagCheck = await checkTaggedPdfStructure(buffer, { tagged: options.tagged });
+  issues.push(...tagCheck.issues);
+
+  return { issues, pageCount, paperSizes, pageTexts, tagged: tagCheck.tagged };
+}
+
+/**
+ * PDF-07 — tagged PDF structure checks in isolation (no text extraction):
+ * structure presence is MUST when tagging is expected; skipped heading levels
+ * (e.g. H1 → H3) are SHOULD. Exported separately so the rule is unit-testable
+ * against pdf-lib generated fixtures without the pdf-parse subprocess.
+ */
+export async function checkTaggedPdfStructure(
+  buffer: Buffer,
+  options: Pick<PdfCheckOptions, "tagged"> = {}
+): Promise<{ tagged: boolean; issues: ValidationIssue[]; structure: PdfStructureInfo }> {
+  const issues: ValidationIssue[] = [];
+  const structure = await inspectPdfStructure(buffer);
+  const tagged = structure.tagged;
+  if (options.tagged === true && !tagged) {
+    const missing: string[] = [];
+    if (!structure.hasMarkInfo) missing.push("/MarkInfo");
+    if (!structure.hasStructTreeRoot) missing.push("/StructTreeRoot");
+    if (structure.hasStructTreeRoot && structure.structElementCount === 0) missing.push("/StructElem");
+    issues.push({
+      ruleId: "PDF-07",
+      level: "MUST",
+      message: `未检测到有效的 PDF 结构标签（缺少 ${missing.join("、") || "结构树"}），无法满足可访问性（Tagged PDF）要求`,
+      fix: "导出时加 --tagged；若仍失败，确认 Puppeteer/Chromium 版本支持 tagged PDF（Chrome 116+）",
+    });
+  } else if (tagged && structure.headingLevels.length > 1) {
+    for (let i = 1; i < structure.headingLevels.length; i++) {
+      const prev = structure.headingLevels[i - 1];
+      const curr = structure.headingLevels[i];
+      if (curr > prev + 1) {
+        issues.push({
+          ruleId: "PDF-07",
+          level: "SHOULD",
+          message: `标题层级不连续：H${prev} 之后直接出现 H${curr}（第 ${i} → ${i + 1} 个标题）`,
+          fix: "调整源 Markdown 的标题层级，避免跳级（例如 H1 直接跳 H3）",
+        });
+      }
+    }
+  }
+  return { tagged, issues, structure };
 }

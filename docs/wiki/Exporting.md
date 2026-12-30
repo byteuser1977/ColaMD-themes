@@ -41,6 +41,19 @@ cthemes export-pdf report.md -t dark --format Letter -o report-letter.pdf
 - The PDF is produced by Puppeteer `page.pdf()` from the exported HTML.
 - Do not emulate the `screen` media type during printing; the theme's `@media print` rules must apply.
 
+## Tagged PDF (accessibility)
+
+```bash
+cthemes export-pdf report.md --tagged -o report-tagged.pdf
+cthemes export-slides report.slides.md --tagged -o report.slides.pdf
+cthemes ppt report.md --tagged
+```
+
+- `--tagged` is **off by default**; without it the export pipeline is unchanged (no pdf-lib post-pass).
+- Chromium prints its semantic structure tree, then `src/tagged-pdf.ts` uses pdf-lib to guarantee `/MarkInfo << /Marked true >>`, `/StructTreeRoot`, `/Lang` (`zh-CN` for CJK content) and `/ViewerPreferences /DisplayDocTitle`. When the host Chromium does not emit tagging, a fallback structure tree (heading levels, paragraphs, lists, tables, links) is injected from the Markdown source.
+- Verify with `check-pdf output.pdf --tagged` (PDF-07).
+- Limitations: `--tagged` covers document structure and PDF metadata only. Color contrast, image alt text and reading order of complex slide layouts still need author review. Native tagging quality follows Chromium's DOM semantics; the pdf-lib fallback is a minimal safety net (semantic tags without per-glyph MCIDs) for Chromium builds without native tagging.
+
 ## Slide PDF export
 
 ```bash
@@ -50,7 +63,7 @@ cthemes export-slides report.slides.md -t elegant -o report.slides.pdf
 - Requires deck Markdown with `<!-- deck ... -->` or `<!-- slide: ... -->`.
 - Paper: **1440×810pt** (16:9), corresponding to a 1920×1080 design space.
 - Page count equals deck page count; overflow is scaled by the platform.
-- PDF-01…06 checks run automatically.
+- PDF-01…07 checks run automatically (`--tagged` adds structure tags).
 
 For a one-command path that also generates the deck, use `cthemes ppt report.md`. See [Slides and PPT](Slides-and-PPT).
 
@@ -81,6 +94,7 @@ cthemes export a.md b.md c.md --format pdf -t dark -d output/
 | `-d, --output-dir` | Output directory for batch export |
 | `--format` | Batch: `html`, `pdf`, `html,pdf`; PDF: `A4`, `Letter`, `A3` |
 | `--keep-fonts` | Always embed base64 math fonts |
+| `--tagged` | Produce a tagged (accessible) PDF with `/MarkInfo` + `/StructTreeRoot` |
 
 ## Math font optimization
 
@@ -112,7 +126,7 @@ If the installed renderer drifts from the expected API, export fails fast with t
 
 ## PDF content checks
 
-Both `export-pdf` and `export-slides` run PDF-01…06 automatically:
+Both `export-pdf` and `export-slides` run PDF-01…07 automatically:
 
 | Rule | Level | Requirement |
 |---|---|---|
@@ -122,13 +136,17 @@ Both `export-pdf` and `export-slides` run PDF-01…06 automatically:
 | PDF-04 | SHOULD | No blank page |
 | PDF-05 | SHOULD | Deck chrome title present |
 | PDF-06 | SHOULD | No literal `<!-- deck` in text |
+| PDF-07 | MUST* / SHOULD | Tagged structure (`/MarkInfo`, `/StructTreeRoot`) present when `--tagged` is expected; heading-level skips (H1 → H3) are SHOULD |
 
 Check an existing PDF separately:
 
 ```bash
 cthemes check-pdf output.pdf
 cthemes check-pdf output.pdf -d deck.md
+cthemes check-pdf output.pdf --tagged
 ```
+
+`check-pdf --json` reports `tagged: true/false` alongside the page count and paper size.
 
 ## Security and performance
 

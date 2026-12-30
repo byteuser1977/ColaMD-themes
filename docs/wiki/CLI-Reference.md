@@ -22,7 +22,7 @@ The package installs two equivalent commands: `colamd-themes` and the short alia
 | `export-pdf <input.md>` | Export Markdown as A4 / Letter / A3 PDF |
 | `export <inputs...>` | Batch export files or a directory as HTML and/or PDF |
 | `validate <file>` | Validate theme CSS, a slide deck, or a DESIGN.md file |
-| `check-pdf <file.pdf>` | Check paper size, pages, blank pages, and deck chrome |
+| `check-pdf <file.pdf>` | Check paper size, pages, blank pages, deck chrome, and tagged structure (PDF-01…07) |
 | `check-fonts [theme]` | Check whether the fonts required by a theme are installed; omit the theme to check all available themes |
 | `color-systems` | List the 15 built-in color systems |
 | `list` | List generated themes |
@@ -85,6 +85,7 @@ Options: `--out <dir>` writes the reverse CSS files (`themes/<id>.css`, `builtin
 | `-d, --output-dir` | Output directory for batch export |
 | `--format` | Batch: `html`, `pdf`, or a comma list such as `html,pdf`; PDF: `A4`, `Letter`, `A3` |
 | `--keep-fonts` | Keep inlined base64 math fonts (default strips them when the source has no math) |
+| `--tagged` | Produce a tagged (accessible) PDF with `/MarkInfo` + `/StructTreeRoot` (off by default) |
 
 ## `to-slides` options
 
@@ -106,6 +107,7 @@ Options: `--out <dir>` writes the reverse CSS files (`themes/<id>.css`, `builtin
 | `--deck-brand` / `--deck-title` / `--deck-meta` / `--deck-logo` | Deck footer fields |
 | `--no-adapt` | Keep the source unchanged |
 | `--md-only` | Produce the deck Markdown only, skip the PDF |
+| `--tagged` | Produce a tagged (accessible) PDF |
 | `--json` / `--verbose` | One-line JSON result / detail lines |
 
 ## Inspection options
@@ -115,6 +117,7 @@ Options: `--out <dir>` writes the reverse CSS files (`themes/<id>.css`, `builtin
 | `-d, --themes-dir` | Directory used by `list` |
 | `-j, --json` | JSON output for `color-systems` |
 | `-d, --deck` | Paired deck for `check-pdf` page-count and chrome checks |
+| `--tagged` | Require a tagged PDF for `check-pdf`; PDF-07 fails when structure tags are missing |
 | `--json` / `--verbose` | One-line JSON result / detail lines for `validate` and other producing commands |
 
 ## Theme management

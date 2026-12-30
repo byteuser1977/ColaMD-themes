@@ -522,11 +522,12 @@ program
   .option("--deck-logo <path>", "Deck chrome logo path")
   .option("--no-adapt", "Do not adapt page content to the layout contracts")
   .option("--md-only", "Stop after writing the deck markdown (skip the PDF)")
+  .option("--tagged", "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", false)
   .option("--json", "Print a one-line JSON result")
   .option("--verbose", "Print detail lines")
   .action(async (input: string, options: {
     theme?: string; outputDir?: string; deckBrand?: string; deckTitle?: string; deckMeta?: string;
-    deckLogo?: string; adapt?: boolean; mdOnly?: boolean; json?: boolean; verbose?: boolean;
+    deckLogo?: string; adapt?: boolean; mdOnly?: boolean; tagged?: boolean; json?: boolean; verbose?: boolean;
   }) => {
     const out = { json: options.json, verbose: options.verbose };
     if (!existsSync(input)) { console.error(chalk.red(`File not found: ${input}`)); process.exit(1); }
@@ -599,22 +600,25 @@ program
       const theme = await resolveTheme(options.theme);
       task.setText(`Rendering ${pages} pages → 16:9 PDF (${theme.themeName})...`);
       const { renderSlidesPDF } = await import("./renderer.js");
-      const pdfBuffer = await renderSlidesPDF({
-        markdown: slides,
-        themeName: theme.themeName,
-        customCSS: theme.customCSS,
-        title: options.deckTitle || base,
-        slides: true,
-      });
+      const pdfBuffer = await renderSlidesPDF(
+        {
+          markdown: slides,
+          themeName: theme.themeName,
+          customCSS: theme.customCSS,
+          title: options.deckTitle || base,
+          slides: true,
+        },
+        { tagged: options.tagged === true }
+      );
       writeFileSync(pdfPath, pdfBuffer);
 
       const { checkExportedPdf } = await import("./pdf-check.js");
-      const check = await checkExportedPdf(pdfBuffer, { deckMd: slides, slides: true });
+      const check = await checkExportedPdf(pdfBuffer, { deckMd: slides, slides: true, tagged: options.tagged === true });
       const pdfFailed = hasFailures(check.issues);
       task.succeed();
       emit(out, {
         ok: !pdfFailed,
-        summary: `PPT: ${mdPath} + ${pdfPath} · ${check.pageCount} 页 · ${theme.themeName}${pdfFailed ? " · PDF 契约失败" : ""}`,
+        summary: `PPT: ${mdPath} + ${pdfPath} · ${check.pageCount} 页 · ${theme.themeName}${check.tagged ? " · tagged" : ""}${pdfFailed ? " · PDF 契约失败" : ""}`,
         details: [...formatFailures(check.issues), ...formatWarnings(check.issues), ...formatWarnings(deckIssues)],
         data: {
           ok: !pdfFailed,
@@ -623,6 +627,7 @@ program
           pages,
           pdfPages: check.pageCount,
           paper: check.paperSizes.map((s) => `${s.w.toFixed(0)}×${s.h.toFixed(0)}pt`).join(" / "),
+          tagged: check.tagged,
           theme: theme.themeName,
           issues: check.issues.map((i) => ({ rule: i.ruleId, level: i.level, message: i.message })),
         },
@@ -641,12 +646,13 @@ program
 // ── check-pdf ──
 program
   .command("check-pdf")
-  .description("Content-check an exported PDF (paper size, page count, blank pages, deck chrome)")
+  .description("Content-check an exported PDF (paper size, page count, blank pages, deck chrome, tagged structure)")
   .argument("<file>", "Path to exported .pdf")
   .option("-d, --deck <md>", "Companion deck markdown (enables page-count & chrome checks)")
+  .option("--tagged", "Require a tagged (accessible) PDF; PDF-07 fails when structure tags are missing", false)
   .option("--json", "Print a one-line JSON result")
   .option("--verbose", "Print detail lines")
-  .action(async (file: string, options: { deck?: string; json?: boolean; verbose?: boolean }) => {
+  .action(async (file: string, options: { deck?: string; tagged?: boolean; json?: boolean; verbose?: boolean }) => {
     if (!existsSync(file)) { console.error(chalk.red(`File not found: ${file}`)); process.exit(1); }
     // -d 指定了 deck 却不存在：静默跳过 PDF-03/PDF-05 会让「通过」失去意义，直接报错。
     if (options.deck && !existsSync(options.deck)) {
@@ -663,18 +669,19 @@ program
     // 与 export-slides 同源：先剥 frontmatter / BOM，否则带 BOM 的 deck
     // 会让 extractDeckChrome 取不到标题，PDF-05 假阴性。
     const deckMd = options.deck && existsSync(options.deck) ? stripFrontmatter(readFileSync(options.deck, "utf-8")) : undefined;
-    const check = await checkExportedPdf(buffer, { deckMd });
+    const check = await checkExportedPdf(buffer, { deckMd, tagged: options.tagged === true });
     const failed = hasFailures(check.issues);
     const paper = check.paperSizes.map((s) => `${s.w.toFixed(0)}×${s.h.toFixed(0)}pt`).join(" / ") || "?";
     emit({ json: options.json, verbose: options.verbose }, {
       ok: !failed,
-      summary: `${file}: ${failed ? "PDF 内容契约失败" : "PDF-01~06 内容契约通过"} · ${check.pageCount} 页 · ${paper}`,
+      summary: `${file}: ${failed ? "PDF 内容契约失败" : "PDF-01~07 内容契约通过"} · ${check.pageCount} 页 · ${paper}${check.tagged ? " · tagged" : ""}`,
       details: [...formatFailures(check.issues), ...formatWarnings(check.issues)],
       data: {
         ok: !failed,
         file,
         pages: check.pageCount,
         paper,
+        tagged: check.tagged,
         issues: check.issues.map((i) => ({ rule: i.ruleId, level: i.level, message: i.message })),
       },
     });

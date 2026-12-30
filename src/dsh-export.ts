@@ -215,7 +215,7 @@ export async function toPptxSlides(
  * `@page { size: 1920px 1080px }` 经 `preferCSSPageSize` 决定（20×11.25in
  * @96dpi → PDF 1440×810pt），再传 width/height 也只会被忽略。
  */
-async function printPdf(html: string, options: { format?: string }): Promise<Uint8Array> {
+async function printPdf(html: string, options: { format?: string; tagged?: boolean }): Promise<Uint8Array> {
   const puppeteerModule = (await import("puppeteer")) as unknown as {
     default?: { launch: (options?: Record<string, unknown>) => Promise<PuppeteerBrowser> };
     launch?: (options?: Record<string, unknown>) => Promise<PuppeteerBrowser>;
@@ -257,6 +257,7 @@ async function printPdf(html: string, options: { format?: string }): Promise<Uin
       printBackground: true,
       margin: { top: "0", bottom: "0", left: "0", right: "0" },
       preferCSSPageSize: true,
+      ...(options.tagged ? { tagged: true } : {}),
     } as Record<string, unknown>);
     return new Uint8Array(buffer);
   } finally {
@@ -285,9 +286,16 @@ export async function exportDocument(input: {
   title: string;
   /** 文档地址：相对图片路径按它解析（与 ColaMD 应用一致）。 */
   base?: string;
+  /** PDF：产出 tagged/可访问 PDF（/MarkInfo + /StructTreeRoot）。 */
+  tagged?: boolean;
 }): Promise<ExportedFile> {
   const { format, mode, markdown, theme, css, title, base: documentBase } = input;
   const base = safeFilename(title, theme.id);
+  const finishPdf = async (bytes: Uint8Array): Promise<Uint8Array> => {
+    if (input.tagged !== true) return bytes;
+    const { finalizeTaggedPdf } = await import("./tagged-pdf.js");
+    return (await finalizeTaggedPdf(Buffer.from(bytes), { markdown, title })).buffer;
+  };
 
   if (format === "docx") {
     // 与 PDF 一致：注释只在导出时摘掉，屏幕预览仍保留。
@@ -310,12 +318,15 @@ export async function exportDocument(input: {
     const withAssets = await inlineLocalImages(html, documentBase);
     // 纸面在幻灯片文档里由 `@page { size: 1920px 1080px }` 声明，preferCSSPageSize
     // 会用它而不是调用参数，因此这里不再传宽高（旧的 1280×720 一直是死参数）。
-    const bytes = await printPdf(withAssets, {});
-    return { bytes, filename: `${base}.slides.pdf`, contentType: PDF_CONTENT_TYPE };
+    const bytes = await printPdf(withAssets, { tagged: input.tagged === true });
+    return { bytes: await finishPdf(bytes), filename: `${base}.slides.pdf`, contentType: PDF_CONTENT_TYPE };
   }
 
   // 注释（含 `<!-- slide: … -->` 指令）只在导出 PDF 时摘掉；屏幕预览保持原样。
   const html = renderThemePreviewDocument(theme, css, markdown, { title, print: true, stripComments: true });
-  const bytes = await printPdf(await inlineLocalImages(html, documentBase), { format: "A4" });
-  return { bytes, filename: `${base}.pdf`, contentType: PDF_CONTENT_TYPE };
+  const bytes = await printPdf(await inlineLocalImages(html, documentBase), {
+    format: "A4",
+    tagged: input.tagged === true,
+  });
+  return { bytes: await finishPdf(bytes), filename: `${base}.pdf`, contentType: PDF_CONTENT_TYPE };
 }

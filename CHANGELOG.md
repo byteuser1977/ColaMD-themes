@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.32] - 2026-12-30
+
+### Added — Tagged PDF / PDF/UA accessible export
+
+- `--tagged` on `export-pdf`, `export-slides`, `ppt`, batch `export` and `check-pdf`: export a tagged (accessible) PDF carrying `/MarkInfo << /Marked true >>`, `/StructTreeRoot` and semantic structure (heading hierarchy, paragraphs, lists, tables, links). Off by default — untagged exports keep the existing pipeline unchanged (no explicit `tagged` pass and no pdf-lib post-processing).
+- New `src/tagged-pdf.ts`: `inspectPdfStructure()` walks the PDF structure tree; `finalizeTaggedPdf()` uses pdf-lib after Chromium printing to guarantee `/MarkInfo`, `/StructTreeRoot`, `/Lang` (`zh-CN` for CJK content, `en` fallback) and `/ViewerPreferences /DisplayDocTitle`, and injects a fallback structure tree derived from the Markdown source (heading levels / paragraphs / lists / tables / links) when the host Chromium does not emit native tagging.
+- `src/pdf-check.ts`: new PDF-07 rule — structure tags are a MUST when `--tagged` is expected, skipped heading levels (H1 → H3) are a SHOULD; `checkExportedPdf` and `--json` now report `tagged: true/false`.
+- CLI / MCP / DSH passthrough: `export-pdf` / `export-slides` / `ppt` / `export` / `check-pdf` accept `--tagged`; MCP `export_pdf`, `export_slides`, `ppt`, `check_pdf` and `export_document` accept `tagged`; DSH native `export_document` adds an optional `tagged` parameter, `/export <format> --tagged` and the `/export` HTTP payload accept `tagged`.
+- `tests/tagged-pdf.test.mjs`: Markdown structure scanning, untagged detection, fallback tree injection + idempotency, PDF-07 MUST/SHOULD cases, and `--tagged` CLI help exposure; `tests/dsh-tools.test.mjs` asserts the native `export_document` schema exposes `tagged`.
+- README / README_CN, bilingual wiki `Exporting` and `CLI-Reference` pages, bundled skill mirrors, version metadata (`package.json`, `mcp-server/package.json`, both lockfiles) updated for 0.8.32.
+
+### Notes
+
+- Native tagging comes from Chromium's semantic DOM print (`tagged: true`); the pdf-lib fallback tree is a minimal safety net (semantic tags without per-glyph MCIDs). `--tagged` covers structure and PDF metadata only — colour contrast, image alt text and reading order of complex slide layouts still need author review.
+
+### Verified
+
+- `npm run build:all`; `npm test` passes 68 / 68 cases; `npm run check:all` passes.
+
 ## [0.8.31] - 2026-12-28
 
 ### Changed

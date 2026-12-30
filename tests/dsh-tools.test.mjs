@@ -117,6 +117,7 @@ test("apply registers three native tools with stable schemas and no hard inject 
   assert.deepEqual(exportTool.parameters.properties.mode.enum, ["document", "slides"]);
   assert.equal(exportTool.parameters.properties.markdown.type, "string");
   assert.equal(exportTool.parameters.properties.title.type, "string");
+  assert.equal(exportTool.parameters.properties.tagged.type, "boolean");
 
   assert.equal(harness.providers.length, 1);
   assert.ok(harness.routes.length >= 10);

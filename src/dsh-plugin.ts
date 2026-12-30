@@ -656,7 +656,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const body = await readJsonBody(request, RENDER_BODY_LIMIT);
     const payload =
       typeof body === "object" && body !== null
-        ? (body as { markdown?: unknown; theme?: unknown; format?: unknown; mode?: unknown; title?: unknown; base?: unknown })
+        ? (body as { markdown?: unknown; theme?: unknown; format?: unknown; mode?: unknown; title?: unknown; base?: unknown; tagged?: unknown })
         : {};
     if (typeof payload.markdown !== "string") {
       sendJson(response, 400, { ok: false, error: "missing-markdown" });
@@ -688,9 +688,10 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const title =
       typeof payload.title === "string" && payload.title.trim() !== "" ? payload.title.trim() : entry.title;
     const base = typeof payload.base === "string" ? payload.base : undefined;
+    const tagged = format === "pdf" && payload.tagged === true;
     rememberDocument({ markdown: payload.markdown, title, base });
     try {
-      const file = await buildExportDocument({ format, mode, markdown: payload.markdown, theme: entry, css, title, base });
+      const file = await buildExportDocument({ format, mode, markdown: payload.markdown, theme: entry, css, title, base, tagged });
       sendBytes(response, 200, file.contentType, Buffer.from(file.bytes), file.filename);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -875,15 +876,17 @@ async function handleThemeCommand(themesDir: string, rawInput: string): Promise<
 }
 
 async function handleExportCommand(themesDir: string, rawInput: string): Promise<DshCommandResult> {
-  const arg = rawInput.trim().toLowerCase();
+  const tokens = rawInput.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const arg = tokens[0] ?? "";
+  const requestedTagged = tokens.includes("--tagged");
   if (arg === "") {
-    return { kind: "error", text: "用法 / Usage: /export <pdf|docx|pptx|slides>" };
+    return { kind: "error", text: "用法 / Usage: /export <pdf|docx|pptx|slides> [--tagged]" };
   }
   const spec = COMMAND_EXPORT_SPECS[arg];
   if (spec === undefined) {
     return {
       kind: "error",
-      text: `未知导出格式 / Unknown export format: ${arg}. 用法 / Usage: /export <pdf|docx|pptx|slides>`,
+      text: `未知导出格式 / Unknown export format: ${arg}. 用法 / Usage: /export <pdf|docx|pptx|slides> [--tagged]`,
     };
   }
   const doc = latestDocument;
@@ -899,6 +902,7 @@ async function handleExportCommand(themesDir: string, rawInput: string): Promise
     markdown: doc.markdown,
     title: doc.title !== "" ? doc.title : undefined,
     base: doc.base,
+    tagged: requestedTagged && spec.format === "pdf",
     themesDir,
   });
   return result.ok
@@ -921,7 +925,7 @@ function registerCommands(ctx: DshPluginContext): () => void {
     {
       name: "export",
       description: "导出当前文档 / Export the current document",
-      input: { hint: "<pdf|docx|pptx|slides>" },
+      input: { hint: "<pdf|docx|pptx|slides> [--tagged]" },
       handler: ({ rawInput }) => handleExportCommand(themesDir, rawInput),
     },
   ];
@@ -1179,6 +1183,10 @@ function buildNativeToolDefinitions(defineTool: DefineToolFn, themesDir: string)
       },
       markdown: { type: "string", required: true, description: "Markdown source to export." },
       title: { type: "string", description: "Optional document title." },
+      tagged: {
+        type: "boolean",
+        description: "For PDF output: produce a tagged (accessible) PDF with structure tags.",
+      },
     },
     output: {
       schema: {
@@ -1197,12 +1205,13 @@ function buildNativeToolDefinitions(defineTool: DefineToolFn, themesDir: string)
       },
       render: renderMessage,
     },
-    execute: async (args: { format: ExportFormat; mode?: ExportMode; markdown: string; title?: string }) => {
+    execute: async (args: { format: ExportFormat; mode?: ExportMode; markdown: string; title?: string; tagged?: boolean }) => {
       const exported = await exportAgentDocument({
         format: args.format,
         mode: args.mode,
         markdown: args.markdown,
         title: args.title,
+        tagged: args.tagged === true,
         themesDir,
       });
       return {

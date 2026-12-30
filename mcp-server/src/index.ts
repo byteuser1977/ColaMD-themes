@@ -194,6 +194,7 @@ const ToolSchemas = {
     theme: z.string().optional().describe("Theme name (built-in, custom, or CSS file path)"),
     output: z.string().optional().describe("Output PDF file path"),
     format: z.enum(["A4", "Letter", "A3"]).optional().default("A4").describe("Page format"),
+    tagged: z.boolean().optional().default(false).describe("Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot"),
   }),
 
   export_batch: z.object({
@@ -220,6 +221,7 @@ const ToolSchemas = {
     mode: z.enum(["document", "slides"]).optional().describe("Layout mode (default document; pptx defaults to slides)"),
     markdown: z.string().describe("Markdown source to export"),
     title: z.string().optional().describe("Optional document title"),
+    tagged: z.boolean().optional().default(false).describe("PDF only: produce a tagged (accessible) PDF"),
   }),
 
   export_design_md: z.object({
@@ -240,6 +242,7 @@ const ToolSchemas = {
     deckLogo: z.string().optional().describe("Deck chrome logo path"),
     adapt: z.boolean().optional().default(true).describe("Adapt page content to the layout contracts"),
     mdOnly: z.boolean().optional().default(false).describe("Stop after writing the deck markdown"),
+    tagged: z.boolean().optional().default(false).describe("Produce a tagged (accessible) PDF"),
     json: z.boolean().optional().default(true).describe("Return one-line JSON (recommended for agents)"),
   }),
 
@@ -258,12 +261,14 @@ const ToolSchemas = {
     input: z.string().describe("Path to a deck .md file"),
     theme: z.string().optional().describe("Theme name"),
     output: z.string().optional().describe("Output PDF path"),
+    tagged: z.boolean().optional().default(false).describe("Produce a tagged (accessible) PDF"),
     json: z.boolean().optional().default(true).describe("Return one-line JSON"),
   }),
 
   check_pdf: z.object({
     file: z.string().describe("Path to an exported .pdf"),
     deck: z.string().optional().describe("Companion deck markdown (enables page-count & chrome checks)"),
+    tagged: z.boolean().optional().default(false).describe("Require tagged PDF structure (PDF-07 fails when missing)"),
     json: z.boolean().optional().default(true).describe("Return one-line JSON"),
   }),
 
@@ -473,6 +478,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             theme: { type: "string", description: "Theme name (built-in, custom, or CSS file path)" },
             output: { type: "string", description: "Output PDF file path" },
             format: { type: "string", enum: ["A4", "Letter", "A3"], description: "Page format", default: "A4" },
+            tagged: { type: "boolean", description: "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", default: false },
           },
           required: ["input"],
         },
@@ -530,6 +536,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             mode: { type: "string", enum: ["document", "slides"], description: "Layout mode (default document; pptx defaults to slides)" },
             markdown: { type: "string", description: "Markdown source to export" },
             title: { type: "string", description: "Optional document title" },
+            tagged: { type: "boolean", description: "PDF only: produce a tagged (accessible) PDF", default: false },
           },
           required: ["format", "markdown"],
         },
@@ -552,7 +559,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         name: "ppt",
         description:
           "ONE-SHOT: markdown → slide-deck markdown → validated 16:9 PDF. Generates <input>.slides.md, " +
-          "runs the directive/content contract, exports a 1440×810pt PDF and content-checks it (PDF-01~06). " +
+          "runs the directive/content contract, exports a 1440×810pt PDF and content-checks it (PDF-01~07). " +
           "Preferred over chaining to_slides + export_slides + check_pdf. Returns one line of JSON by default.",
         inputSchema: {
           type: "object",
@@ -566,6 +573,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             deckLogo: { type: "string", description: "Deck chrome logo path" },
             adapt: { type: "boolean", description: "Adapt page content to the layout contracts", default: true },
             mdOnly: { type: "boolean", description: "Stop after writing the deck markdown", default: false },
+            tagged: { type: "boolean", description: "Produce a tagged (accessible) PDF", default: false },
             json: { type: "boolean", description: "Return one-line JSON", default: true },
           },
           required: ["input"],
@@ -602,6 +610,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             input: { type: "string", description: "Path to a deck .md file" },
             theme: { type: "string", description: "Theme name" },
             output: { type: "string", description: "Output PDF path" },
+            tagged: { type: "boolean", description: "Produce a tagged (accessible) PDF", default: false },
             json: { type: "boolean", description: "Return one-line JSON", default: true },
           },
           required: ["input"],
@@ -610,13 +619,15 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "check_pdf",
         description:
-          "Content-check an exported PDF: PDF-01~06 (parses, paper size consistency, 16:9 for decks, " +
-          "page count vs deck, blank pages, deck chrome). Pass deck to enable page-count/chrome checks.",
+          "Content-check an exported PDF: PDF-01~07 (parses, paper size consistency, 16:9 for decks, " +
+          "page count vs deck, blank pages, deck chrome, tagged structure). Pass deck to enable page-count/chrome checks; " +
+          "tagged requires /MarkInfo + /StructTreeRoot (PDF-07).",
         inputSchema: {
           type: "object",
           properties: {
             file: { type: "string", description: "Path to an exported .pdf" },
             deck: { type: "string", description: "Companion deck markdown" },
+            tagged: { type: "boolean", description: "Require tagged PDF structure (PDF-07 fails when missing)", default: false },
             json: { type: "boolean", description: "Return one-line JSON", default: true },
           },
           required: ["file"],
@@ -779,6 +790,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.output) cmdArgs.push("-o", parsed.output);
         if (parsed.format) cmdArgs.push("--format", parsed.format);
+        if (parsed.tagged) cmdArgs.push("--tagged");
         result = await runCThemesCommand(cmdArgs);
         break;
       }
@@ -818,6 +830,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           mode: parsed.mode,
           markdown: parsed.markdown,
           title: parsed.title,
+          tagged: parsed.tagged === true,
           themesDir: resolve(PROJECT_ROOT, "themes"),
         });
         result = { stdout: exported.message, stderr: exported.ok ? "" : exported.message, exitCode: exported.ok ? 0 : 1 };
@@ -847,6 +860,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.deckLogo) cmdArgs.push("--deck-logo", parsed.deckLogo);
         if (parsed.adapt === false) cmdArgs.push("--no-adapt");
         if (parsed.mdOnly) cmdArgs.push("--md-only");
+        if (parsed.tagged) cmdArgs.push("--tagged");
         if (parsed.json) cmdArgs.push("--json");
         result = await runCThemesCommand(cmdArgs);
         break;
@@ -871,6 +885,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const cmdArgs = ["export-slides", parsed.input];
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.output) cmdArgs.push("-o", parsed.output);
+        if (parsed.tagged) cmdArgs.push("--tagged");
         if (parsed.json) cmdArgs.push("--json");
         result = await runCThemesCommand(cmdArgs);
         break;
@@ -880,6 +895,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const parsed = ToolSchemas.check_pdf.parse(args);
         const cmdArgs = ["check-pdf", parsed.file];
         if (parsed.deck) cmdArgs.push("-d", parsed.deck);
+        if (parsed.tagged) cmdArgs.push("--tagged");
         if (parsed.json) cmdArgs.push("--json");
         result = await runCThemesCommand(cmdArgs);
         break;

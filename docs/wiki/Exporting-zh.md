@@ -41,7 +41,18 @@ cthemes export-pdf report.md -t dark --format Letter -o report-letter.pdf
 - PDF 由 Puppeteer 的 `page.pdf()` 从导出 HTML 生成。
 - 打印时不要模拟 `screen` 媒体，主题的 `@media print` 规则必须生效。
 
-## 幻灯片 PDF 导出
+## Tagged PDF（可访问性）
+
+```bash
+cthemes export-pdf report.md --tagged -o report-tagged.pdf
+cthemes export-slides report.slides.md --tagged -o report.slides.pdf
+cthemes ppt report.md --tagged
+```
+
+- `--tagged` **默认关闭**；不传时导出管线与旧版完全一致（不执行 pdf-lib 后处理）。
+- Chromium 先打印语义结构树，`src/tagged-pdf.ts` 再用 pdf-lib 保证 `/MarkInfo << /Marked true >>`、`/StructTreeRoot`、`/Lang`（中文内容为 `zh-CN`）与 `/ViewerPreferences /DisplayDocTitle`；宿主 Chromium 不支持 tagged 输出时，按 Markdown 源注入兜底结构树（标题层级、段落、列表、表格、链接）。
+- 用 `check-pdf output.pdf --tagged` 校验（PDF-07）。
+- 限制：`--tagged` 只负责文档结构与 PDF 元数据；颜色对比度、图片替代文本、复杂幻灯片版式的阅读顺序仍需作者复核。原生打标质量取决于 Chromium 对 DOM 语义的映射；pdf-lib 兜底树是最小安全网（只有语义标签、无逐字形 MCID），仅用于缺少原生 tagged 支持的 Chromium。
 
 ```bash
 cthemes export-slides report.slides.md -t elegant -o report.slides.pdf
@@ -50,7 +61,7 @@ cthemes export-slides report.slides.md -t elegant -o report.slides.pdf
 - 需要带 `<!-- deck ... -->` 或 `<!-- slide: ... -->` 的 deck Markdown。
 - 纸面为 **1440×810pt**（16:9），对应 1920×1080 设计空间。
 - 页数等于 deck 页数；溢出由平台缩放。
-- 自动执行 PDF-01…06 检查。
+- 自动执行 PDF-01…07 检查（`--tagged` 附加结构标签）。
 
 若希望一条命令同时生成 deck，请使用 `cthemes ppt report.md`。详见 [幻灯片与 PPT](Slides-and-PPT-zh)。
 
@@ -81,6 +92,7 @@ cthemes export a.md b.md c.md --format pdf -t dark -d output/
 | `-d, --output-dir` | 批量导出的输出目录 |
 | `--format` | 批量：`html`、`pdf`、`html,pdf`；PDF：`A4`、`Letter`、`A3` |
 | `--keep-fonts` | 始终内嵌 base64 数学字体 |
+| `--tagged` | 产出带结构标签的可访问 PDF（`/MarkInfo` + `/StructTreeRoot`） |
 
 ## 数学字体优化
 
@@ -112,7 +124,7 @@ Puppeteer (headless Chromium)
 
 ## PDF 内容检查
 
-`export-pdf` 与 `export-slides` 都会自动执行 PDF-01…06：
+`export-pdf` 与 `export-slides` 都会自动执行 PDF-01…07：
 
 | 规则 | 级别 | 要求 |
 |---|---|---|
@@ -122,13 +134,17 @@ Puppeteer (headless Chromium)
 | PDF-04 | SHOULD | 无空白页 |
 | PDF-05 | SHOULD | deck chrome 标题存在 |
 | PDF-06 | SHOULD | 文本中没有字面 `<!-- deck` |
+| PDF-07 | MUST* / SHOULD | 期望 `--tagged` 时结构标签（`/MarkInfo`、`/StructTreeRoot`）必须存在；标题层级跳级（H1 → H3）为 SHOULD |
 
 单独检查已有 PDF：
 
 ```bash
 cthemes check-pdf output.pdf
 cthemes check-pdf output.pdf -d deck.md
+cthemes check-pdf output.pdf --tagged
 ```
+
+`check-pdf --json` 会在页数与纸型之外输出 `tagged: true/false`。
 
 ## 安全与性能
 

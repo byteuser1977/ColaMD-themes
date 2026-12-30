@@ -177,9 +177,10 @@ function registerExportPDF(program: Command): void {
     .option("-o, --output <path>", "Output PDF file path")
     .option("--format <size>", "Page format: A4, Letter, A3", "A4")
     .option("--keep-fonts", "Keep inlined base64 math fonts (default strips them when the source has no math)", false)
+    .option("--tagged", "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", false)
     .option("--json", "Print a one-line JSON result")
     .option("--verbose", "Print detail lines")
-    .action(async (input: string, options: { theme?: string; output?: string; format?: string; keepFonts?: boolean; json?: boolean; verbose?: boolean }) => {
+    .action(async (input: string, options: { theme?: string; output?: string; format?: string; keepFonts?: boolean; tagged?: boolean; json?: boolean; verbose?: boolean }) => {
       try {
         // Resolve paths using shared utilities
         const inputPath = resolveInputPath(input);
@@ -213,7 +214,7 @@ function registerExportPDF(program: Command): void {
               title,
               optimize: !options.keepFonts,
             },
-            { format: options.format as any }
+            { format: options.format as any, tagged: options.tagged === true }
           );
 
           writeFileSync(outputPath, pdfBuffer);
@@ -224,13 +225,13 @@ function registerExportPDF(program: Command): void {
           // 否则 PDF-02（16:9）与 PDF-03（页数=deck 页数）必然失败。
           const { checkExportedPdf } = await import("./pdf-check.js");
           const isDeck = /<!--\s*(?:deck|slide[\s:])/.test(md);
-          const check = await checkExportedPdf(pdfBuffer, {});
+          const check = await checkExportedPdf(pdfBuffer, { tagged: options.tagged === true });
           const pdfFailed = hasFailures(check.issues);
           const paper = check.paperSizes.map((s) => `${s.w.toFixed(0)}×${s.h.toFixed(0)}pt`).join(" / ") || "?";
           task.succeed();
           emit(options, {
             ok: !pdfFailed,
-            summary: `Exported: ${outputPath} · ${check.pageCount} 页 · ${paper}${isDeck ? " · 含 deck 指令（16:9 幻灯片请用 export-slides）" : ""}${pdfFailed ? " · PDF 契约失败" : ""}`,
+            summary: `Exported: ${outputPath} · ${check.pageCount} 页 · ${paper}${check.tagged ? " · tagged" : ""}${isDeck ? " · 含 deck 指令（16:9 幻灯片请用 export-slides）" : ""}${pdfFailed ? " · PDF 契约失败" : ""}`,
             details: [...formatFailures(check.issues), ...formatWarnings(check.issues)],
             data: {
               ok: !pdfFailed,
@@ -238,6 +239,7 @@ function registerExportPDF(program: Command): void {
               theme: theme.themeName,
               pages: check.pageCount,
               paper,
+              tagged: check.tagged,
               issues: check.issues.map((i) => ({ rule: i.ruleId, level: i.level, message: i.message })),
             },
             exitCode: pdfFailed ? 1 : 0,
@@ -269,9 +271,10 @@ function registerExportSlides(program: Command): void {
     .argument("<input>", "Path to a deck .md file (with <!-- deck ... --> or <!-- slide: ... -->)")
     .option("-t, --theme <name>", "Theme name (built-in, custom, or CSS file path)")
     .option("-o, --output <path>", "Output PDF file path (default: <input>.slides.pdf)")
+    .option("--tagged", "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", false)
     .option("--json", "Print a one-line JSON result")
     .option("--verbose", "Print detail lines")
-    .action(async (input: string, options: { theme?: string; output?: string; json?: boolean; verbose?: boolean }) => {
+    .action(async (input: string, options: { theme?: string; output?: string; tagged?: boolean; json?: boolean; verbose?: boolean }) => {
       try {
         const inputPath = resolveInputPath(input);
         const md = readFileSync(inputPath, "utf-8");
@@ -315,23 +318,26 @@ function registerExportSlides(program: Command): void {
         const task = startTask(`Rendering ${title} → 16:9 PDF (${theme.themeName})...`, options);
         try {
           const { renderSlidesPDF } = await import("./renderer.js");
-          const pdfBuffer = await renderSlidesPDF({
-            markdown: deckMd,
-            themeName: theme.themeName,
-            customCSS: theme.customCSS,
-            title,
-            slides: true,
-          });
+          const pdfBuffer = await renderSlidesPDF(
+            {
+              markdown: deckMd,
+              themeName: theme.themeName,
+              customCSS: theme.customCSS,
+              title,
+              slides: true,
+            },
+            { tagged: options.tagged === true }
+          );
           writeFileSync(outputPath, pdfBuffer);
 
           const { checkExportedPdf } = await import("./pdf-check.js");
-          const check = await checkExportedPdf(pdfBuffer, { deckMd, slides: true });
+          const check = await checkExportedPdf(pdfBuffer, { deckMd, slides: true, tagged: options.tagged === true });
           const pdfFailed = hasFailures(check.issues);
           const paper = check.paperSizes.map((s) => `${s.w.toFixed(0)}×${s.h.toFixed(0)}pt`).join(" / ") || "?";
           task.succeed();
           emit(options, {
             ok: !pdfFailed,
-            summary: `Exported: ${outputPath} · ${check.pageCount} 页 · ${paper} · slide deck${pdfFailed ? " · PDF 契约失败" : ""}`,
+            summary: `Exported: ${outputPath} · ${check.pageCount} 页 · ${paper} · slide deck${check.tagged ? " · tagged" : ""}${pdfFailed ? " · PDF 契约失败" : ""}`,
             details: [...formatFailures(check.issues), ...formatWarnings(check.issues)],
             data: {
               ok: !pdfFailed,
@@ -339,6 +345,7 @@ function registerExportSlides(program: Command): void {
               theme: theme.themeName,
               pages: check.pageCount,
               paper,
+              tagged: check.tagged,
               issues: check.issues.map((i) => ({ rule: i.ruleId, level: i.level, message: i.message })),
             },
             exitCode: pdfFailed ? 1 : 0,
@@ -372,7 +379,8 @@ function registerExport(program: Command): void {
     .option("-t, --theme <name>", "Theme name")
     .option("-d, --output-dir <dir>", "Output directory", ".")
     .option("--keep-fonts", "Keep inlined base64 math fonts (default strips them when a source has no math)", false)
-    .action(async (inputs: string[], options: { format?: string; theme?: string; outputDir?: string; keepFonts?: boolean }) => {
+    .option("--tagged", "Produce tagged (accessible) PDFs (/MarkInfo + /StructTreeRoot)", false)
+    .action(async (inputs: string[], options: { format?: string; theme?: string; outputDir?: string; keepFonts?: boolean; tagged?: boolean }) => {
       try {
         // Resolve glob inputs (shell usually expands, but handle edge cases)
         const files: string[] = [];
@@ -451,7 +459,7 @@ function registerExport(program: Command): void {
 
               for (const f of fmtList) {
                 if (f === "pdf") {
-                  const pdfBuffer = await renderer.exportPDF(input);
+                  const pdfBuffer = await renderer.exportPDF(input, { tagged: options.tagged === true });
                   writeFileSync(join(outDir, `${name}.pdf`), pdfBuffer);
                 } else {
                   const result = await renderer.render(input);

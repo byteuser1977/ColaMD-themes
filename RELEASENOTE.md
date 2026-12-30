@@ -1,6 +1,27 @@
 # Release Notes
 
 
+## Version 0.8.32 (2026-12-30) — Tagged PDF / PDF/UA Accessible Export
+
+### Added
+- `--tagged` on `export-pdf`, `export-slides`, `ppt`, batch `export` and `check-pdf`: emit a tagged (accessible) PDF with `/MarkInfo << /Marked true >>`, `/StructTreeRoot` and semantic structure (headings, paragraphs, lists, tables, links). Off by default; untagged exports stay on the existing pipeline.
+- `src/tagged-pdf.ts`: `inspectPdfStructure()` walks the structure tree; `finalizeTaggedPdf()` normalizes `/MarkInfo`, `/StructTreeRoot`, `/Lang` (`zh-CN` for CJK content) and `/ViewerPreferences /DisplayDocTitle` with pdf-lib, and injects a Markdown-derived fallback structure tree when the host Chromium does not emit native tagging.
+- `src/pdf-check.ts`: new PDF-07 rule (structure tags MUST when `--tagged` is expected; heading-level skips H1 → H3 are SHOULD). `check-pdf --json` now includes `tagged: true/false`.
+- CLI / MCP / DSH passthrough: `--tagged` on CLI export commands; `tagged` on MCP `export_pdf` / `export_slides` / `ppt` / `check_pdf` / `export_document`; optional `tagged` parameter on DSH native `export_document`, `/export <format> --tagged`, and the `/export` HTTP payload.
+- Tests: `tests/tagged-pdf.test.mjs` covers structure scanning, fallback injection and idempotency, PDF-07 MUST/SHOULD, and CLI flag exposure; `tests/dsh-tools.test.mjs` asserts the `tagged` schema field.
+- README / README_CN, bilingual wiki `Exporting` and `CLI-Reference` pages, skill mirrors, and version metadata updated for 0.8.32.
+
+### Notes
+- Native tagging relies on Chromium's semantic DOM print; the pdf-lib fallback tree is a minimal safety net without per-glyph MCIDs. `--tagged` covers structure and metadata only — colour contrast, image alt text and complex slide reading order still need author review.
+
+### Verified
+- `npm run build:all`; `npm test` passes 68 / 68 cases; `npm run check:all` passes.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.32
+```
+
 ## Version 0.8.31 (2026-12-28) — DSH 0.3.0-rc.1 Host Window
 
 ### Changed

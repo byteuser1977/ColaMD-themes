@@ -173,6 +173,13 @@ export interface PDFExportOptions {
   printBackground?: boolean;
   /** Page margins */
   margin?: { top?: string; right?: string; bottom?: string; left?: string };
+  /**
+   * Produce a tagged (accessible / PDF/UA-oriented) PDF: Chromium prints its
+   * semantic structure tree, then pdf-lib normalizes /MarkInfo, /Lang,
+   * /ViewerPreferences and injects a fallback tree when tagging is absent.
+   * Off by default — untagged exports stay byte-for-byte on the legacy path.
+   */
+  tagged?: boolean;
 }
 
 // ── File resolution ──
@@ -587,9 +594,15 @@ export class ColamdRenderer {
         format: options.format ?? "A4",
         printBackground: options.printBackground ?? true,
         margin: options.margin ?? { top: "15mm", right: "15mm", bottom: "15mm", left: "15mm" },
+        ...(options.tagged ? { tagged: true } : {}),
       });
 
-      return Buffer.from(pdfBuffer);
+      let result: Buffer = Buffer.from(pdfBuffer);
+      if (options.tagged) {
+        const { finalizeTaggedPdf } = await import("./tagged-pdf.js");
+        result = (await finalizeTaggedPdf(result, { markdown: input.markdown, title: input.title })).buffer;
+      }
+      return result;
     } finally {
       // 批量导出复用同一个浏览器：页面不关会一直累积渲染进程与内存。
       await pdfPage.close().catch(() => {});
@@ -615,17 +628,17 @@ export class ColamdRenderer {
    * (`body.slides-printing .slide-foot-num`), so chunked sheets keep correct
    * chrome; the `<!-- deck -->` block is re-attached to every chunk.
    */
-  async exportSlidesPDF(input: RenderInput): Promise<Buffer> {
+  async exportSlidesPDF(input: RenderInput, options: { tagged?: boolean } = {}): Promise<Buffer> {
     const { countDeckPages, exportDeckChunks } = await import("./slides-markdown.js");
     const deckPageCount = countDeckPages(input.markdown);
-    const single = await this.exportSlidesPDFOnce(input);
+    const single = await this.exportSlidesPDFOnce(input, options);
     if (single.domPages >= deckPageCount || deckPageCount <= SLIDES_FALLBACK_CHUNK_PAGES) {
       return single.buffer;
     }
     const chunks = exportDeckChunks(input.markdown, SLIDES_FALLBACK_CHUNK_PAGES);
     const buffers: Buffer[] = [];
     for (const chunk of chunks) {
-      buffers.push((await this.exportSlidesPDFOnce({ ...input, markdown: chunk })).buffer);
+      buffers.push((await this.exportSlidesPDFOnce({ ...input, markdown: chunk }, options)).buffer);
     }
     const { PDFDocument } = await import("pdf-lib");
     const merged = await PDFDocument.create();
@@ -636,11 +649,20 @@ export class ColamdRenderer {
     }
     // useObjectStreams: false — keep object headers uncompressed so the raw
     // /MediaBox scan in check-pdf can verify the merged paper size (PDF-02).
-    return Buffer.from(await merged.save({ useObjectStreams: false }));
+    let result: Buffer = Buffer.from(await merged.save({ useObjectStreams: false }));
+    if (options.tagged) {
+      // 合并后的新 PDFDocument 不带原 chunk 的 /StructTreeRoot，重灌一次兜底结构树。
+      const { finalizeTaggedPdf } = await import("./tagged-pdf.js");
+      result = (await finalizeTaggedPdf(result, { markdown: input.markdown, title: input.title })).buffer;
+    }
+    return result;
   }
 
   /** Render one deck (or deck chunk) on a single print-layout pass. */
-  private async exportSlidesPDFOnce(input: RenderInput): Promise<{ buffer: Buffer; domPages: number }> {
+  private async exportSlidesPDFOnce(
+    input: RenderInput,
+    options: { tagged?: boolean } = {}
+  ): Promise<{ buffer: Buffer; domPages: number }> {
     const page = await this.prepare(input, { keepSlideTokens: true });
 
     const missingApi = await page.evaluate(
@@ -769,8 +791,14 @@ export class ColamdRenderer {
         printBackground: true,
         preferCSSPageSize: true,
         margin: { top: "0", right: "0", bottom: "0", left: "0" },
+        ...(options.tagged ? { tagged: true } : {}),
       });
-      return { buffer: Buffer.from(pdfBuffer), domPages };
+      let result: Buffer = Buffer.from(pdfBuffer);
+      if (options.tagged) {
+        const { finalizeTaggedPdf } = await import("./tagged-pdf.js");
+        result = (await finalizeTaggedPdf(result, { markdown: input.markdown, title: input.title })).buffer;
+      }
+      return { buffer: result, domPages };
     } finally {
       await this.clearSlidePrintOverrides();
       await page
@@ -838,10 +866,13 @@ export async function renderPDF(
 /**
  * One-shot slide-deck PDF export: init → 16:9 sheets → PDF → close.
  */
-export async function renderSlidesPDF(input: RenderInput): Promise<Buffer> {
+export async function renderSlidesPDF(
+  input: RenderInput,
+  options: { tagged?: boolean } = {}
+): Promise<Buffer> {
   const renderer = new ColamdRenderer();
   try {
-    return await renderer.exportSlidesPDF({ ...input, slides: true });
+    return await renderer.exportSlidesPDF({ ...input, slides: true }, options);
   } finally {
     await renderer.close();
   }

@@ -162,6 +162,8 @@ export async function buildExportDocument(input: {
   css: string;
   title: string;
   base?: string;
+  /** PDF：产出 tagged/可访问 PDF。 */
+  tagged?: boolean;
 }): Promise<ExportedFile> {
   const markdown = input.format === "pdf" ? await preRenderMermaidBlocks(input.markdown) : input.markdown;
   return exportDocument({
@@ -172,6 +174,7 @@ export async function buildExportDocument(input: {
     css: input.css,
     title: input.title,
     base: input.base,
+    tagged: input.tagged,
   });
 }
 
@@ -183,6 +186,8 @@ export interface ExportAgentDocumentInput {
   /** Explicit theme override; omitted uses the persisted selection. */
   themeId?: string;
   base?: string;
+  /** PDF：产出 tagged/可访问 PDF。 */
+  tagged?: boolean;
   themesDir: string;
   /** Defaults to `~/.colamd-themes/exports/`. */
   outputDir?: string;
@@ -260,6 +265,7 @@ export async function exportAgentDocument(
       css,
       title,
       base: input.base,
+      tagged: input.tagged,
     });
     const dir = input.outputDir !== undefined ? path.resolve(input.outputDir) : exportDir();
     await mkdir(dir, { recursive: true });
