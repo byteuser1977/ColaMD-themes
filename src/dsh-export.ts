@@ -128,7 +128,15 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
       }
       out.push({ kind: "table", header, rows, aligns: block.aligns, ...(hasImage ? { headerImages, rowImages } : {}) });
     } else if (block.kind === "list") {
-      out.push({ kind: "list", ordered: block.ordered, items: block.items.map((item) => item.text) });
+      // 任务列表：勾选态随条目透传（buildDocx 以 ☑/☐ 前缀保留）。
+      const checked = block.items.map((item) => (item.task === null ? null : item.task === true));
+      const hasTask = checked.some((mark) => mark !== null);
+      out.push({
+        kind: "list",
+        ordered: block.ordered,
+        items: block.items.map((item) => item.text),
+        ...(hasTask ? { checked } : {}),
+      });
     }
   }
   return out;

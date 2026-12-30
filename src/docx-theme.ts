@@ -69,7 +69,6 @@ export interface DocxPadding {
 }
 
 export interface DocxTableTheme {
-  borderColor: string;
   borderTop?: DocxBorder;
   borderBottom?: DocxBorder;
   borderLeft?: DocxBorder;
@@ -80,6 +79,9 @@ export interface DocxTableTheme {
   cell: DocxParagraphStyle;
   cellFill?: string;
   cellBorderBottom?: DocxBorder;
+  /** 单元格竖向边框（td border-left/right，来自 `border` 简写）；网格类主题据此恢复 insideV。 */
+  cellBorderLeft?: DocxBorder;
+  cellBorderRight?: DocxBorder;
   headerPadding: DocxPadding;
   cellPadding: DocxPadding;
   evenRowFill?: string;
@@ -118,6 +120,8 @@ export interface DocxTheme {
 export interface DocxTextRun {
   text: string;
   run: DocxRunStyle;
+  /** 链接目标（来自 `<a href>`）；非 undefined 时由 dsh-office 生成 w:hyperlink。 */
+  href?: string;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1241,7 +1245,6 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
     codeBlock,
     quote,
     table: {
-      borderColor: tableBorderColor,
       borderTop: borderOf(tableBag, "top", tableColor),
       borderBottom: borderOf(tableBag, "bottom", tableColor),
       borderLeft: borderOf(tableBag, "left", tableColor),
@@ -1252,6 +1255,8 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
       cell: tableCell,
       cellFill: resolveColor(tdBag["background-color"], pageBg),
       cellBorderBottom: borderOf(tdBag, "bottom", tdColor),
+      cellBorderLeft: borderOf(tdBag, "left", tdColor),
+      cellBorderRight: borderOf(tdBag, "right", tdColor),
       headerPadding: paddingOf(thBag, thFontPx),
       cellPadding: paddingOf(tdBag, tdFontPx),
       evenRowFill,
@@ -1350,13 +1355,14 @@ function applyInlineTag(tag: string, style: DocxRunStyle, theme: DocxTheme): Doc
 export function inlineRuns(text: string, base: DocxRunStyle, theme: DocxTheme): DocxTextRun[] {
   const html = renderInline(text);
   const out: DocxTextRun[] = [];
-  const stack: Array<{ tag: string; style: DocxRunStyle }> = [];
+  const stack: Array<{ tag: string; style: DocxRunStyle; href: string | undefined }> = [];
   let current = base;
+  let currentHref: string | undefined;
   const pushText = (raw: string): void => {
     if (raw === "") return;
     const decoded = decodeHtmlEntities(raw);
     if (decoded === "") return;
-    out.push({ text: decoded, run: current });
+    out.push(currentHref === undefined ? { text: decoded, run: current } : { text: decoded, run: current, href: currentHref });
   };
   const tagRe = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
   let last = 0;
@@ -1371,6 +1377,7 @@ export function inlineRuns(text: string, base: DocxRunStyle, theme: DocxTheme): 
       for (let i = stack.length - 1; i >= 0; i -= 1) {
         if (stack[i]!.tag === tag) {
           current = stack[i]!.style;
+          currentHref = stack[i]!.href;
           stack.length = i;
           break;
         }
@@ -1378,18 +1385,28 @@ export function inlineRuns(text: string, base: DocxRunStyle, theme: DocxTheme): 
       continue;
     }
     if (tag === "br") {
-      out.push({ text: "\n", run: current });
+      out.push(currentHref === undefined ? { text: "\n", run: current } : { text: "\n", run: current, href: currentHref });
       continue;
     }
     if (tag === "img") {
       const alt = attrValue(attrs, "alt");
-      if (alt !== undefined && alt !== "") out.push({ text: decodeHtmlEntities(alt), run: current });
+      if (alt !== undefined && alt !== "") {
+        out.push(
+          currentHref === undefined
+            ? { text: decodeHtmlEntities(alt), run: current }
+            : { text: decodeHtmlEntities(alt), run: current, href: currentHref }
+        );
+      }
       continue;
     }
     const styled = applyInlineTag(tag, current, theme);
     if (styled !== undefined) {
-      stack.push({ tag, style: current });
+      stack.push({ tag, style: current, href: currentHref });
       current = styled;
+      if (tag === "a") {
+        const href = attrValue(attrs, "href");
+        currentHref = href === undefined || href === "" ? undefined : decodeHtmlEntities(href);
+      }
     }
   }
   pushText(html.slice(last));
