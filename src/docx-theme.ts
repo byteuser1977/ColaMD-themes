@@ -178,8 +178,11 @@ const GENERIC_FAMILIES = new Set([
   "blinkmacsystemfont",
 ]);
 
+// 只认真正的 CJK 字族名：早先的 sc/tc 裸子串会把 Chakra Petch / PinkScript
+// 这类拉丁字族误判成中文字体；区域后缀按整词匹配（SC / TC / JP / KR / GB），
+// 同时覆盖常见中文/日韩字体名。
 const CJK_FONT_RE =
-  /(sc|tc|jp|kr|cjk|song|宋|hei|黑|kai|楷|ming|pingfang|hiragino|yahei|雅黑|simsun|simhei|noto (sans|serif) (sc|cjk)|source han|lxgw|wenkai|yozai|sarasa|klee|fangsong|stkaiti|stsong|stheiti|microsoft jheng|weibei|wawati|lisu|youyuan|hannotate|hanzipen|xingkai|stxinwei|noto serif|noto sans)/i;
+  /(?:\b(?:sc|tc|hk|jp|kr|cjk|gb)\b|simsun|nsimsun|simhei|simkai|fangsong|kaiti|yahei|dengxian|jhenghei|mingliu|pmingliu|youyuan|stkaiti|stsong|stheiti|stxihei|stfangsong|songti|heiti|pingfang|hiragino|yuanti|weibei|wawati|lantinghei|hannotate|hanzipen|xingkai|baoli|libian|source[- ]han|noto (?:sans|serif) (?:sc|tc|hk|jp|kr|cjk)|noto sans mono cjk|lxgw|wenkai|yozai|sarasa|klee|fandol|wenquanyi|alimama|fangyuan|zcool|harmonyos|mi sans|oppo ?sans|vivo ?sans|smiley sans|meiryo|yu gothic|ms gothic|malgun|batang|gulim|dotum|宋|黑|楷|仿宋|雅黑|等线|华文|方正|思源|站酷)/i;
 
 const BORDER_STYLE_WORDS = new Set([
   "solid",
@@ -458,15 +461,27 @@ function resolveColor(input: string | undefined, pageBg: string): string | undef
 
 function parseFontStack(value: string | undefined, fallback: DocxFont): DocxFont {
   if (value === undefined) return fallback;
-  const families = splitTopLevel(value, ",")
-    .map((family) => family.trim().replace(/^["']|["']$/g, ""))
-    .filter((family) => family !== "");
-  const concrete = families.filter((family) => {
+  const concrete: string[] = [];
+  for (const raw of splitTopLevel(value, ",")) {
+    const trimmed = raw.trim();
+    if (trimmed === "") continue;
+    const quoted = /^["'].*["']$/.test(trimmed);
+    const family = trimmed.replace(/^["']|["']$/g, "").trim();
+    if (family === "") continue;
     const lower = family.toLowerCase();
-    return !GENERIC_FAMILIES.has(lower) && !lower.startsWith("-") && !lower.startsWith("ui-");
-  });
-  const ascii = concrete[0] ?? fallback.ascii;
-  const eastAsia = concrete.find((family) => CJK_FONT_RE.test(family)) ?? concrete[0] ?? fallback.eastAsia;
+    // 系统伪字族（-apple-system / ui-* / BlinkMacSystemFont）任何平台都不是
+    // 可写入 DOCX 的具体字体；普通 generic 关键字只在未加引号时才跳过——
+    // 带引号的 "Fangsong" / "FangSong" 是 Windows 仿宋字体名，不是 generic。
+    if (lower.startsWith("-") || lower.startsWith("ui-") || lower === "blinkmacsystemfont") continue;
+    if (!quoted && GENERIC_FAMILIES.has(lower)) continue;
+    concrete.push(family);
+  }
+  const isCjk = (family: string): boolean => CJK_FONT_RE.test(family);
+  // Word 把拉丁字符交给 w:ascii、中日韩字符交给 w:eastAsia：两槽分别取字族
+  // 栈里第一个拉丁字体与第一个 CJK 字体，避免 CJK 排首位时英文也被写进中文
+  // 字体，也避免 NOTO SERIF SC 之类回退体被误选中文字体槽。
+  const ascii = concrete.find((family) => !isCjk(family)) ?? concrete[0] ?? fallback.ascii;
+  const eastAsia = concrete.find(isCjk) ?? concrete[0] ?? fallback.eastAsia;
   return { ascii, eastAsia };
 }
 

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildDocx } from "../dist/dsh-office.js";
 import { resolveDocxTheme, defaultDocxTheme, inlineRuns } from "../dist/docx-theme.js";
 
@@ -172,3 +173,40 @@ test("inlineRuns maps bold/code/link to themed runs with href", () => {
   assert.ok(codeRun, "code run exists");
   assert.equal(codeRun.run.font.ascii, theme.inline.code.font.ascii);
 });
+
+// ── 字体槽映射：w:ascii（拉丁）与 w:eastAsia（中文）分别取主题字族栈 ──
+
+function themeCss(name) {
+  return readFileSync(new URL(`../themes/${name}.css`, import.meta.url), "utf8");
+}
+
+test("DOCX maps Latin and CJK font slots separately (meeting-minutes)", () => {
+  const theme = resolveDocxTheme(themeCss("meeting-minutes"));
+  assert.equal(theme.font.ascii, "Inter");
+  assert.equal(theme.font.eastAsia, "Fangsong");
+  assert.equal(theme.paragraph.run.font.ascii, "Inter");
+  assert.equal(theme.paragraph.run.font.eastAsia, "Fangsong");
+  assert.equal(theme.headings[1].run.font.ascii, "Heiti TC");
+  assert.equal(theme.headings[1].run.font.eastAsia, "Heiti TC");
+  const xml = docxOf(
+    [
+      { kind: "heading", level: 1, text: "标题 title" },
+      { kind: "paragraph", text: "正文 body" },
+    ],
+    theme
+  ).get("word/document.xml");
+  assert.ok(xml.includes('<w:rFonts w:ascii="Inter" w:hAnsi="Inter" w:eastAsia="Fangsong" w:cs="Inter"/>'));
+  assert.ok(
+    xml.includes('<w:rFonts w:ascii="Heiti TC" w:hAnsi="Heiti TC" w:eastAsia="Heiti TC" w:cs="Heiti TC"/>')
+  );
+});
+
+test("CJK font detection ignores Latin names containing sc/tc substrings", () => {
+  const orbit = resolveDocxTheme(themeCss("8-bit-orbit"));
+  assert.equal(orbit.font.ascii, "Chakra Petch");
+  assert.equal(orbit.font.eastAsia, "Noto Sans SC");
+  const pink = resolveDocxTheme(themeCss("pink-script-dark"));
+  assert.equal(pink.font.ascii, "Inter");
+  assert.equal(pink.font.eastAsia, "Noto Sans SC");
+});
+
