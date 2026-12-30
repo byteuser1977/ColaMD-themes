@@ -210,3 +210,16 @@ test("CJK font detection ignores Latin names containing sc/tc substrings", () =>
   assert.equal(pink.font.eastAsia, "Noto Sans SC");
 });
 
+test("A4 page margins use 20mm left/right and 15mm top/bottom", () => {
+  const theme = defaultDocxTheme();
+  assert.deepEqual(theme.page, { topTwips: 850, rightTwips: 1134, bottomTwips: 850, leftTwips: 1134 });
+  assert.equal(theme.contentWidthTwips, 9638);
+  const xml = docxOf([{ kind: "paragraph", text: "hi" }], theme).get("word/document.xml");
+  assert.ok(xml.includes('<w:pgSz w:w="11906" w:h="16838"/>'));
+  assert.ok(
+    xml.includes(
+      '<w:pgMar w:top="850" w:right="1134" w:bottom="850" w:left="1134" w:header="720" w:footer="720" w:gutter="0"/>'
+    )
+  );
+});
+

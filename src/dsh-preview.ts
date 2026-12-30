@@ -1723,7 +1723,7 @@ const DOCUMENT_PRINT_CSS = `
 html, body { margin: 0 !important; padding: 0 !important; background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 .colamd-document {
   max-width: none !important;
-  padding: 15mm 14mm !important;
+  padding: 15mm 20mm !important;
   background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff)));
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;

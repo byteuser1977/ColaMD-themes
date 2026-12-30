@@ -593,7 +593,9 @@ export class ColamdRenderer {
       const pdfBuffer = await pdfPage.pdf({
         format: options.format ?? "A4",
         printBackground: options.printBackground ?? true,
-        margin: options.margin ?? { top: "15mm", right: "15mm", bottom: "15mm", left: "15mm" },
+        // 文档 PDF 左右总留白对齐 A4 页边距 20mm：平台 colamd.css 的
+        // .colamd-document 自带左右 24px（6.35mm）内边距，因此纸面再留 13.65mm。
+        margin: options.margin ?? { top: "15mm", right: "13.65mm", bottom: "15mm", left: "13.65mm" },
         ...(options.tagged ? { tagged: true } : {}),
       });
 

@@ -267,7 +267,7 @@ npm run build:skills -- dsh
   - 文稿模式：**文档 PDF（A4）** 与 **Word（.docx）**
   - **图片嵌入** — Word 与 PPTX 会把 Markdown 图片段落、裸 `<img>` HTML 块和表格单元格里的图片写进包内（本地相对路径、`../`、`<…>`、远程 URL、`data:` 均可，PNG / JPEG / GIF）：Word 生成 `word/media/*` 与 `wp:inline`，表格图片按列宽缩放；PPTX 生成 `ppt/media/*` 与 `p:pic`，纯图页占满正文区、图文页图片在上文字在下。读取失败或 SVG 等不支持格式降级为 `[alt]` / `[image]`
   - PPTX 由零依赖 OOXML 构造器写成显式文本框（kicker、accent 标题、正文、要点、可选代码框）与图片，可继续编辑，但只是**尽力还原**——PowerPoint 的文本框位置固定、不随页面缩放，`--slide-*` 令牌、分栏与 hairline 不会 1:1 重现，要「与页面一模一样」请用幻灯片 PDF。`format=pptx` 只在 `mode=slides` 下接受（文稿模式返回 400 `bad-format`）
-  - PDF 由宿主侧 puppeteer 打印（切 print 媒体 + 等 `document.fonts.ready` + 页面零边距、逐页克隆 `15mm 14mm` 内边距、`--page-bg` 铺满整页）
+  - PDF 由宿主侧 puppeteer 打印（切 print 媒体 + 等 `document.fonts.ready` + 页面零边距、逐页克隆 `15mm 20mm` 内边距、`--page-bg` 铺满整页）
 - **全屏演示** — 「全屏」胶囊（以及预览页签上的独立按钮）打开真正的独立窗口，不在侧边栏里挤。Electron 外壳只放行指向 `http://127.0.0.1|localhost` 的弹窗，因此演示页由宿主渲染并用一次性地址交付。幻灯片支持 `←/→`、空格翻页，`Home`/`End` 跳页，`F` 切全屏，左右半屏点击也能翻页；文稿模式是居中的 920px 单栏
 - **斜杠命令（v0.8.29+）** — 宿主暴露 `ctx.commands` 时，插件注册 `/theme` 与 `/export`：
   - `/theme <id>` 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（`id — title`，标记当前项）；未知 id、缺参数等返回中英双语可读错误。

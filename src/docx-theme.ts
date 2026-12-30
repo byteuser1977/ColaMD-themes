@@ -1250,8 +1250,10 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
     pageBackground: pageBg === "FFFFFF" ? undefined : pageBg,
     font: baseFont,
     fontSize: Math.max(12, Math.round(baseFontPx * 1.5)),
-    page: { topTwips: 850, rightTwips: 794, bottomTwips: 850, leftTwips: 794 },
-    contentWidthTwips: 10318,
+    // A4 页边距：上下 15mm（850 twips），左右 20mm（1134 twips）；
+    // 版心宽 = A4 宽 11906 twips - 2×1134 = 9638 twips（约 170mm）。
+    page: { topTwips: 850, rightTwips: 1134, bottomTwips: 850, leftTwips: 1134 },
+    contentWidthTwips: 9638,
     headings,
     paragraph,
     listItem,
