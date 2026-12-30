@@ -10,6 +10,7 @@ import type { MdBlock, Slide } from "./dsh-preview.js";
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
 import { buildDocx, buildPptx } from "./dsh-office.js";
 import type { DocBlock, OfficeImage, OfficeMeta } from "./dsh-office.js";
+import { resolveDocxTheme } from "./docx-theme.js";
 import { inlineLocalImages, loadImageAsset, parseImageMarkdown } from "./dsh-assets.js";
 
 /** 支持的导出格式。 */
@@ -68,11 +69,14 @@ function cellImageSrc(cell: string): { src: string; alt: string } | null {
 export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Promise<DocBlock[]> {
   const out: DocBlock[] = [];
   for (const block of blocks) {
-    if (block.kind === "heading") out.push({ kind: "heading", level: block.level, text: plainInline(block.text) });
+    // 行内 Markdown 保留原样：DOCX 侧用与 PDF 相同的 renderInline 解析成
+    // 带样式 run（粗体/斜体/删除线/高亮/行内代码/链接）；此前 plainInline
+    // 会把这些标记提前剥掉，导出的 Word 全是纯文本。
+    if (block.kind === "heading") out.push({ kind: "heading", level: block.level, text: block.text });
     else if (block.kind === "paragraph") {
       const image = parseImageMarkdown(block.text);
       if (image === null) {
-        out.push({ kind: "paragraph", text: plainInline(block.text) });
+        out.push({ kind: "paragraph", text: block.text });
       } else {
         const asset = await loadImageAsset(image.src, base);
         out.push(asset === undefined ? { kind: "paragraph", text: imageFallback(image.alt) } : { kind: "image", ...asset, alt: image.alt });
@@ -84,7 +88,7 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
         if (asset !== undefined) out.push({ kind: "image", ...asset, alt: "" });
       }
     } else if (block.kind === "code") out.push({ kind: "code", text: block.text, lang: block.lang });
-    else if (block.kind === "quote") out.push({ kind: "quote", text: plainInline(block.text) });
+    else if (block.kind === "quote") out.push({ kind: "quote", text: block.text });
     else if (block.kind === "divider") out.push({ kind: "divider" });
     else if (block.kind === "table") {
       let hasImage = false;
@@ -93,7 +97,7 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
       for (const cell of block.header) {
         const image = cellImageSrc(cell);
         if (image === null) {
-          header.push(plainInline(cell));
+          header.push(cell);
           headerImages.push(undefined);
           continue;
         }
@@ -110,7 +114,7 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
         for (const cell of row) {
           const image = cellImageSrc(cell);
           if (image === null) {
-            texts.push(plainInline(cell));
+            texts.push(cell);
             cellImages.push(undefined);
             continue;
           }
@@ -122,9 +126,17 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
         rows.push(texts);
         rowImages.push(cellImages);
       }
-      out.push({ kind: "table", header, rows, ...(hasImage ? { headerImages, rowImages } : {}) });
+      out.push({ kind: "table", header, rows, aligns: block.aligns, ...(hasImage ? { headerImages, rowImages } : {}) });
     } else if (block.kind === "list") {
-      out.push({ kind: "list", ordered: block.ordered, items: block.items.map((item) => plainInline(item.text)) });
+      // 任务列表：勾选态随条目透传（buildDocx 以 ☑/☐ 前缀保留）。
+      const checked = block.items.map((item) => (item.task === null ? null : item.task === true));
+      const hasTask = checked.some((mark) => mark !== null);
+      out.push({
+        kind: "list",
+        ordered: block.ordered,
+        items: block.items.map((item) => item.text),
+        ...(hasTask ? { checked } : {}),
+      });
     }
   }
   return out;
@@ -280,7 +292,8 @@ export async function exportDocument(input: {
   if (format === "docx") {
     // 与 PDF 一致：注释只在导出时摘掉，屏幕预览仍保留。
     const blocks = await toDocBlocks(parseBlocks(markdown, { stripComments: true }), documentBase);
-    const bytes = buildDocx({ blocks, meta: officeMeta(theme, title) });
+    // 样式与 PDF 同源：把主题 CSS（外加 BASE_CSS）按浏览器层叠解析成 DocxTheme。
+    const bytes = buildDocx({ blocks, meta: officeMeta(theme, title), theme: resolveDocxTheme(css) });
     return { bytes, filename: `${base}.docx`, contentType: DOCX_CONTENT_TYPE };
   }
 

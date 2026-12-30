@@ -1,25 +1,38 @@
 /**
  * 最小 OOXML 生成器 —— 纯同步、零依赖，产出真正的 `.docx` / `.pptx`。
  *
- * 两个 builder 都只做「够用」的那一层：WordprocessingML 里给出 Normal /
- * Heading1-4 / Quote / Code / ListParagraph 与编号定义，PresentationML 里
- * 给出 master + 单个 blank layout + theme，每页用显式文本框排标题、正文与
- * 代码块。包体通过 `zipStore` 以 STORE 方式写出，字节可复现。
+ * 两个 builder 都只做「够用」的那一层：WordprocessingML 按 `docx-theme.ts`
+ * 从主题 CSS 解析出的 DocxTheme 逐段写显式属性（字体/字号/颜色/行距/段距/
+ * 缩进/边框/底纹与 PDF 同源），PresentationML 给出 master + 单个 blank
+ * layout + theme，每页用显式文本框排标题、正文与代码块。包体通过 `zipStore`
+ * 以 STORE 方式写出，字节可复现。
  *
  * 单位备忘：Word 用 twip（1/20 磅），DrawingML 用 EMU（914400 = 1 英寸），
  * 字号一律写半磅（`w:sz`）或百分之一磅（`a:rPr@sz`）。
  */
 
 import { zipStore } from "./dsh-zip.js";
+import {
+  defaultDocxTheme,
+  inlineRuns,
+  type DocxAlign,
+  type DocxBorder,
+  type DocxFont,
+  type DocxPadding,
+  type DocxParagraphStyle,
+  type DocxRunStyle,
+  type DocxTextRun,
+  type DocxTheme,
+} from "./docx-theme.js";
 
 /** 文档块模型：docx 与将来的其它导出器共用。 */
 export type DocBlock =
   | { kind: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
   | { kind: "paragraph"; text: string }
-  | { kind: "list"; ordered: boolean; items: string[] }
+  | { kind: "list"; ordered: boolean; items: string[]; checked?: (boolean | null)[] }
   | { kind: "code"; text: string; lang?: string }
   | { kind: "quote"; text: string }
-  | { kind: "table"; header: string[]; rows: string[][]; headerImages?: (OfficeImage | undefined)[]; rowImages?: (OfficeImage | undefined)[][] }
+  | { kind: "table"; header: string[]; rows: string[][]; aligns?: string[]; headerImages?: (OfficeImage | undefined)[]; rowImages?: (OfficeImage | undefined)[][] }
   | { kind: "divider" }
   | ({ kind: "image"; alt?: string } & OfficeImage);
 
@@ -50,8 +63,6 @@ const FIXED_DATE = new Date(Date.UTC(2024, 0, 1));
 const DEFAULT_ACCENT = "B0401F";
 const DEFAULT_FONT_BODY = "Calibri";
 const DEFAULT_FONT_MONO = "Consolas";
-/** A4 去掉左右各 1440 twip 页边距后的正文宽度。 */
-const CONTENT_WIDTH_TWIPS = 9026;
 
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -100,22 +111,119 @@ function pack(files: ReadonlyArray<readonly [string, string | Uint8Array]>): Uin
 // docx
 // ---------------------------------------------------------------------------
 
-/** 一个 Word 文本 run；`inner` 里可以放 `w:br` 实现段内换行。 */
-function wRun(text: string, rPr = ""): string {
-  return `<w:r>${rPr === "" ? "" : `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+function wParagraph(inner: string, pPr = ""): string {
+  return `<w:p>${pPr === "" ? "" : `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
 }
 
-/** 按换行拆成多个 run，行间用 `w:br`（必须是 run 的子元素）。 */
-function wLines(text: string, rPr = ""): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line, i) => `<w:r>${rPr === "" ? "" : `<w:rPr>${rPr}</w:rPr>`}${i > 0 ? "<w:br/>" : ""}<w:t xml:space="preserve">${esc(line)}</w:t></w:r>`)
+/** run 属性（rPr）：按 OOXML 序列顺序输出字体/字形/颜色/字号等。 */
+function rPrXml(run: DocxRunStyle): string {
+  const parts = [wFonts(run.font)];
+  if (run.bold) parts.push("<w:b/><w:bCs/>");
+  if (run.italic) parts.push("<w:i/><w:iCs/>");
+  if (run.strike) parts.push("<w:strike/>");
+  parts.push(`<w:color w:val="${run.color}"/>`);
+  if (run.spacingTwips !== undefined && run.spacingTwips !== 0) {
+    parts.push(`<w:spacing w:val="${run.spacingTwips}"/>`);
+  }
+  parts.push(`<w:sz w:val="${run.size}"/><w:szCs w:val="${run.size}"/>`);
+  if (run.underline) parts.push('<w:u w:val="single"/>');
+  if (run.shading !== undefined) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${run.shading}"/>`);
+  if (run.vertAlign !== undefined) parts.push(`<w:vertAlign w:val="${run.vertAlign}"/>`);
+  return parts.join("");
+}
+
+/** 一个 run：文本里的换行拆成 run 内的 `w:br`（必须是 run 的子元素）。 */
+function runXml(text: string, run: DocxRunStyle): string {
+  const segments = text.replace(/\r\n?/g, "\n").split("\n");
+  const inner = segments
+    .map((line, i) => `${i > 0 ? "<w:br/>" : ""}<w:t xml:space="preserve">${esc(line)}</w:t>`)
+    .join("");
+  return `<w:r><w:rPr>${rPrXml(run)}</w:rPr>${inner}</w:r>`;
+}
+
+function runsXml(runs: readonly DocxTextRun[], links?: LinkRegistry): string {
+  return runs
+    .map((item) => {
+      const rid = links !== undefined && item.href !== undefined ? links.ridOf(item.href) : undefined;
+      const run = runXml(item.text, item.run);
+      return rid === undefined ? run : `<w:hyperlink r:id="${rid}">${run}</w:hyperlink>`;
+    })
     .join("");
 }
 
-function wParagraph(inner: string, pPr = ""): string {
-  return `<w:p>${pPr === "" ? "" : `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
+/** 超链接关系注册表：同一 href 复用同一 rId，编号从 startIndex 起不与图片冲突。 */
+interface LinkRegistry {
+  ridOf(href: string): string;
+  entries(): ReadonlyArray<readonly [string, string]>;
+}
+
+function createLinkRegistry(startIndex: number): LinkRegistry {
+  const rids = new Map<string, string>();
+  let next = startIndex;
+  return {
+    ridOf(href: string): string {
+      const existing = rids.get(href);
+      if (existing !== undefined) return existing;
+      const rid = `rId${next}`;
+      next += 1;
+      rids.set(href, rid);
+      return rid;
+    },
+    entries(): ReadonlyArray<readonly [string, string]> {
+      return [...rids.entries()];
+    },
+  };
+}
+
+interface PPrExtras {
+  pStyle?: string;
+  numPr?: string;
+  keepNext?: boolean;
+  keepLines?: boolean;
+  outlineLvl?: number;
+  /** 覆盖默认缩进（列表悬挂缩进用），值为已拼好的 `w:ind` 属性串。 */
+  ind?: string;
+}
+
+/** 段落属性（pPr）：按 OOXML 序列顺序输出边框/底纹/间距/缩进/对齐。 */
+function pPrXml(style: DocxParagraphStyle, extras: PPrExtras = {}): string {
+  const parts: string[] = [];
+  if (extras.pStyle !== undefined) parts.push(`<w:pStyle w:val="${extras.pStyle}"/>`);
+  if (extras.keepNext === true) parts.push("<w:keepNext/>");
+  if (extras.keepLines === true) parts.push("<w:keepLines/>");
+  if (extras.numPr !== undefined) parts.push(extras.numPr);
+  const borders = style.borders;
+  if (borders !== undefined) {
+    const edge = (name: "top" | "left" | "bottom" | "right", border: DocxBorder | undefined): string =>
+      border === undefined
+        ? ""
+        : `<w:${name} w:val="single" w:sz="${border.size}" w:space="${border.space ?? 0}" w:color="${border.color}"/>`;
+    const xml =
+      edge("top", borders.top) +
+      edge("left", borders.left) +
+      edge("bottom", borders.bottom) +
+      edge("right", borders.right);
+    if (xml !== "") parts.push(`<w:pBdr>${xml}</w:pBdr>`);
+  }
+  if (style.background !== undefined) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${style.background}"/>`);
+  const line = Math.max(20, Math.round(style.lineHeight * 240));
+  parts.push(
+    `<w:spacing w:before="${style.spaceBeforeTwips}" w:after="${style.spaceAfterTwips}" w:line="${line}" w:lineRule="auto"/>`
+  );
+  if (extras.ind !== undefined) {
+    parts.push(`<w:ind ${extras.ind}/>`);
+  } else if (style.firstLineIndentTwips < 0) {
+    parts.push(
+      `<w:ind w:left="${style.leftIndentTwips}" w:right="${style.rightIndentTwips}" w:hanging="${-style.firstLineIndentTwips}"/>`
+    );
+  } else {
+    parts.push(
+      `<w:ind w:left="${style.leftIndentTwips}" w:right="${style.rightIndentTwips}" w:firstLine="${style.firstLineIndentTwips}"/>`
+    );
+  }
+  parts.push(`<w:jc w:val="${style.align}"/>`);
+  if (extras.outlineLvl !== undefined) parts.push(`<w:outlineLvl w:val="${extras.outlineLvl}"/>`);
+  return parts.join("");
 }
 
 interface DocxImageRef {
@@ -156,109 +264,182 @@ function docxImageParagraph(ref: DocxImageRef): string {
   );
 }
 
-const wFonts = (name: string): string =>
-  `<w:rFonts w:ascii="${esc(name)}" w:hAnsi="${esc(name)}" w:eastAsia="${esc(name)}" w:cs="${esc(name)}"/>`;
+const wFonts = (font: DocxFont): string =>
+  `<w:rFonts w:ascii="${esc(font.ascii)}" w:hAnsi="${esc(font.ascii)}" w:eastAsia="${esc(font.eastAsia)}" w:cs="${esc(font.ascii)}"/>`;
 
-/** Heading1-4 样式；level 5/6 复用 Heading4。 */
-function headingStyle(level: 1 | 2 | 3 | 4, accent: string | undefined, bodyFont: string): string {
-  const sizes = { 1: 40, 2: 32, 3: 28, 4: 24 } as const;
-  const before = { 1: 360, 2: 280, 3: 240, 4: 200 } as const;
-  const after = { 1: 160, 2: 120, 3: 100, 4: 80 } as const;
-  const color = accent === undefined ? "" : `<w:color w:val="${accent}"/>`;
-  return `<w:style w:type="paragraph" w:styleId="Heading${level}"><w:name w:val="heading ${level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${before[level]}" w:after="${after[level]}"/><w:outlineLvl w:val="${level - 1}"/></w:pPr><w:rPr>${wFonts(bodyFont)}<w:b/><w:bCs/>${color}<w:sz w:val="${sizes[level]}"/><w:szCs w:val="${sizes[level]}"/></w:rPr></w:style>`;
+/** Heading1-6 样式：字号/颜色/行距/段距/缩进/对齐全部来自主题解析结果。 */
+function headingStyleXml(level: 1 | 2 | 3 | 4 | 5 | 6, theme: DocxTheme): string {
+  const style = theme.headings[level];
+  const pPr = pPrXml(style, { keepNext: true, keepLines: true, outlineLvl: level - 1 });
+  return `<w:style w:type="paragraph" w:styleId="Heading${level}"><w:name w:val="heading ${level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr>${pPr}</w:pPr><w:rPr>${rPrXml(style.run)}</w:rPr></w:style>`;
 }
 
-/** 9 级编号定义：bullet（numId 1）与 decimal（numId 2）。 */
-function numberingXml(): string {
+/** 9 级编号定义：bullet（numId 1）与 decimal（numId 2），标记颜色随主题。 */
+function numberingXml(markerColor?: string): string {
   const levels = (ordered: boolean): string =>
     Array.from({ length: 9 }, (_, lvl) => {
       const indent = 720 + lvl * 360;
       const fmt = ordered ? "decimal" : "bullet";
       const text = ordered ? `%${lvl + 1}.` : "•";
       const suff = ordered ? '<w:suff w:val="space"/>' : "";
-      return `<w:lvl w:ilvl="${lvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${suff}<w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${indent}" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:hint="default"/></w:rPr></w:lvl>`;
+      const color = markerColor === undefined ? "" : `<w:color w:val="${markerColor}"/>`;
+      return `<w:lvl w:ilvl="${lvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${suff}<w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${indent}" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:hint="default"/>${color}</w:rPr></w:lvl>`;
     }).join("");
   return `${XML_DECL}<w:numbering xmlns:w="${W_NS}"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>${levels(false)}</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>${levels(true)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`;
 }
 
-function docxStyles(meta: OfficeMeta): string {
-  const bodyFont = font(meta.fontBody, DEFAULT_FONT_BODY);
-  const monoFont = font(meta.fontMono, DEFAULT_FONT_MONO);
-  const accent = meta.accent === undefined ? undefined : hex(meta.accent, DEFAULT_ACCENT);
-  const quoteEdge = accent ?? "BFBFBF";
-  return `${XML_DECL}<w:styles xmlns:w="${W_NS}"><w:docDefaults><w:rPrDefault><w:rPr>${wFonts(bodyFont)}<w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="160" w:line="320" w:lineRule="auto"/></w:pPr><w:rPr>${wFonts(bodyFont)}<w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:style>${headingStyle(1, accent, bodyFont)}${headingStyle(2, accent, bodyFont)}${headingStyle(3, accent, bodyFont)}${headingStyle(4, accent, bodyFont)}<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="${quoteEdge}"/></w:pBdr><w:spacing w:before="80" w:after="160"/><w:ind w:left="360" w:right="180"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val="595959"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F5F3EF"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="120" w:right="120"/></w:pPr><w:rPr>${wFonts(monoFont)}<w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="0" w:after="80"/><w:ind w:left="720" w:hanging="360"/></w:pPr></w:style></w:styles>`;
+function docxStyles(theme: DocxTheme): string {
+  const normalRPr = rPrXml(theme.paragraph.run);
+  const normalLine = Math.max(20, Math.round(theme.paragraph.lineHeight * 240));
+  const normalSpacing = `<w:spacing w:before="0" w:after="${theme.paragraph.spaceAfterTwips}" w:line="${normalLine}" w:lineRule="auto"/>`;
+  const headings = ([1, 2, 3, 4, 5, 6] as const).map((level) => headingStyleXml(level, theme)).join("");
+  return `${XML_DECL}<w:styles xmlns:w="${W_NS}"><w:docDefaults><w:rPrDefault><w:rPr>${normalRPr}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${normalSpacing}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr>${normalSpacing}</w:pPr><w:rPr>${normalRPr}</w:rPr></w:style>${headings}</w:styles>`;
 }
 
-/** 单元格宽度按列数均分；表头行重复、加粗、浅灰底。 */
+/** 表格：列宽按正文宽度均分；边框/底纹/内边距/对齐/斑马纹全部来自主题。 */
 function tableXml(
-  header: readonly string[],
-  rows: readonly string[][],
+  block: Extract<DocBlock, { kind: "table" }>,
+  theme: DocxTheme,
+  links: LinkRegistry,
   headerImages: readonly (DocxImageRef | undefined)[] = [],
   rowImages: readonly (readonly (DocxImageRef | undefined)[])[] = []
 ): string {
-  let cols = header.length;
-  for (const row of rows) cols = Math.max(cols, row.length);
+  const t = theme.table;
+  let cols = block.header.length;
+  for (const row of block.rows) cols = Math.max(cols, row.length);
   if (cols === 0) return "";
-  const width = Math.floor(CONTENT_WIDTH_TWIPS / cols);
+  const width = Math.floor(theme.contentWidthTwips / cols);
   const grid = `<w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(cols)}</w:tblGrid>`;
-  const cell = (text: string, isHeader: boolean, image: DocxImageRef | undefined): string => {
-    const inner = image !== undefined
-      ? docxImageParagraph(image)
-      : wParagraph(wRun(text, isHeader ? "<w:b/><w:bCs/>" : ""), '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>');
-    return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${isHeader ? '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>' : ""}</w:tcPr>${inner}</w:tc>`;
+  const edge = (
+    name: "top" | "left" | "bottom" | "right" | "insideH" | "insideV",
+    border: DocxBorder | undefined
+  ): string =>
+    border === undefined
+      ? `<w:${name} w:val="none" w:sz="0" w:space="0" w:color="auto"/>`
+      : `<w:${name} w:val="single" w:sz="${border.size}" w:space="${border.space ?? 0}" w:color="${border.color}"/>`;
+  // 竖线取 td 的左右边框（网格类主题的 `td { border: … }` 简写会展开到四边）；
+  // 横线风格主题（BASE_CSS 只有 td border-bottom）取不到 → 竖线保持 none。
+  const vertical = t.cellBorderLeft ?? t.cellBorderRight;
+  const tblBorders =
+    `<w:tblBorders>${edge("top", t.borderTop)}${edge("left", t.borderLeft ?? vertical)}${edge("bottom", t.borderBottom)}` +
+    `${edge("right", t.borderRight ?? vertical)}${edge("insideH", t.cellBorderBottom)}${edge("insideV", vertical)}</w:tblBorders>`;
+  const tblPr =
+    `<w:tblPr><w:tblW w:w="0" w:type="auto"/>${tblBorders}` +
+    `<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
+  const paddingXml = (pad: DocxPadding): string =>
+    `<w:tcMar><w:top w:w="${pad.top}" w:type="dxa"/><w:left w:w="${pad.left}" w:type="dxa"/>` +
+    `<w:bottom w:w="${pad.bottom}" w:type="dxa"/><w:right w:w="${pad.right}" w:type="dxa"/></w:tcMar>`;
+  const alignOf = (column: number, fallback: DocxAlign): DocxAlign => {
+    const raw = block.aligns?.[column];
+    return raw === "center" || raw === "right" || raw === "left" ? raw : fallback;
   };
-  const row = (cells: readonly string[], isHeader: boolean, images: readonly (DocxImageRef | undefined)[]): string =>
-    `<w:tr>${isHeader ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${cells.map((text, i) => cell(text, isHeader, images[i])).join("")}</w:tr>`;
-  const headerRow = header.length === 0 ? "" : row(header, true, headerImages);
-  const bodyRows = rows
+  const cell = (
+    text: string,
+    column: number,
+    isHeader: boolean,
+    image: DocxImageRef | undefined,
+    even: boolean
+  ): string => {
+    const style = isHeader ? t.header : t.cell;
+    const fill = isHeader ? t.headerFill : even && t.evenRowFill !== undefined ? t.evenRowFill : t.cellFill;
+    // CT_TcPr 顺序：tcW → tcBorders → shd → tcMar → vAlign。
+    const tcPrParts = [`<w:tcW w:w="${width}" w:type="dxa"/>`];
+    if (isHeader && t.headerBorderBottom !== undefined) {
+      const hb = t.headerBorderBottom;
+      tcPrParts.push(
+        `<w:tcBorders><w:bottom w:val="single" w:sz="${hb.size}" w:space="${hb.space ?? 0}" w:color="${hb.color}"/></w:tcBorders>`
+      );
+    }
+    if (fill !== undefined) tcPrParts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`);
+    tcPrParts.push(paddingXml(isHeader ? t.headerPadding : t.cellPadding));
+    tcPrParts.push(`<w:vAlign w:val="${style.verticalAlign ?? "top"}"/>`);
+    const inner =
+      image !== undefined
+        ? docxImageParagraph(image)
+        : wParagraph(
+            runsXml(inlineRuns(text, style.run, theme), links),
+            pPrXml({ ...style, align: alignOf(column, style.align) })
+          );
+    return `<w:tc><w:tcPr>${tcPrParts.join("")}</w:tcPr>${inner}</w:tc>`;
+  };
+  const row = (
+    cells: readonly string[],
+    isHeader: boolean,
+    images: readonly (DocxImageRef | undefined)[],
+    even: boolean
+  ): string =>
+    `<w:tr>${isHeader ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${cells
+      .map((text, i) => cell(text, i, isHeader, images[i], even))
+      .join("")}</w:tr>`;
+  const headerRow = block.header.length === 0 ? "" : row(block.header, true, headerImages, false);
+  const bodyRows = block.rows
     .map((cells, rowIndex) => {
       const padded = Array.from({ length: cols }, (_, i) => cells[i] ?? "");
-      return row(padded, false, rowImages[rowIndex] ?? []);
+      return row(padded, false, rowImages[rowIndex] ?? [], rowIndex % 2 === 1);
     })
     .join("");
-  return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:left w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:right w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/></w:tblBorders><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>${grid}${headerRow}${bodyRows}</w:tbl>`;
+  return `<w:tbl>${tblPr}${grid}${headerRow}${bodyRows}</w:tbl>`;
 }
 
 function docxDocument(
   blocks: readonly DocBlock[],
   images: ReadonlyMap<DocBlock, DocxImageRef>,
-  tables: ReadonlyMap<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>
-): string {
+  tables: ReadonlyMap<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>,
+  theme: DocxTheme,
+  /** 超链接关系的起始 rId 编号（排在 styles/numbering/settings/图片之后）。 */
+  linkStartIndex: number
+): { xml: string; links: LinkRegistry } {
+  const links = createLinkRegistry(linkStartIndex);
   const body: string[] = [];
   let lastWasTable = false;
   for (const block of blocks) {
     if (block.kind !== "table") lastWasTable = false;
     switch (block.kind) {
       case "heading": {
-        const level = Math.min(block.level, 4);
-        body.push(wParagraph(wLines(block.text), `<w:pStyle w:val="Heading${level}"/>`));
+        const level = Math.min(Math.max(block.level, 1), 6) as 1 | 2 | 3 | 4 | 5 | 6;
+        const style = theme.headings[level];
+        const runs = inlineRuns(block.text, style.run, theme);
+        body.push(
+          wParagraph(
+            runsXml(runs, links),
+            pPrXml(style, { pStyle: `Heading${level}`, keepNext: true, keepLines: true, outlineLvl: level - 1 })
+          )
+        );
         break;
       }
       case "paragraph": {
         if (block.text.trim() === "") break;
-        body.push(wParagraph(wLines(block.text)));
+        body.push(wParagraph(runsXml(inlineRuns(block.text, theme.paragraph.run, theme), links), pPrXml(theme.paragraph)));
         break;
       }
       case "list": {
         const numId = block.ordered ? 2 : 1;
-        for (const item of block.items) {
+        const hanging = Math.min(360, Math.max(120, Math.round(theme.listIndentTwips / 2)));
+        for (const [index, item] of block.items.entries()) {
           if (item.trim() === "") continue;
-          body.push(wParagraph(wLines(item), `<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr>`));
+          const numPr = `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr>`;
+          const ind = `w:left="${theme.listIndentTwips}" w:hanging="${hanging}"`;
+          // 任务列表：勾选态以 ☑/☐ 前缀保留（PDF 侧是真实复选框）。
+          const check = block.checked?.[index];
+          const text = check === true ? `☑ ${item}` : check === false ? `☐ ${item}` : item;
+          body.push(
+            wParagraph(runsXml(inlineRuns(text, theme.listItem.run, theme), links), pPrXml(theme.listItem, { numPr, ind }))
+          );
         }
         break;
       }
       case "code": {
-        body.push(wParagraph(wLines(block.text), '<w:pStyle w:val="Code"/>'));
+        body.push(wParagraph(runXml(block.text, theme.codeBlock.run), pPrXml(theme.codeBlock)));
         break;
       }
       case "quote": {
         if (block.text.trim() === "") break;
-        body.push(wParagraph(wLines(block.text), '<w:pStyle w:val="Quote"/>'));
+        body.push(wParagraph(runsXml(inlineRuns(block.text, theme.quote.run, theme), links), pPrXml(theme.quote)));
         break;
       }
       case "table": {
         const refs = tables.get(block);
-        const table = tableXml(block.header, block.rows, refs?.header, refs?.rows);
+        const table = tableXml(block, theme, links, refs?.header, refs?.rows);
         if (table !== "") {
           body.push(table);
           lastWasTable = true;
@@ -266,20 +447,34 @@ function docxDocument(
         break;
       }
       case "divider": {
-        body.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="BFBFBF"/></w:pBdr><w:spacing w:before="120" w:after="120"/></w:pPr></w:p>');
+        const d = theme.divider;
+        body.push(
+          `<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="${d.size}" w:space="1" w:color="${d.color}"/></w:pBdr>` +
+            `<w:spacing w:before="${d.beforeTwips}" w:after="${d.afterTwips}" w:line="240" w:lineRule="auto"/></w:pPr></w:p>`
+        );
         break;
       }
       case "image": {
         const ref = images.get(block);
         if (ref !== undefined) body.push(docxImageParagraph(ref));
-        else body.push(wParagraph(wLines(block.alt !== undefined && block.alt !== "" ? `[${block.alt}]` : "[image]")));
+        else {
+          const text = block.alt !== undefined && block.alt !== "" ? `[${block.alt}]` : "[image]";
+          body.push(wParagraph(runXml(text, theme.paragraph.run), pPrXml(theme.paragraph)));
+        }
         break;
       }
     }
   }
   if (lastWasTable) body.push("<w:p/>"); // Word 不希望 body 直接以表格收尾
-  const sectPr = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:space="720"/><w:docGrid w:linePitch="312"/></w:sectPr>';
-  return `${XML_DECL}<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${A_NS}" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body.join("")}${sectPr}</w:body></w:document>`;
+  const background =
+    theme.pageBackground === undefined ? "" : `<w:background w:color="${theme.pageBackground}"/>`;
+  const sectPr =
+    `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>` +
+    `<w:pgMar w:top="${theme.page.topTwips}" w:right="${theme.page.rightTwips}" w:bottom="${theme.page.bottomTwips}" w:left="${theme.page.leftTwips}" w:header="720" w:footer="720" w:gutter="0"/>` +
+    `<w:cols w:space="720"/><w:docGrid w:linePitch="312"/></w:sectPr>`;
+  // ECMA-376 CT_Document：w:background 是 w:document 的子元素，位于 w:body 之前。
+  const xml = `${XML_DECL}<w:document xmlns:w="${W_NS}" xmlns:r="${R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${A_NS}" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">${background}<w:body>${body.join("")}${sectPr}</w:body></w:document>`;
+  return { xml, links };
 }
 
 function coreXml(title: string): string {
@@ -294,13 +489,15 @@ function appXml(kind: "docx" | "pptx", slides = 0): string {
 /**
  * 生成一份 Word 文档。
  *
- * 标题样式为内置 Heading1-4，`level` 5/6 复用 Heading4；列表依赖
- * numbering.xml 里的 numId 1（圆点）与 2（十进制）；表格使用内联边框，
- * 不依赖 TableGrid 样式。
+ * 样式来自 `docx-theme.ts` 解析出的 DocxTheme（与 PDF 同源：主题 CSS +
+ * BASE_CSS 的层叠结果）；Heading1-6 保留内置样式名供导航窗格/目录使用，
+ * 列表依赖 numbering.xml 里的 numId 1（圆点）与 2（十进制），表格边框与
+ * 底纹内联在 tblPr/tcPr，不依赖 TableGrid 样式。
  */
-export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta }): Uint8Array {
+export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?: DocxTheme }): Uint8Array {
   const meta = input.meta ?? {};
   const title = meta.title ?? "ColaMD Document";
+  const theme = input.theme ?? defaultDocxTheme();
 
   const refs = new Map<DocBlock, DocxImageRef>();
   const tableRefs = new Map<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>();
@@ -311,7 +508,7 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta }): Uin
   const addImage = (image: OfficeImage, maxWidth: number): DocxImageRef => {
     seq += 1;
     const target = `media/image${seq}.${image.ext}`;
-    const rid = `rId${seq + 2}`; // rId1 styles / rId2 numbering
+    const rid = `rId${seq + 3}`; // rId1 styles / rId2 numbering / rId3 settings
     const { cx, cy } = imageExtent(image.width, image.height, maxWidth);
     const ref = { rid, target, name: `image${seq}.${image.ext}`, id: seq, cx, cy };
     media.push([`word/${target}`, image.data]);
@@ -324,8 +521,9 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta }): Uin
       refs.set(block, addImage(block, 6_000_000));
     } else if (block.kind === "table" && (block.headerImages !== undefined || block.rowImages !== undefined)) {
       const cols = Math.max(block.header.length, ...block.rows.map((row) => row.length), 1);
-      // 单元格左右内边距各 108 twips，图片按均分列宽再留出这部分。
-      const maxWidth = Math.max(450_000, Math.floor((CONTENT_WIDTH_TWIPS / cols) * 635) - 137_160);
+      // 图片按均分列宽再扣掉主题给出的单元格左右内边距（1 twip = 635 EMU）。
+      const padEmu = (theme.table.cellPadding.left + theme.table.cellPadding.right) * 635;
+      const maxWidth = Math.max(450_000, Math.floor((theme.contentWidthTwips / cols) * 635) - padEmu);
       tableRefs.set(block, {
         header: (block.headerImages ?? []).map((image) => (image === undefined ? undefined : addImage(image, maxWidth))),
         rows: (block.rowImages ?? []).map((row) => row.map((image) => (image === undefined ? undefined : addImage(image, maxWidth)))),
@@ -334,18 +532,29 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta }): Uin
   }
   const imageDefaults = [...mimeByExt].map(([ext, mime]) => `<Default Extension="${ext}" ContentType="${mime}"/>`).join("");
 
-  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
+  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
   const rootRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
-  const documentRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${imageRels.join("")}</Relationships>`;
+  const doc = docxDocument(input.blocks, refs, tableRefs, theme, seq + 4);
+  // 行内链接的关系注册：Target 是外部 URL，必须带 TargetMode="External"。
+  const linkRels = doc.links
+    .entries()
+    .map(
+      ([href, rid]) =>
+        `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${esc(href)}" TargetMode="External"/>`
+    )
+    .join("");
+  const documentRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>${imageRels.join("")}${linkRels}</Relationships>`;
   return pack([
     ["[Content_Types].xml", contentTypes],
     ["_rels/.rels", rootRels],
     ["docProps/core.xml", coreXml(title)],
     ["docProps/app.xml", appXml("docx")],
-    ["word/document.xml", docxDocument(input.blocks, refs, tableRefs)],
+    ["word/document.xml", doc.xml],
     ["word/_rels/document.xml.rels", documentRels],
-    ["word/styles.xml", docxStyles(meta)],
-    ["word/numbering.xml", numberingXml()],
+    ["word/styles.xml", docxStyles(theme)],
+    ["word/numbering.xml", numberingXml(theme.listMarkerColor)],
+    // displayBackgroundShape：深色主题的 w:background 才会在 Word 里显示。
+    ["word/settings.xml", `${XML_DECL}<w:settings xmlns:w="${W_NS}"><w:displayBackgroundShape/></w:settings>`],
     ...media,
   ]);
 }

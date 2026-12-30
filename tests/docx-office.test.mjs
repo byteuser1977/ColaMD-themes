@@ -1,0 +1,174 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildDocx } from "../dist/dsh-office.js";
+import { resolveDocxTheme, defaultDocxTheme, inlineRuns } from "../dist/docx-theme.js";
+
+/** 读取 STORE zip 的条目（zipStore 不压缩、无 data descriptor，可直接扫本地文件头）。 */
+function zipEntries(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const entries = new Map();
+  let at = 0;
+  while (at + 30 <= bytes.length && view.getUint32(at, true) === 0x04034b50) {
+    const size = view.getUint32(at + 18, true);
+    const nameLen = view.getUint16(at + 26, true);
+    const extraLen = view.getUint16(at + 28, true);
+    const name = new TextDecoder().decode(bytes.subarray(at + 30, at + 30 + nameLen));
+    const start = at + 30 + nameLen + extraLen;
+    entries.set(name, new TextDecoder().decode(bytes.subarray(start, start + size)));
+    at = start + size;
+  }
+  return entries;
+}
+
+function docxOf(blocks, theme) {
+  return zipEntries(buildDocx({ blocks, theme }));
+}
+
+const tableBlock = { kind: "table", header: ["A", "B"], rows: [["1", "2"], ["3", "4"]] };
+
+// ── F1: 页面背景必须位于 w:document 下、w:body 之前 ──
+
+test("dark theme places w:background before w:body (not inside)", () => {
+  const theme = resolveDocxTheme(":root { --bg-color: #1e1e2e; }");
+  assert.equal(theme.pageBackground, "1E1E2E");
+  const xml = docxOf([{ kind: "paragraph", text: "hi" }], theme).get("word/document.xml");
+  assert.equal(xml.split("<w:background").length - 1, 1, "exactly one w:background");
+  const atBackground = xml.indexOf("<w:background");
+  const atBody = xml.indexOf("<w:body>");
+  const atDocClose = xml.indexOf("</w:body>");
+  assert.ok(atBackground >= 0 && atBody > atBackground && atDocClose > atBody, "background before body");
+  // background 必须是 w:document 的直接子元素：夹在 <w:document …> 与 <w:body> 之间
+  const atDocumentEnd = xml.indexOf(">", xml.indexOf("<w:document"));
+  assert.ok(atBackground > atDocumentEnd, "background is a child of w:document");
+});
+
+test("white theme omits w:background", () => {
+  const xml = docxOf([{ kind: "paragraph", text: "hi" }], resolveDocxTheme(":root { --bg-color: #ffffff; }")).get(
+    "word/document.xml"
+  );
+  assert.ok(!xml.includes("<w:background"));
+});
+
+// ── F2: 表头下边框（th border-bottom）必须出现在 DOCX ──
+
+test("header bottom border from theme is emitted on header cells", () => {
+  // 主题要压过 BASE_CSS 的 `.colamd-document thead th`（spec 12，后加载胜出），
+  // 需更高特异性：`.colamd-document table thead th`（spec 13），与浏览器层叠一致。
+  const theme = resolveDocxTheme(".colamd-document table thead th { border-bottom: 2px solid #ff0000; }");
+  assert.ok(theme.table.headerBorderBottom !== undefined, "theme resolves headerBorderBottom");
+  assert.equal(theme.table.headerBorderBottom.color, "FF0000");
+  const xml = docxOf([tableBlock], theme).get("word/document.xml");
+  assert.ok(xml.includes("<w:tcBorders>"), "header cell carries tcBorders");
+  assert.ok(xml.includes('<w:tcBorders><w:bottom w:val="single" w:sz="12" w:space="0" w:color="FF0000"/></w:tcBorders>'));
+});
+
+test("BASE_CSS default header bottom border is emitted when theme does not override", () => {
+  const theme = defaultDocxTheme();
+  assert.ok(theme.table.headerBorderBottom !== undefined, "BASE_CSS supplies header line");
+  const xml = docxOf([tableBlock], theme).get("word/document.xml");
+  assert.ok(xml.includes("<w:tcBorders>"), "header boundary line present");
+});
+
+test("borderColor dead field is removed from theme table", () => {
+  const theme = defaultDocxTheme();
+  assert.ok(!("borderColor" in theme.table), "table.borderColor is gone");
+});
+
+// ── F3: 网格主题竖向分隔线（insideV）必须恢复 ──
+
+test("grid theme td borders restore insideV and outer vertical edges", () => {
+  const theme = resolveDocxTheme(".colamd-document td { border: 1px solid #336699; }");
+  assert.ok(theme.table.cellBorderLeft !== undefined, "cellBorderLeft resolved");
+  const xml = docxOf([tableBlock], theme).get("word/document.xml");
+  assert.ok(xml.includes('<w:insideV w:val="single"'), "vertical separators visible");
+  assert.ok(xml.includes('w:color="336699"'), "vertical separators use theme color");
+});
+
+test("horizontal-line theme keeps insideV none (booktabs fidelity)", () => {
+  const xml = docxOf([tableBlock], defaultDocxTheme()).get("word/document.xml");
+  assert.ok(xml.includes('<w:insideV w:val="none"'), "no vertical separators by default");
+  assert.ok(xml.includes('<w:insideH w:val="single"'), "horizontal separators kept");
+});
+
+// ── F5: 链接输出 w:hyperlink 并注册关系 ──
+
+test("links become clickable w:hyperlink with registered relationship", () => {
+  const theme = defaultDocxTheme();
+  const docx = docxOf([{ kind: "paragraph", text: "see [docs](https://example.com/x) and [more](https://example.com/y)" }], theme);
+  const xml = docx.get("word/document.xml");
+  const rels = docx.get("word/_rels/document.xml.rels");
+  assert.ok(xml.includes("<w:hyperlink r:id="), "hyperlink elements present");
+  assert.ok(rels.includes('Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"'));
+  assert.ok(rels.includes('Target="https://example.com/x"'), "first link target registered");
+  assert.ok(rels.includes('Target="https://example.com/y"'), "second link target registered");
+  assert.ok(rels.includes('TargetMode="External"'), "external target mode");
+  // hyperlink 引用的 rId 必须在 rels 中存在
+  const usedRids = [...xml.matchAll(/<w:hyperlink r:id="(rId\d+)"/g)].map((m) => m[1]);
+  assert.ok(usedRids.length >= 2);
+  for (const rid of usedRids) assert.ok(rels.includes(`Id="${rid}"`), `rels contains ${rid}`);
+  // 与图片关系编号不冲突：hyperlink rId 唯一
+  assert.equal(new Set(usedRids).size, usedRids.length);
+});
+
+test("hyperlink keeps link styling (underline + theme link color)", () => {
+  const theme = defaultDocxTheme();
+  const xml = docxOf([{ kind: "paragraph", text: "[l](https://a.b)" }], theme).get("word/document.xml");
+  const linkColor = theme.inline.link.color;
+  assert.ok(xml.includes("<w:hyperlink r:id="));
+  assert.ok(linkColor === undefined || xml.includes(`<w:color w:val="${linkColor}"/>`));
+});
+
+// ── F6: 任务列表勾选态透传 ──
+
+test("task list checkbox state reaches DOCX as ☑/☐ prefixes", () => {
+  const xml = docxOf(
+    [{ kind: "list", ordered: false, items: ["done", "todo", "plain"], checked: [true, false, null] }],
+    defaultDocxTheme()
+  ).get("word/document.xml");
+  assert.ok(xml.includes("☑ done"), "checked item marked");
+  assert.ok(xml.includes("☐ todo"), "unchecked item marked");
+  assert.ok(!xml.includes("☐ plain") && !xml.includes("☑ plain"), "plain item unmarked");
+});
+
+test("list without tasks has no checkbox prefixes", () => {
+  const xml = docxOf([{ kind: "list", ordered: false, items: ["a", "b"] }], defaultDocxTheme()).get(
+    "word/document.xml"
+  );
+  assert.ok(!xml.includes("☐") && !xml.includes("☑"));
+});
+
+// ── 级联模拟回归（本次 commit 的 var() 修复 + 祖先白名单）──
+
+test("var() resolution handles nesting and fallback chains", () => {
+  const theme = resolveDocxTheme(
+    ":root { --x: #ff0000; } .colamd-document { color: var(--missing, var(--x)); }"
+  );
+  assert.equal(theme.paragraph.run.color, "FF0000");
+  const direct = resolveDocxTheme(":root { --y: #00aa00; } .colamd-document { color: var(--y); }");
+  assert.equal(direct.paragraph.run.color, "00AA00");
+});
+
+test("scoped blockquote p rule does not leak into body paragraphs", () => {
+  const leaked = resolveDocxTheme(".colamd-document blockquote p { text-indent: 2em; }");
+  assert.equal(leaked.paragraph.firstLineIndentTwips, 0, "paragraph indent untouched");
+  const scoped = resolveDocxTheme(".colamd-document blockquote { text-indent: 2em; }");
+  assert.ok(scoped.quote.firstLineIndentTwips > 0, "blockquote indent applied");
+});
+
+// ── inlineRuns 行内映射 ──
+
+test("inlineRuns maps bold/code/link to themed runs with href", () => {
+  const theme = defaultDocxTheme();
+  const runs = inlineRuns("**bold** mid [l](https://a.b) `c`", theme.paragraph.run, theme);
+  const texts = runs.map((r) => r.text);
+  assert.ok(texts.some((t) => t.includes("bold")));
+  const boldRun = runs.find((r) => r.text === "bold");
+  assert.ok(boldRun.run.bold, "bold run");
+  const linkRun = runs.find((r) => r.text === "l");
+  assert.ok(linkRun, "link run exists");
+  assert.equal(linkRun.href, "https://a.b");
+  assert.ok(linkRun.run.underline, "link underlined");
+  const codeRun = runs.find((r) => r.text === "c");
+  assert.ok(codeRun, "code run exists");
+  assert.equal(codeRun.run.font.ascii, theme.inline.code.font.ascii);
+});

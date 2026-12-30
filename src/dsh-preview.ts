@@ -89,7 +89,7 @@ function inlineHtmlTag(closing: boolean, name: string, rawAttrs: string): string
 }
 
 /** 行内语法：代码 span、行内 HTML、图片、链接、粗体、斜体、删除线、高亮。 */
-function renderInline(text: string): string {
+export function renderInline(text: string): string {
   const codes: string[] = [];
   const tags: string[] = [];
   let out = escapeHtml(text);
@@ -1556,7 +1556,7 @@ console.log(/\\d+/.test(html) ? "ok" : "check");
 `;
 
 /** 预览外壳的基础版式（主题契约第 3 节只补配色，这里补齐结构与间距）。 */
-const BASE_CSS = `*, *::before, *::after { box-sizing: border-box; }
+export const BASE_CSS = `*, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
