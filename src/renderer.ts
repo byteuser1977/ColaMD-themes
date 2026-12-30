@@ -21,6 +21,7 @@ import { readFileSync, existsSync, createReadStream } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatColamdCompat, getColamdCompat, MIN_RENDERER_VERSION, REQUIRED_RENDERER_API, REQUIRED_SLIDES_API, SLIDES_EXPORT_MIN_VERSION, SUPPORTED_CONTRACT } from "./compat.js";
+import { resolveDocxTheme, pdfLineHeightCss } from "./docx-theme.js";
 
 /**
  * Compatibility shims for the 2.8.4+ published lib entry. The app renderer
@@ -580,10 +581,18 @@ export class ColamdRenderer {
     // First render to HTML
     const { html } = await this.render(input);
 
+    // 行距与 Word 导出同一计算逻辑：按 resolveDocxTheme 的段落行高缇值写死磅值，
+    // 覆盖上游 colamd.css 的固定 1.75/1.35/1.6 以及未走 .colamd-document 的编辑器行高规则。
+    const leadingCss = escapeStyleClose(pdfLineHeightCss(resolveDocxTheme(input.customCSS ?? "")));
+    const htmlWithLeading = html.replace(
+      "</head>",
+      `<style data-colamd-word-leading>\n${leadingCss}\n</style>\n</head>`
+    );
+
     // Load the HTML in a fresh page for PDF generation
     const pdfPage = await this.browser!.newPage();
     try {
-      await pdfPage.setContent(html, { waitUntil: "load", timeout: 30000 });
+      await pdfPage.setContent(htmlWithLeading, { waitUntil: "load", timeout: 30000 });
 
       // NOTE: Do NOT use emulateMediaType("screen") here.
       // The CSS template includes comprehensive @media print rules (SECTION 6)

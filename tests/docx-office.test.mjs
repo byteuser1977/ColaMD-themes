@@ -1,8 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { buildDocx } from "../dist/dsh-office.js";
-import { resolveDocxTheme, defaultDocxTheme, inlineRuns } from "../dist/docx-theme.js";
+import { resolveDocxTheme, defaultDocxTheme, inlineRuns, paragraphLineTwips, pdfLineHeightCss } from "../dist/docx-theme.js";
+import { parseBlocks, renderThemePreviewDocument } from "../dist/dsh-preview.js";
+import { toDocBlocks } from "../dist/dsh-export.js";
+
+function crc32(buf) {
+  let crc = 0xffffffff;
+  for (const b of buf) {
+    crc ^= b;
+    for (let i = 0; i < 8; i += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body), 0);
+  return Buffer.concat([len, body, crc]);
+}
+function makePngDataUrl(width, height) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString("base64")}`;
+}
 
 /** 读取 STORE zip 的条目（zipStore 不压缩、无 data descriptor，可直接扫本地文件头）。 */
 function zipEntries(bytes) {
@@ -221,5 +256,111 @@ test("A4 page margins use 20mm left/right and 15mm top/bottom", () => {
       '<w:pgMar w:top="850" w:right="1134" w:bottom="850" w:left="1134" w:header="720" w:footer="720" w:gutter="0"/>'
     )
   );
+});
+
+test("linked badges embed real clickable drawings, soft breaks and atLeast CSS line height", async () => {
+  const png = makePngDataUrl(100, 20);
+  const md = [
+    "# First Heading",
+    "",
+    `[![Star on GitHub](${png})](https://example.com/star)`,
+    "",
+    `[![VS Code](${png})](https://code.visualstudio.com/) <br>`,
+    `[![TypeScript](${png})](https://www.typescriptlang.org/)`,
+  ].join("\n");
+  const theme = defaultDocxTheme();
+  const blocks = await toDocBlocks(parseBlocks(md));
+  const xml = docxOf(blocks, theme).get("word/document.xml");
+
+  assert.equal(xml.split("<w:drawing>").length - 1, 3, "all three linked badges render as images, not alt text");
+  const hyperlinkChunks = xml.split("<w:hyperlink").slice(1);
+  assert.equal(
+    hyperlinkChunks.filter((chunk) => chunk.split("</w:hyperlink>")[0].includes("<w:drawing>")).length,
+    3,
+    "badge images are clickable w:hyperlink"
+  );
+  assert.ok(!xml.includes(">Star on GitHub<") && !xml.includes(">VS Code<"), "no alt-only text fallback");
+
+  const paras = xml.match(/<w:p>[\s\S]*?<\/w:p>/g) ?? [];
+  const twoBadgePara = paras.find((p) => p.split("<w:drawing>").length - 1 === 2);
+  assert.ok(twoBadgePara?.includes("<w:br/>"), "soft newline between two badges becomes <w:br/>");
+
+  const firstH1 = paras.find((p) => p.includes("First Heading"));
+  assert.ok(firstH1 && /<w:spacing[^>]*w:before="0"/.test(firstH1), "first heading before=0 (flush top)");
+  assert.ok(
+    theme.paragraph.lineHeightTwips !== undefined &&
+      xml.includes(`w:line="${theme.paragraph.lineHeightTwips}" w:lineRule="atLeast"`),
+    "body uses exact CSS lineHeightTwips with atLeast"
+  );
+  // 代码行高取 max(pre strut, code 行高)，按默认 BASE_CSS（16px×1.62 = 25.92px）为 389 twips
+  assert.equal(theme.codeBlock.lineHeightTwips, Math.round(16 * 1.62 * 15));
+});
+
+test("images scale to page/cell container width, fixed table layout and HTML width respected", async () => {
+  const wide = makePngDataUrl(1200, 600);
+  const md = [
+    `![wide](${wide})`,
+    "",
+    "| A | B | C | D |",
+    "| --- | --- | --- | --- |",
+    `| ![t](${wide}) | ![t](${wide}) | ![t](${wide}) | ![t](${wide}) |`,
+    "",
+    `<img src="${wide}" width="120" alt="sized" />`,
+  ].join("\n");
+  const theme = defaultDocxTheme();
+  const blocks = await toDocBlocks(parseBlocks(md));
+  const xml = docxOf(blocks, theme).get("word/document.xml");
+
+  assert.ok(xml.includes('<w:tblLayout w:type="fixed"/>'), "table uses fixed layout");
+  const tableXml = xml.slice(xml.indexOf("<w:tbl>"), xml.indexOf("</w:tbl>"));
+  const cellExtents = [...tableXml.matchAll(/<wp:extent cx="(\d+)" cy="(\d+)"/g)];
+  assert.equal(cellExtents.length, 4, "four cell images rendered");
+  const colTwips = Math.floor(theme.contentWidthTwips / 4);
+  const maxInnerEmu =
+    colTwips * 635 - (theme.table.cellPadding.left + theme.table.cellPadding.right) * 635 - 8 * 9525;
+  for (const m of cellExtents) {
+    const w = Number(m[1]);
+    const h = Number(m[2]);
+    assert.ok(w <= maxInnerEmu, `cell image width ${w} fits inner cell width ${maxInnerEmu}`);
+    assert.ok(Math.abs(w / h - 2) < 0.02, "cell image aspect ratio preserved");
+  }
+  assert.ok(xml.includes('cx="1143000"'), "explicit HTML img width=120 respected");
+});
+
+test("PDF line-height CSS uses the exact same twips as Word paragraph line spacing", () => {
+  const themeCss = readFileSync(new URL("../themes/meeting-minutes.css", import.meta.url), "utf8");
+  const theme = resolveDocxTheme(themeCss);
+  const css = pdfLineHeightCss(theme);
+
+  const expected = [
+    [".colamd-document, .colamd-document p", paragraphLineTwips(theme.paragraph)],
+    ...[1, 2, 3, 4, 5, 6].map((l) => [`.colamd-document h${l}`, paragraphLineTwips(theme.headings[l])]),
+    [".colamd-document ul, .colamd-document ol, .colamd-document li, .colamd-document li p", paragraphLineTwips(theme.listItem)],
+    [".colamd-document blockquote, .colamd-document blockquote p", paragraphLineTwips(theme.quote)],
+    [".colamd-document pre, .colamd-document pre code", paragraphLineTwips(theme.codeBlock)],
+    [".colamd-document th, .colamd-document thead th", paragraphLineTwips(theme.table.header)],
+    [".colamd-document td, .colamd-document tbody td", paragraphLineTwips(theme.table.cell)],
+  ];
+  for (const [selector, twips] of expected) {
+    const rule = css.split("\n").find((line) => line.startsWith(`${selector} {`));
+    assert.ok(rule, `rule emitted for ${selector}`);
+    const m = /line-height:\s*([\d.]+)pt/.exec(rule);
+    assert.ok(m, `pt line-height emitted for ${selector}`);
+    assert.equal(Math.round(Number(m[1]) * 20), twips, `${selector} twips match Word`);
+  }
+
+  // Word 段落与 PDF 行距取自同一 paragraphLineTwips 函数（w:line 配 atLeast）。
+  const xml = docxOf([{ kind: "paragraph", text: "hi" }], theme).get("word/document.xml");
+  assert.ok(xml.includes(`w:line="${paragraphLineTwips(theme.paragraph)}" w:lineRule="atLeast"`));
+
+  // extraPrintCss 排在 DOCUMENT_PRINT_CSS 之后且转义 </style>，确保层叠覆盖生效。
+  const html = renderThemePreviewDocument(
+    { id: "t", title: "t", tone: "light" },
+    themeCss,
+    "正文",
+    { print: true, extraPrintCss: css }
+  );
+  assert.ok(html.indexOf("data-colamd-print") < html.indexOf("data-colamd-leading"));
+  assert.ok(html.includes("data-colamd-leading"), "leading style block included");
 });
 

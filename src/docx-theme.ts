@@ -49,8 +49,10 @@ export interface DocxBorder {
 export interface DocxParagraphStyle {
   run: DocxRunStyle;
   align: DocxAlign;
-  /** 行高倍率（写入 w:line，lineRule=auto 时为 240 的倍数）。 */
+  /** 行高倍率（由 CSS line-height 解析）。 */
   lineHeight: number;
+  /** 精确 CSS 行高缇值（由未舍入 px 字号换算，写入 w:line 配 lineRule=atLeast）。 */
+  lineHeightTwips?: number;
   spaceBeforeTwips: number;
   spaceAfterTwips: number;
   firstLineIndentTwips: number;
@@ -117,11 +119,25 @@ export interface DocxTheme {
   inline: DocxInlineTheme;
 }
 
+/** 已加载可嵌入 DOCX 的位图（与 OfficeImage 结构兼容，避免循环依赖）。 */
+export interface DocxInlineImage {
+  data: Uint8Array;
+  mime: string;
+  ext: string;
+  width: number;
+  height: number;
+}
+
 export interface DocxTextRun {
   text: string;
   run: DocxRunStyle;
   /** 链接目标（来自 `<a href>`）；非 undefined 时由 dsh-office 生成 w:hyperlink。 */
   href?: string;
+  /** 内嵌位图（inlineRuns 传入 resolveImage 且命中时）：输出 w:drawing 而非 alt 文本。 */
+  image?: DocxInlineImage;
+  /** `<img width>` / `height` 显式像素尺寸（用于等比目标宽高）。 */
+  widthPx?: number;
+  heightPx?: number;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -667,10 +683,12 @@ function paragraphStyleFrom(
   const marginRight = parseLengthPx(source["margin-right"], ctx) ?? 0;
   const paddingLeft = includeBox ? parseLengthPx(source["padding-left"], ctx) ?? 0 : 0;
   const paddingRight = includeBox ? parseLengthPx(source["padding-right"], ctx) ?? 0 : 0;
+  const clampedLineHeight = clampNumber(lineHeight, 0.5, 4);
   const style: DocxParagraphStyle = {
     run,
     align,
-    lineHeight: clampNumber(lineHeight, 0.5, 4),
+    lineHeight: clampedLineHeight,
+    lineHeightTwips: Math.max(20, toTwips(clampedLineHeight * fontPx)),
     spaceBeforeTwips: toTwips(before),
     spaceAfterTwips: toTwips(after),
     firstLineIndentTwips: toTwips(indent),
@@ -1133,6 +1151,10 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
     italic: isItalic(preBag["font-style"]),
   });
   const codeBlock = paragraphStyleFrom(preBag, preRun, preFontPx, { align: "left", lineHeight: preLineHeight }, pageBg);
+  // 浏览器 <pre> 的 strut 行框会撑大内部 code 行高：取 max(pre 行高, code 行高) 与 PDF 一致。
+  const preStrutPx = (lineHeightRatio(preBag["line-height"], preFontPx) ?? baseLineHeight) * preFontPx;
+  const codeLinePx = preLineHeight * preCodeFontPx;
+  codeBlock.lineHeightTwips = Math.max(20, toTwips(Math.max(preStrutPx, codeLinePx)));
 
   // ── 引用块 ──
   const quoteBag = bag("blockquote");
@@ -1296,6 +1318,35 @@ export function defaultDocxTheme(): DocxTheme {
   return cachedDefault;
 }
 
+/**
+ * 段落行高缇值（Word `w:spacing@w:line` 的唯一取值来源）。
+ * CSS 行高是绝对值（行高比 × 字号）；Word 的 AUTO 是单倍行距倍数（再叠字体行高余量，实测放大近一倍）。
+ */
+export function paragraphLineTwips(style: DocxParagraphStyle): number {
+  return style.lineHeightTwips ?? Math.max(20, Math.round(style.lineHeight * style.run.size * 10));
+}
+
+/**
+ * 文档导出 PDF 的行距样式：与 Word（`lineRule="atLeast"` + `paragraphLineTwips`）使用
+ * 完全相同的行高缇值，按 1 twip = 1/20 pt 换算成精确磅值写到 `.colamd-document` 上。
+ * 需注入在主题与上游样式表之后（`</head>` 前），让同权重选择器后到先赢。
+ */
+export function pdfLineHeightCss(theme: DocxTheme): string {
+  const pt = (style: DocxParagraphStyle): string => `${paragraphLineTwips(style) / 20}pt`;
+  const rules: Array<[string, string]> = [
+    [".colamd-document, .colamd-document p", pt(theme.paragraph)],
+    ...([1, 2, 3, 4, 5, 6] as const).map(
+      (level): [string, string] => [`.colamd-document h${level}`, pt(theme.headings[level])]
+    ),
+    [".colamd-document ul, .colamd-document ol, .colamd-document li, .colamd-document li p", pt(theme.listItem)],
+    [".colamd-document blockquote, .colamd-document blockquote p", pt(theme.quote)],
+    [".colamd-document pre, .colamd-document pre code", pt(theme.codeBlock)],
+    [".colamd-document th, .colamd-document thead th", pt(theme.table.header)],
+    [".colamd-document td, .colamd-document tbody td", pt(theme.table.cell)],
+  ];
+  return rules.map(([selector, lineHeight]) => `${selector} { line-height: ${lineHeight}; }`).join("\n");
+}
+
 // ═══════════════════════════════════════════════════════════
 // 行内 Markdown → 带样式 run
 // ═══════════════════════════════════════════════════════════
@@ -1324,6 +1375,15 @@ function attrValue(attrs: string, name: string): string | undefined {
   if (double !== null) return double[1];
   const single = new RegExp(`${name}\\s*=\\s*'([^']*)'`, "i").exec(attrs);
   return single?.[1];
+}
+
+function attrPx(attrs: string, name: string): number | undefined {
+  const raw = attrValue(attrs, name);
+  if (raw === undefined) return undefined;
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(raw);
+  if (m === null) return undefined;
+  const value = Number(m[1]);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 function applyInlineTag(tag: string, style: DocxRunStyle, theme: DocxTheme): DocxRunStyle | undefined {
@@ -1369,7 +1429,12 @@ function applyInlineTag(tag: string, style: DocxRunStyle, theme: DocxTheme): Doc
  * 复用预览的 `renderInline`，因此粗体/斜体/删除线/高亮/行内代码/链接/上下标
  * 与 PDF 走同一套解析，再按解析出的标签映射到 Word 的 run 属性。
  */
-export function inlineRuns(text: string, base: DocxRunStyle, theme: DocxTheme): DocxTextRun[] {
+export function inlineRuns(
+  text: string,
+  base: DocxRunStyle,
+  theme: DocxTheme,
+  resolveImage?: (src: string) => DocxInlineImage | undefined
+): DocxTextRun[] {
   const html = renderInline(text);
   const out: DocxTextRun[] = [];
   const stack: Array<{ tag: string; style: DocxRunStyle; href: string | undefined }> = [];
@@ -1406,6 +1471,21 @@ export function inlineRuns(text: string, base: DocxRunStyle, theme: DocxTheme): 
       continue;
     }
     if (tag === "img") {
+      const src = attrValue(attrs, "src");
+      const loaded = src !== undefined && resolveImage !== undefined ? resolveImage(src) : undefined;
+      if (loaded !== undefined) {
+        const widthPx = attrPx(attrs, "width");
+        const heightPx = attrPx(attrs, "height");
+        out.push({
+          text: "",
+          run: current,
+          ...(currentHref === undefined ? {} : { href: currentHref }),
+          image: loaded,
+          ...(widthPx !== undefined ? { widthPx } : {}),
+          ...(heightPx !== undefined ? { heightPx } : {}),
+        });
+        continue;
+      }
       const alt = attrValue(attrs, "alt");
       if (alt !== undefined && alt !== "") {
         out.push(

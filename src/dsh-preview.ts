@@ -92,6 +92,7 @@ function inlineHtmlTag(closing: boolean, name: string, rawAttrs: string): string
 export function renderInline(text: string): string {
   const codes: string[] = [];
   const tags: string[] = [];
+  const images: string[] = [];
   let out = escapeHtml(text);
   out = out.replace(/`([^`]+)`/g, (_all, code: string) => {
     codes.push(code);
@@ -109,7 +110,9 @@ export function renderInline(text: string): string {
     (_all, alt: string, src: string, title: string | undefined) => {
       // 脚本伪协议不生成 <img>，降级成 alt 文本（alt 已是转义后的文本）。
       if (!isSafeUrl(src, true)) return alt;
-      return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(title)}"` : ""}>`;
+      // 先藏成占位符，避免后续 **/==高亮== 正则匹配到 base64（含 ==）或 alt 属性里的标记。
+      images.push(`<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}"${title ? ` title="${escapeAttr(title)}"` : ""}>`);
+      return `\u0002${images.length - 1}\u0002`;
     }
   );
   out = out.replace(
@@ -130,6 +133,7 @@ export function renderInline(text: string): string {
   out = out.replace(/==(?=\S)([\s\S]*?\S)==/g, "<mark>$1</mark>");
   out = out.replace(/\u0000(\d+)\u0000/g, (_all, index: string) => `<code>${codes[Number(index)] ?? ""}</code>`);
   out = out.replace(/\u0001(\d+)\u0001/g, (_all, index: string) => tags[Number(index)] ?? "");
+  out = out.replace(/\u0002(\d+)\u0002/g, (_all, index: string) => images[Number(index)] ?? "");
   return out;
 }
 
@@ -1715,6 +1719,8 @@ export interface PreviewOptions {
   print?: boolean;
   /** 导出时摘掉 HTML 注释（预览不摘）。 */
   stripComments?: boolean;
+  /** 打印/PDF 附加样式（排在 DOCUMENT_PRINT_CSS 之后，例如与 Word 对齐的行距覆盖）。 */
+  extraPrintCss?: string;
 }
 
 /** 打印/导出用：A4 无边距 + 逐页克隆内边距，续页也有左右与上下留白。 */
@@ -1768,7 +1774,7 @@ ${safeCss}
 <style>
 ${BASE_CSS}${widthRule}
 </style>
-${options.print === true ? `<style data-colamd-print>\n${DOCUMENT_PRINT_CSS}\n</style>\n` : ""}</head>
+${options.print === true ? `<style data-colamd-print>\n${DOCUMENT_PRINT_CSS}\n</style>\n` : ""}${options.extraPrintCss !== undefined ? `<style data-colamd-leading>\n${escapeStyleClose(options.extraPrintCss)}\n</style>\n` : ""}</head>
 <body>
 <article class="colamd-document">
 ${renderMarkdown(markdown, { stripComments: options.stripComments === true })}

@@ -10,7 +10,7 @@ import type { MdBlock, Slide } from "./dsh-preview.js";
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
 import { buildDocx, buildPptx } from "./dsh-office.js";
 import type { DocBlock, OfficeImage, OfficeMeta } from "./dsh-office.js";
-import { resolveDocxTheme } from "./docx-theme.js";
+import { resolveDocxTheme, pdfLineHeightCss } from "./docx-theme.js";
 import { inlineLocalImages, loadImageAsset, parseImageMarkdown } from "./dsh-assets.js";
 
 /** 支持的导出格式。 */
@@ -47,10 +47,54 @@ function officeMeta(entry: ThemeEntry, title: string): OfficeMeta {
 }
 
 /** 块级 AST → DOCX 块。 */
-/** 块级 HTML 里的第一张 `<img>` 地址（README 的徽章/画廊常用）。 */
-function htmlImageSrc(text: string): string | undefined {
-  const match = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(text);
-  return match?.[1] ?? match?.[2] ?? match?.[3];
+interface ImageRefSpec {
+  src: string;
+  alt: string;
+  widthPx?: number;
+  heightPx?: number;
+}
+
+function attrOf(tag: string, name: string): string | undefined {
+  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+  return m ? (m[1] ?? m[2] ?? m[3]) : undefined;
+}
+
+function pxAttr(tag: string, name: string): number | undefined {
+  const raw = attrOf(tag, name);
+  if (raw === undefined) return undefined;
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(raw);
+  if (m === null) return undefined;
+  const v = Number(m[1]);
+  return v > 0 && Number.isFinite(v) ? v : undefined;
+}
+
+function htmlImageRefs(text: string): ImageRefSpec[] {
+  const refs: ImageRefSpec[] = [];
+  for (const m of text.matchAll(/<img\b[^>]*>/gi)) {
+    const tag = m[0];
+    const src = attrOf(tag, "src");
+    if (src === undefined || src === "") continue;
+    const widthPx = pxAttr(tag, "width");
+    const heightPx = pxAttr(tag, "height");
+    refs.push({
+      src,
+      alt: attrOf(tag, "alt") ?? "",
+      ...(widthPx !== undefined ? { widthPx } : {}),
+      ...(heightPx !== undefined ? { heightPx } : {}),
+    });
+  }
+  return refs;
+}
+
+/** 段落里的全部图片引用：Markdown `![alt](src)`（含链接包裹的 `[![alt](src)](url)`）与 `<img>`。 */
+function inlineImageRefs(text: string): ImageRefSpec[] {
+  const map = new Map<string, ImageRefSpec>();
+  for (const m of text.matchAll(/!\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\s*\)/g)) {
+    const src = (m[2] ?? "").replace(/^<|>$/g, "");
+    if (src !== "" && !map.has(src)) map.set(src, { src, alt: m[1] ?? "" });
+  }
+  for (const ref of htmlImageRefs(text)) if (!map.has(ref.src)) map.set(ref.src, ref);
+  return [...map.values()];
 }
 
 /** 图片加载失败时的占位文本，与 ColaMD 应用的 Word 导出保持一致。 */
@@ -58,12 +102,38 @@ function imageFallback(alt: string): string {
   return alt !== "" ? `[${alt}]` : "[image]";
 }
 
+/** 远程图片偶发网络抖动重试（最多 3 次，短退避），避免徽章退化成 `[alt]` 文本。 */
+async function loadOfficeImage(src: string, base?: string): Promise<OfficeImage | undefined> {
+  const isRemote = /^https?:|^\/\//i.test(src) || (base !== undefined && /^https?:/i.test(base));
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const asset = await loadImageAsset(src, base);
+    if (asset !== undefined || !isRemote || attempt === 2) return asset;
+    await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+  }
+  return undefined;
+}
+
+async function loadImagesRecord(text: string, base?: string): Promise<Record<string, OfficeImage>> {
+  const refs = inlineImageRefs(text);
+  const result: Record<string, OfficeImage> = {};
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(4, refs.length) }, async () => {
+    while (cursor < refs.length) {
+      const ref = refs[cursor++]!;
+      const asset = await loadOfficeImage(ref.src, base);
+      if (asset !== undefined) result[ref.src] = asset;
+    }
+  });
+  await Promise.all(workers);
+  return result;
+}
+
 /** 表格单元格里的图片：Markdown 图片或裸 `<img>` 都认。 */
 function cellImageSrc(cell: string): { src: string; alt: string } | null {
   const markdown = parseImageMarkdown(cell);
   if (markdown !== null) return markdown;
-  const src = htmlImageSrc(cell);
-  return src === undefined ? null : { src, alt: "" };
+  const refs = htmlImageRefs(cell);
+  return refs.length > 0 ? { src: refs[0]!.src, alt: refs[0]!.alt } : null;
 }
 
 export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Promise<DocBlock[]> {
@@ -76,16 +146,28 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
     else if (block.kind === "paragraph") {
       const image = parseImageMarkdown(block.text);
       if (image === null) {
-        out.push({ kind: "paragraph", text: block.text });
+        // 链接徽章 / 行内图片 / 一行多图：预加载后在段落行内渲染真实 w:drawing，而非退化为 alt 文本。
+        const images = await loadImagesRecord(block.text, base);
+        out.push({ kind: "paragraph", text: block.text, ...(Object.keys(images).length > 0 ? { images } : {}) });
       } else {
-        const asset = await loadImageAsset(image.src, base);
+        const asset = await loadOfficeImage(image.src, base);
         out.push(asset === undefined ? { kind: "paragraph", text: imageFallback(image.alt) } : { kind: "image", ...asset, alt: image.alt });
       }
     } else if (block.kind === "html") {
-      const src = htmlImageSrc(block.text);
-      if (src !== undefined) {
-        const asset = await loadImageAsset(src, base);
-        if (asset !== undefined) out.push({ kind: "image", ...asset, alt: "" });
+      const refs = htmlImageRefs(block.text);
+      for (const ref of refs) {
+        const asset = await loadOfficeImage(ref.src, base);
+        if (asset !== undefined) {
+          out.push({
+            kind: "image",
+            ...asset,
+            alt: ref.alt,
+            ...(ref.widthPx !== undefined ? { widthPx: ref.widthPx } : {}),
+            ...(ref.heightPx !== undefined ? { heightPx: ref.heightPx } : {}),
+          });
+        } else {
+          out.push({ kind: "paragraph", text: imageFallback(ref.alt) });
+        }
       }
     } else if (block.kind === "code") out.push({ kind: "code", text: block.text, lang: block.lang });
     else if (block.kind === "quote") out.push({ kind: "quote", text: block.text });
@@ -101,7 +183,7 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
           headerImages.push(undefined);
           continue;
         }
-        const asset = await loadImageAsset(image.src, base);
+        const asset = await loadOfficeImage(image.src, base);
         header.push(imageFallback(image.alt));
         headerImages.push(asset);
         if (asset !== undefined) hasImage = true;
@@ -118,7 +200,7 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
             cellImages.push(undefined);
             continue;
           }
-          const asset = await loadImageAsset(image.src, base);
+          const asset = await loadOfficeImage(image.src, base);
           texts.push(imageFallback(image.alt));
           cellImages.push(asset);
           if (asset !== undefined) hasImage = true;
@@ -169,7 +251,7 @@ export async function toPptxSlides(
         if (image === null) paragraphs.push(plainInline(block.text));
         else await addImage(image.src, image.alt);
       } else if (block.kind === "html") {
-        const src = htmlImageSrc(block.text);
+        const src = htmlImageRefs(block.text)[0]?.src;
         if (src !== undefined) await addImage(src, "");
       } else if (block.kind === "quote") paragraphs.push(plainInline(block.text));
       else if (block.kind === "heading") paragraphs.push(plainInline(block.text));
@@ -323,7 +405,13 @@ export async function exportDocument(input: {
   }
 
   // 注释（含 `<!-- slide: … -->` 指令）只在导出 PDF 时摘掉；屏幕预览保持原样。
-  const html = renderThemePreviewDocument(theme, css, markdown, { title, print: true, stripComments: true });
+  // 行距与 Word 同源：直接取 resolveDocxTheme 的段落行高缇值（与 w:lineRule="atLeast" 同值）。
+  const html = renderThemePreviewDocument(theme, css, markdown, {
+    title,
+    print: true,
+    stripComments: true,
+    extraPrintCss: pdfLineHeightCss(resolveDocxTheme(css)),
+  });
   const bytes = await printPdf(await inlineLocalImages(html, documentBase), {
     format: "A4",
     tagged: input.tagged === true,

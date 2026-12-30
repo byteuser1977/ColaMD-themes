@@ -15,9 +15,11 @@ import { zipStore } from "./dsh-zip.js";
 import {
   defaultDocxTheme,
   inlineRuns,
+  paragraphLineTwips,
   type DocxAlign,
   type DocxBorder,
   type DocxFont,
+  type DocxInlineImage,
   type DocxPadding,
   type DocxParagraphStyle,
   type DocxRunStyle,
@@ -27,8 +29,8 @@ import {
 
 /** 文档块模型：docx 与将来的其它导出器共用。 */
 export type DocBlock =
-  | { kind: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
-  | { kind: "paragraph"; text: string }
+  | { kind: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string; images?: Record<string, OfficeImage> }
+  | { kind: "paragraph"; text: string; images?: Record<string, OfficeImage> }
   | { kind: "list"; ordered: boolean; items: string[]; checked?: (boolean | null)[] }
   | { kind: "code"; text: string; lang?: string }
   | { kind: "quote"; text: string }
@@ -43,6 +45,9 @@ export interface OfficeImage {
   ext: "png" | "jpeg" | "gif";
   width: number;
   height: number;
+  /** 显式显示尺寸（如 HTML `<img width>`），给定后优先于原始像素宽高等比缩放。 */
+  widthPx?: number;
+  heightPx?: number;
 }
 
 /** 版式与字体覆盖项；缺省值见各 builder。 */
@@ -141,11 +146,15 @@ function runXml(text: string, run: DocxRunStyle): string {
   return `<w:r><w:rPr>${rPrXml(run)}</w:rPr>${inner}</w:r>`;
 }
 
-function runsXml(runs: readonly DocxTextRun[], links?: LinkRegistry): string {
+function runsXml(
+  runs: readonly DocxTextRun[],
+  links?: LinkRegistry,
+  imageRun?: (item: DocxTextRun) => string
+): string {
   return runs
     .map((item) => {
       const rid = links !== undefined && item.href !== undefined ? links.ridOf(item.href) : undefined;
-      const run = runXml(item.text, item.run);
+      const run = item.image !== undefined && imageRun !== undefined ? imageRun(item) : runXml(item.text, item.run);
       return rid === undefined ? run : `<w:hyperlink r:id="${rid}">${run}</w:hyperlink>`;
     })
     .join("");
@@ -185,6 +194,8 @@ interface PPrExtras {
   ind?: string;
 }
 
+const lineTwips = paragraphLineTwips;
+
 /** 段落属性（pPr）：按 OOXML 序列顺序输出边框/底纹/间距/缩进/对齐。 */
 function pPrXml(style: DocxParagraphStyle, extras: PPrExtras = {}): string {
   const parts: string[] = [];
@@ -206,9 +217,8 @@ function pPrXml(style: DocxParagraphStyle, extras: PPrExtras = {}): string {
     if (xml !== "") parts.push(`<w:pBdr>${xml}</w:pBdr>`);
   }
   if (style.background !== undefined) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${style.background}"/>`);
-  const line = Math.max(20, Math.round(style.lineHeight * 240));
   parts.push(
-    `<w:spacing w:before="${style.spaceBeforeTwips}" w:after="${style.spaceAfterTwips}" w:line="${line}" w:lineRule="auto"/>`
+    `<w:spacing w:before="${style.spaceBeforeTwips}" w:after="${style.spaceAfterTwips}" w:line="${lineTwips(style)}" w:lineRule="atLeast"/>`
   );
   if (extras.ind !== undefined) {
     parts.push(`<w:ind ${extras.ind}/>`);
@@ -235,33 +245,70 @@ interface DocxImageRef {
   cy: number;
 }
 
-/** 1px = 9525 EMU（96dpi）；标题页宽外再限制高度，避免一张图挤满整页。 */
-function imageExtent(width: number, height: number, maxWidth = 6_000_000): { cx: number; cy: number } {
-  const maxHeight = 7_000_000;
-  let cx = Math.max(1, width * 9525);
-  let cy = Math.max(1, height * 9525);
+interface MediaRef {
+  rid: string;
+  name: string;
+  id: number;
+}
+
+/** 页面版心可容纳的最大图片尺寸（EMU）：宽度随主题版心，高度不超过可打印页高的 75%。 */
+function pageImageBoxEmu(theme: DocxTheme): { maxWidth: number; maxHeight: number } {
+  const printableHeightTwips = 16838 - theme.page.topTwips - theme.page.bottomTwips;
+  return {
+    maxWidth: Math.max(1, Math.floor(theme.contentWidthTwips * 635)),
+    maxHeight: Math.max(1, Math.floor(printableHeightTwips * 635 * 0.75)),
+  };
+}
+
+/** 1px = 9525 EMU（96dpi）；等比缩小至容器上限，支持 `<img>` 显式宽高（只缩不放）。 */
+function imageExtent(
+  width: number,
+  height: number,
+  maxWidth = 6_000_000,
+  maxHeight = 7_000_000,
+  target?: { widthPx?: number; heightPx?: number }
+): { cx: number; cy: number } {
+  let baseW = width;
+  let baseH = height;
+  const w = target?.widthPx;
+  const h = target?.heightPx;
+  if (w !== undefined && h !== undefined) {
+    baseW = w;
+    baseH = h;
+  } else if (w !== undefined) {
+    baseW = w;
+    baseH = (w * height) / Math.max(1, width);
+  } else if (h !== undefined) {
+    baseH = h;
+    baseW = (h * width) / Math.max(1, height);
+  }
+  let cx = Math.max(1, Math.round(baseW * 9525));
+  let cy = Math.max(1, Math.round(baseH * 9525));
   const scale = Math.min(1, maxWidth / cx, maxHeight / cy);
-  cx = Math.round(cx * scale);
-  cy = Math.round(cy * scale);
+  cx = Math.max(1, Math.round(cx * scale));
+  cy = Math.max(1, Math.round(cy * scale));
   return { cx, cy };
+}
+
+function drawingXml(media: MediaRef, cx: number, cy: number): string {
+  const name = esc(media.name);
+  return (
+    `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+    `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>` +
+    `<wp:docPr id="${media.id}" name="Picture ${media.id}"/>` +
+    `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<pic:pic><pic:nvPicPr><pic:cNvPr id="${media.id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${media.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+    `</a:graphicData></a:graphic></wp:inline></w:drawing>`
+  );
 }
 
 /** 一张居中的内联图片。 */
 function docxImageParagraph(ref: DocxImageRef): string {
-  const name = esc(ref.name);
-  return (
-    `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>` +
-    `<wp:inline distT="0" distB="0" distL="0" distR="0">` +
-    `<wp:extent cx="${ref.cx}" cy="${ref.cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>` +
-    `<wp:docPr id="${ref.id}" name="Picture ${ref.id}"/>` +
-    `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
-    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
-    `<pic:pic><pic:nvPicPr><pic:cNvPr id="${ref.id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="${ref.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
-    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${ref.cx}" cy="${ref.cy}"/></a:xfrm>` +
-    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
-    `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
-  );
+  return `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r>${drawingXml(ref, ref.cx, ref.cy)}</w:r></w:p>`;
 }
 
 const wFonts = (font: DocxFont): string =>
@@ -290,8 +337,8 @@ function numberingXml(markerColor?: string): string {
 
 function docxStyles(theme: DocxTheme): string {
   const normalRPr = rPrXml(theme.paragraph.run);
-  const normalLine = Math.max(20, Math.round(theme.paragraph.lineHeight * 240));
-  const normalSpacing = `<w:spacing w:before="0" w:after="${theme.paragraph.spaceAfterTwips}" w:line="${normalLine}" w:lineRule="auto"/>`;
+  const normalLine = lineTwips(theme.paragraph);
+  const normalSpacing = `<w:spacing w:before="0" w:after="${theme.paragraph.spaceAfterTwips}" w:line="${normalLine}" w:lineRule="atLeast"/>`;
   const headings = ([1, 2, 3, 4, 5, 6] as const).map((level) => headingStyleXml(level, theme)).join("");
   return `${XML_DECL}<w:styles xmlns:w="${W_NS}"><w:docDefaults><w:rPrDefault><w:rPr>${normalRPr}<w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${normalSpacing}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr>${normalSpacing}</w:pPr><w:rPr>${normalRPr}</w:rPr></w:style>${headings}</w:styles>`;
 }
@@ -324,7 +371,8 @@ function tableXml(
     `<w:tblBorders>${edge("top", t.borderTop)}${edge("left", t.borderLeft ?? vertical)}${edge("bottom", t.borderBottom)}` +
     `${edge("right", t.borderRight ?? vertical)}${edge("insideH", t.cellBorderBottom)}${edge("insideV", vertical)}</w:tblBorders>`;
   const tblPr =
-    `<w:tblPr><w:tblW w:w="0" w:type="auto"/>${tblBorders}` +
+    `<w:tblPr><w:tblW w:w="${theme.contentWidthTwips}" w:type="dxa"/>${tblBorders}` +
+    `<w:tblLayout w:type="fixed"/>` +
     `<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
   const paddingXml = (pad: DocxPadding): string =>
     `<w:tcMar><w:top w:w="${pad.top}" w:type="dxa"/><w:left w:w="${pad.left}" w:type="dxa"/>` +
@@ -387,21 +435,38 @@ function docxDocument(
   tables: ReadonlyMap<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>,
   theme: DocxTheme,
   /** 超链接关系的起始 rId 编号（排在 styles/numbering/settings/图片之后）。 */
-  linkStartIndex: number
+  linkStartIndex: number,
+  mediaByImage: ReadonlyMap<DocxInlineImage, MediaRef>
 ): { xml: string; links: LinkRegistry } {
   const links = createLinkRegistry(linkStartIndex);
+  const pageBox = pageImageBoxEmu(theme);
+  const inlineImageRun = (item: DocxTextRun): string => {
+    if (item.image === undefined) return runXml(item.text, item.run);
+    const media = mediaByImage.get(item.image);
+    if (media === undefined) return runXml(item.text || "[image]", item.run);
+    const { cx, cy } = imageExtent(item.image.width, item.image.height, pageBox.maxWidth, pageBox.maxHeight, {
+      widthPx: item.widthPx,
+      heightPx: item.heightPx,
+    });
+    return `<w:r><w:rPr>${rPrXml(item.run)}</w:rPr>${drawingXml(media, cx, cy)}</w:r>`;
+  };
   const body: string[] = [];
   let lastWasTable = false;
+  let pushedAny = false;
   for (const block of blocks) {
+    const topFlush = !pushedAny;
+    const beforeLen = body.length;
     if (block.kind !== "table") lastWasTable = false;
     switch (block.kind) {
       case "heading": {
         const level = Math.min(Math.max(block.level, 1), 6) as 1 | 2 | 3 | 4 | 5 | 6;
-        const style = theme.headings[level];
-        const runs = inlineRuns(block.text, style.run, theme);
+        const baseStyle = theme.headings[level];
+        const style = topFlush ? { ...baseStyle, spaceBeforeTwips: 0 } : baseStyle;
+        const resolveImg = block.images ? (src: string) => block.images![src] : undefined;
+        const runs = inlineRuns(block.text, style.run, theme, resolveImg);
         body.push(
           wParagraph(
-            runsXml(runs, links),
+            runsXml(runs, links, inlineImageRun),
             pPrXml(style, { pStyle: `Heading${level}`, keepNext: true, keepLines: true, outlineLvl: level - 1 })
           )
         );
@@ -409,7 +474,14 @@ function docxDocument(
       }
       case "paragraph": {
         if (block.text.trim() === "") break;
-        body.push(wParagraph(runsXml(inlineRuns(block.text, theme.paragraph.run, theme), links), pPrXml(theme.paragraph)));
+        const style = topFlush ? { ...theme.paragraph, spaceBeforeTwips: 0 } : theme.paragraph;
+        const resolveImg = block.images ? (src: string) => block.images![src] : undefined;
+        body.push(
+          wParagraph(
+            runsXml(inlineRuns(block.text, theme.paragraph.run, theme, resolveImg), links, inlineImageRun),
+            pPrXml(style)
+          )
+        );
         break;
       }
       case "list": {
@@ -429,12 +501,14 @@ function docxDocument(
         break;
       }
       case "code": {
-        body.push(wParagraph(runXml(block.text, theme.codeBlock.run), pPrXml(theme.codeBlock)));
+        const style = topFlush ? { ...theme.codeBlock, spaceBeforeTwips: 0 } : theme.codeBlock;
+        body.push(wParagraph(runXml(block.text, theme.codeBlock.run), pPrXml(style)));
         break;
       }
       case "quote": {
         if (block.text.trim() === "") break;
-        body.push(wParagraph(runsXml(inlineRuns(block.text, theme.quote.run, theme), links), pPrXml(theme.quote)));
+        const style = topFlush ? { ...theme.quote, spaceBeforeTwips: 0 } : theme.quote;
+        body.push(wParagraph(runsXml(inlineRuns(block.text, theme.quote.run, theme), links), pPrXml(style)));
         break;
       }
       case "table": {
@@ -464,6 +538,7 @@ function docxDocument(
         break;
       }
     }
+    if (body.length > beforeLen) pushedAny = true;
   }
   if (lastWasTable) body.push("<w:p/>"); // Word 不希望 body 直接以表格收尾
   const background =
@@ -504,29 +579,51 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
   const media: Array<readonly [string, Uint8Array]> = [];
   const imageRels: string[] = [];
   const mimeByExt = new Map<string, string>();
+  const mediaByImage = new Map<DocxInlineImage, MediaRef>();
+  const pageBox = pageImageBoxEmu(theme);
   let seq = 0;
-  const addImage = (image: OfficeImage, maxWidth: number): DocxImageRef => {
+  // 按对象引用幂等注册媒体关系，保证同一张图多处引用共享 rId 且 rId 排在超链接之前。
+  const registerMedia = (image: OfficeImage): MediaRef => {
+    const existing = mediaByImage.get(image);
+    if (existing !== undefined) return existing;
     seq += 1;
     const target = `media/image${seq}.${image.ext}`;
     const rid = `rId${seq + 3}`; // rId1 styles / rId2 numbering / rId3 settings
-    const { cx, cy } = imageExtent(image.width, image.height, maxWidth);
-    const ref = { rid, target, name: `image${seq}.${image.ext}`, id: seq, cx, cy };
+    const mediaRef: MediaRef = { rid, name: `image${seq}.${image.ext}`, id: seq };
+    mediaByImage.set(image, mediaRef);
     media.push([`word/${target}`, image.data]);
     imageRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${target}"/>`);
     mimeByExt.set(image.ext, image.mime);
-    return ref;
+    return mediaRef;
+  };
+  const addImage = (image: OfficeImage, maxWidth: number, maxHeight = pageBox.maxHeight): DocxImageRef => {
+    const m = registerMedia(image);
+    const { cx, cy } = imageExtent(image.width, image.height, maxWidth, maxHeight, {
+      widthPx: image.widthPx,
+      heightPx: image.heightPx,
+    });
+    return { ...m, target: `media/${m.name}`, cx, cy };
   };
   for (const block of input.blocks) {
     if (block.kind === "image") {
-      refs.set(block, addImage(block, 6_000_000));
+      refs.set(block, addImage(block, pageBox.maxWidth, pageBox.maxHeight));
+    } else if ((block.kind === "paragraph" || block.kind === "heading") && block.images !== undefined) {
+      for (const image of Object.values(block.images)) registerMedia(image);
     } else if (block.kind === "table" && (block.headerImages !== undefined || block.rowImages !== undefined)) {
       const cols = Math.max(block.header.length, ...block.rows.map((row) => row.length), 1);
-      // 图片按均分列宽再扣掉主题给出的单元格左右内边距（1 twip = 635 EMU）。
-      const padEmu = (theme.table.cellPadding.left + theme.table.cellPadding.right) * 635;
-      const maxWidth = Math.max(450_000, Math.floor((theme.contentWidthTwips / cols) * 635) - padEmu);
+      const colTwips = Math.floor(theme.contentWidthTwips / cols);
+      // 图片按均分列宽再扣掉单元格左右内边距与安全余量（1 twip = 635 EMU，1px = 9525 EMU）。
+      const maxWidthFor = (pad: DocxPadding): number =>
+        Math.max(228_600, colTwips * 635 - (pad.left + pad.right) * 635 - 8 * 9525);
+      const headerMaxWidth = maxWidthFor(theme.table.headerPadding);
+      const cellMaxWidth = maxWidthFor(theme.table.cellPadding);
       tableRefs.set(block, {
-        header: (block.headerImages ?? []).map((image) => (image === undefined ? undefined : addImage(image, maxWidth))),
-        rows: (block.rowImages ?? []).map((row) => row.map((image) => (image === undefined ? undefined : addImage(image, maxWidth)))),
+        header: (block.headerImages ?? []).map((image) =>
+          image === undefined ? undefined : addImage(image, headerMaxWidth, pageBox.maxHeight)
+        ),
+        rows: (block.rowImages ?? []).map((row) =>
+          row.map((image) => (image === undefined ? undefined : addImage(image, cellMaxWidth, pageBox.maxHeight)))
+        ),
       });
     }
   }
@@ -534,7 +631,7 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
 
   const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
   const rootRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
-  const doc = docxDocument(input.blocks, refs, tableRefs, theme, seq + 4);
+  const doc = docxDocument(input.blocks, refs, tableRefs, theme, seq + 4, mediaByImage);
   // 行内链接的关系注册：Target 是外部 URL，必须带 TargetMode="External"。
   const linkRels = doc.links
     .entries()
