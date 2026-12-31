@@ -161,9 +161,13 @@ test("task list checkbox state reaches DOCX as ☑/☐ prefixes", () => {
     [{ kind: "list", ordered: false, items: ["done", "todo", "plain"], checked: [true, false, null] }],
     defaultDocxTheme()
   ).get("word/document.xml");
-  assert.ok(xml.includes("☑ done"), "checked item marked");
-  assert.ok(xml.includes("☐ todo"), "unchecked item marked");
-  assert.ok(!xml.includes("☐ plain") && !xml.includes("☑ plain"), "plain item unmarked");
+  // ☑/☐ 字形单独走平台符号字体 run，故按段落拼接 w:t 文本核对可见内容。
+  const visibleParagraphs = (xml.match(/<w:p\b[\s\S]*?<\/w:p>/g) ?? []).map((p) =>
+    [...p.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)].map((m) => m[1]).join("")
+  );
+  assert.ok(visibleParagraphs.some((t) => t === "☑ done"), "checked item marked");
+  assert.ok(visibleParagraphs.some((t) => t === "☐ todo"), "unchecked item marked");
+  assert.ok(!visibleParagraphs.some((t) => t.includes("☐") && t.includes("plain")) && !visibleParagraphs.some((t) => t.includes("☑") && t.includes("plain")), "plain item unmarked");
 });
 
 test("list without tasks has no checkbox prefixes", () => {

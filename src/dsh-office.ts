@@ -15,6 +15,7 @@ import { zipStore } from "./dsh-zip.js";
 import {
   defaultDocxTheme,
   inlineRuns,
+  overrideDocxThemeFonts,
   paragraphLineTwips,
   type DocxAlign,
   type DocxBorder,
@@ -26,6 +27,12 @@ import {
   type DocxTextRun,
   type DocxTheme,
 } from "./docx-theme.js";
+import {
+  crossPlatformFontAltName,
+  needsEastAsiaHint,
+  splitSymbolFontSegments,
+  symbolFontFamily,
+} from "./docx-font.js";
 
 /** 文档块模型：docx 与将来的其它导出器共用。 */
 export type DocBlock =
@@ -121,8 +128,8 @@ function wParagraph(inner: string, pPr = ""): string {
 }
 
 /** run 属性（rPr）：按 OOXML 序列顺序输出字体/字形/颜色/字号等。 */
-function rPrXml(run: DocxRunStyle): string {
-  const parts = [wFonts(run.font)];
+function rPrXml(run: DocxRunStyle, eastAsiaHint = false): string {
+  const parts = [wFonts(run.font, eastAsiaHint)];
   if (run.bold) parts.push("<w:b/><w:bCs/>");
   if (run.italic) parts.push("<w:i/><w:iCs/>");
   if (run.strike) parts.push("<w:strike/>");
@@ -137,13 +144,31 @@ function rPrXml(run: DocxRunStyle): string {
   return parts.join("");
 }
 
-/** 一个 run：文本里的换行拆成 run 内的 `w:br`（必须是 run 的子元素）。 */
+/**
+ * 文本 run 序列：换行拆成 `w:br`；特殊符号（勾选框/箭头/数学符号等）切到平台符号字体
+ * run，避免正文字体缺字形时 Word 随机替换；全角/中文标点片段加 `w:hint="eastAsia"`
+ * 明确走 eastAsia 中文字体槽。多个 `w:r` 同级返回，可直接放进 `w:p` 或 `w:hyperlink`。
+ */
 function runXml(text: string, run: DocxRunStyle): string {
-  const segments = text.replace(/\r\n?/g, "\n").split("\n");
-  const inner = segments
-    .map((line, i) => `${i > 0 ? "<w:br/>" : ""}<w:t xml:space="preserve">${esc(line)}</w:t>`)
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const symbolFont = symbolFontFamily();
+  const symbolSlots: DocxFont = { ascii: symbolFont, eastAsia: symbolFont };
+  return lines
+    .map((line, lineIndex) => {
+      const br = lineIndex > 0 ? "<w:br/>" : "";
+      if (line === "") return `${br}<w:r><w:rPr>${rPrXml(run)}</w:rPr><w:t xml:space="preserve"></w:t></w:r>`;
+      return (
+        br +
+        splitSymbolFontSegments(line)
+          .map((segment) => {
+            const segRun: DocxRunStyle = segment.symbol ? { ...run, font: symbolSlots } : run;
+            const hint = !segment.symbol && needsEastAsiaHint(segment.text);
+            return `<w:r><w:rPr>${rPrXml(segRun, hint)}</w:rPr><w:t xml:space="preserve">${esc(segment.text)}</w:t></w:r>`;
+          })
+          .join("")
+      );
+    })
     .join("");
-  return `<w:r><w:rPr>${rPrXml(run)}</w:rPr>${inner}</w:r>`;
 }
 
 function runsXml(
@@ -311,8 +336,48 @@ function docxImageParagraph(ref: DocxImageRef): string {
   return `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r>${drawingXml(ref, ref.cx, ref.cy)}</w:r></w:p>`;
 }
 
-const wFonts = (font: DocxFont): string =>
-  `<w:rFonts w:ascii="${esc(font.ascii)}" w:hAnsi="${esc(font.ascii)}" w:eastAsia="${esc(font.eastAsia)}" w:cs="${esc(font.ascii)}"/>`;
+/** 四槽字体统一出口：ascii/hAnsi/cs 同源西文，eastAsia 中文；eastAsiaHint 仅在含全角/中文标点时开启。 */
+const wFonts = (font: DocxFont, eastAsiaHint = false): string =>
+  `<w:rFonts w:ascii="${esc(font.ascii)}" w:hAnsi="${esc(font.ascii)}" w:eastAsia="${esc(font.eastAsia)}" w:cs="${esc(font.ascii)}"${eastAsiaHint ? ' w:hint="eastAsia"' : ""}/>`;
+
+/**
+ * `word/fontTable.xml`：列出主题实际用到的字体，并写入跨平台备用名（`w:altName`）。
+ * 当打开文档的系统未装原字体时，Word 优先用 altName 替代，减少跨平台字体错位。
+ */
+function fontTableXml(theme: DocxTheme): string {
+  const names = new Set<string>([
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Songti SC",
+    "SimSun",
+    "Menlo",
+    "Consolas",
+    "Helvetica Neue",
+    symbolFontFamily(),
+  ]);
+  const collect = (font: DocxFont): void => {
+    names.add(font.ascii);
+    names.add(font.eastAsia);
+  };
+  collect(theme.font);
+  collect(theme.paragraph.run.font);
+  collect(theme.listItem.run.font);
+  collect(theme.codeBlock.run.font);
+  collect(theme.quote.run.font);
+  collect(theme.table.header.run.font);
+  collect(theme.table.cell.run.font);
+  collect(theme.inline.code.font);
+  for (const level of [1, 2, 3, 4, 5, 6] as const) collect(theme.headings[level].run.font);
+  const fonts = [...names]
+    .filter((name) => name.trim() !== "")
+    .sort()
+    .map((name) => {
+      const alt = crossPlatformFontAltName(name);
+      return `<w:font w:name="${esc(name)}">${alt === undefined ? "" : `<w:altName w:val="${esc(alt)}"/>`}</w:font>`;
+    })
+    .join("");
+  return `${XML_DECL}<w:fonts xmlns:w="${W_NS}">${fonts}</w:fonts>`;
+}
 
 /** Heading1-6 样式：字号/颜色/行距/段距/缩进/对齐全部来自主题解析结果。 */
 function headingStyleXml(level: 1 | 2 | 3 | 4 | 5 | 6, theme: DocxTheme): string {
@@ -321,16 +386,23 @@ function headingStyleXml(level: 1 | 2 | 3 | 4 | 5 | 6, theme: DocxTheme): string
   return `<w:style w:type="paragraph" w:styleId="Heading${level}"><w:name w:val="heading ${level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr>${pPr}</w:pPr><w:rPr>${rPrXml(style.run)}</w:rPr></w:style>`;
 }
 
-/** 9 级编号定义：bullet（numId 1）与 decimal（numId 2），标记颜色随主题。 */
-function numberingXml(markerColor?: string): string {
+/**
+ * 9 级编号定义：bullet（numId 1）与 decimal（numId 2），标记颜色随主题。
+ * 无序符号按层级循环 `•/○/■` 并用符号字体（跨平台必有字形）；有序数字跟随主题
+ * 列表字体而非写死 Arial，保证列表数字与正文字体一致。
+ */
+function numberingXml(markerColor: string | undefined, listFont: DocxFont): string {
+  const bulletMarks = ["•", "○", "■"];
+  const bulletFont: DocxFont = { ascii: symbolFontFamily(), eastAsia: symbolFontFamily() };
   const levels = (ordered: boolean): string =>
     Array.from({ length: 9 }, (_, lvl) => {
       const indent = 720 + lvl * 360;
       const fmt = ordered ? "decimal" : "bullet";
-      const text = ordered ? `%${lvl + 1}.` : "•";
+      const text = ordered ? `%${lvl + 1}.` : (bulletMarks[lvl % bulletMarks.length] ?? "•");
       const suff = ordered ? '<w:suff w:val="space"/>' : "";
       const color = markerColor === undefined ? "" : `<w:color w:val="${markerColor}"/>`;
-      return `<w:lvl w:ilvl="${lvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${suff}<w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${indent}" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:hint="default"/>${color}</w:rPr></w:lvl>`;
+      const fonts = ordered ? wFonts(listFont) : wFonts(bulletFont);
+      return `<w:lvl w:ilvl="${lvl}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${suff}<w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${indent}" w:hanging="360"/></w:pPr><w:rPr>${fonts}${color}</w:rPr></w:lvl>`;
     }).join("");
   return `${XML_DECL}<w:numbering xmlns:w="${W_NS}"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>${levels(false)}</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>${levels(true)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`;
 }
@@ -572,7 +644,11 @@ function appXml(kind: "docx" | "pptx", slides = 0): string {
 export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?: DocxTheme }): Uint8Array {
   const meta = input.meta ?? {};
   const title = meta.title ?? "ColaMD Document";
-  const theme = input.theme ?? defaultDocxTheme();
+  // meta.fontBody / fontMono 显式覆盖优先于主题解析结果；不修改缓存的默认 theme。
+  const theme = overrideDocxThemeFonts(input.theme ?? defaultDocxTheme(), {
+    fontBody: meta.fontBody,
+    fontMono: meta.fontMono,
+  });
 
   const refs = new Map<DocBlock, DocxImageRef>();
   const tableRefs = new Map<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>();
@@ -588,7 +664,7 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
     if (existing !== undefined) return existing;
     seq += 1;
     const target = `media/image${seq}.${image.ext}`;
-    const rid = `rId${seq + 3}`; // rId1 styles / rId2 numbering / rId3 settings
+    const rid = `rId${seq + 4}`; // rId1 styles / rId2 numbering / rId3 settings / rId4 fontTable
     const mediaRef: MediaRef = { rid, name: `image${seq}.${image.ext}`, id: seq };
     mediaByImage.set(image, mediaRef);
     media.push([`word/${target}`, image.data]);
@@ -629,9 +705,9 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
   }
   const imageDefaults = [...mimeByExt].map(([ext, mime]) => `<Default Extension="${ext}" ContentType="${mime}"/>`).join("");
 
-  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
+  const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
   const rootRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
-  const doc = docxDocument(input.blocks, refs, tableRefs, theme, seq + 4, mediaByImage);
+  const doc = docxDocument(input.blocks, refs, tableRefs, theme, seq + 5, mediaByImage);
   // 行内链接的关系注册：Target 是外部 URL，必须带 TargetMode="External"。
   const linkRels = doc.links
     .entries()
@@ -640,7 +716,7 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
         `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${esc(href)}" TargetMode="External"/>`
     )
     .join("");
-  const documentRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>${imageRels.join("")}${linkRels}</Relationships>`;
+  const documentRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/>${imageRels.join("")}${linkRels}</Relationships>`;
   return pack([
     ["[Content_Types].xml", contentTypes],
     ["_rels/.rels", rootRels],
@@ -649,7 +725,8 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
     ["word/document.xml", doc.xml],
     ["word/_rels/document.xml.rels", documentRels],
     ["word/styles.xml", docxStyles(theme)],
-    ["word/numbering.xml", numberingXml(theme.listMarkerColor)],
+    ["word/numbering.xml", numberingXml(theme.listMarkerColor, theme.listItem.run.font)],
+    ["word/fontTable.xml", fontTableXml(theme)],
     // displayBackgroundShape：深色主题的 w:background 才会在 Word 里显示。
     ["word/settings.xml", `${XML_DECL}<w:settings xmlns:w="${W_NS}"><w:displayBackgroundShape/></w:settings>`],
     ...media,
