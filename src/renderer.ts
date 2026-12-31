@@ -67,6 +67,28 @@ export interface RenderInput {
   slides?: boolean;
   /** Iconify (`:icon-<collection>:<name>:`) cache / offline options. */
   iconOptions?: IconResolveOptions;
+  /** @internal Set once icon tokens have been inlined before browser launch. */
+  iconsInlined?: boolean;
+}
+
+/**
+ * Resolve and inline Iconify tokens in Node before launching Chromium so an
+ * offline cache miss or network failure fails fast (even on hosts without
+ * Chrome) and never writes a partial export artifact.
+ */
+async function inlineIconsBeforeBrowser(input: RenderInput): Promise<RenderInput> {
+  if (input.iconsInlined) return input;
+  const { parseIconTokens } = await import("./slides-markdown.js");
+  if (parseIconTokens(input.markdown).length === 0) return { ...input, iconsInlined: true };
+  const { inlineIconTokensInMarkdown, ICON_BASE_CSS, resolveIconColorFromCss } = await import("./iconify.js");
+  const color = resolveIconColorFromCss(input.customCSS || "", "#2563eb");
+  const { markdown } = await inlineIconTokensInMarkdown(input.markdown, { ...input.iconOptions, color });
+  return {
+    ...input,
+    markdown,
+    customCSS: `${input.customCSS || ""}\n${ICON_BASE_CSS}\n`,
+    iconsInlined: true,
+  };
 }
 
 /** Result of a render operation. */
@@ -394,41 +416,20 @@ export class ColamdRenderer {
    * Shared by the document and slide export paths.
    */
   private async prepare(input: RenderInput, options: { keepSlideTokens?: boolean } = {}): Promise<Page> {
+    input = await inlineIconsBeforeBrowser(input);
     if (!this.ready || !this.page) await this.init();
     const page = this.page!;
-
-    // Iconify icons: resolve all tokens up front (throws before any PDF/HTML is
-    // produced on offline cache miss or network failure). Color is resolved
-    // from the theme's computed `--slide-icon-color` (fallback `--link-color`)
-    // and baked into each SVG so inline `<img>` renders with theme colors.
-    let markdownToLoad = input.markdown;
-    let iconCss = "";
-    const { parseIconTokens } = await import("./slides-markdown.js");
-    if (parseIconTokens(input.markdown).length > 0) {
-      const iconColor = (await page.evaluate(() => {
-        const rootStyle = getComputedStyle(document.documentElement);
-        const bodyStyle = getComputedStyle(document.body);
-        const read = (name: string) => (rootStyle.getPropertyValue(name) || bodyStyle.getPropertyValue(name)).trim();
-        return read("--slide-icon-color") || read("--link-color") || bodyStyle.color;
-      })) as string;
-      const { inlineIconTokensInMarkdown, ICON_BASE_CSS } = await import("./iconify.js");
-      const inlined = await inlineIconTokensInMarkdown(input.markdown, {
-        ...input.iconOptions,
-        color: iconColor,
-      });
-      markdownToLoad = inlined.markdown;
-      iconCss = `\n${ICON_BASE_CSS}\n`;
-    }
 
     // Apply theme — the 2.x renderer consumes :root contract CSS directly.
     // Document export strips slide tokens: the semantic export DOM can't
     // consume them and the platform collector would leak them. Slide export
     // keeps them so --slide-* styling actually applies to the deck.
     if (input.themeName) {
-      const baseCss = options.keepSlideTokens
-        ? input.customCSS || ""
-        : stripSlideTokenDeclarations(input.customCSS || "");
-      const css = escapeStyleClose(baseCss + iconCss);
+      const css = escapeStyleClose(
+        options.keepSlideTokens
+          ? input.customCSS || ""
+          : stripSlideTokenDeclarations(input.customCSS || "")
+      );
       await page.evaluate(
         (name: string, customCSS: string | undefined) => {
           (window as any).__colamdHandle.applyTheme(name, customCSS || undefined);
@@ -441,7 +442,7 @@ export class ColamdRenderer {
     // Set markdown content
     await page.evaluate((md: string) => {
       (window as any).__colamdHandle.setMarkdown(md);
-    }, markdownToLoad);
+    }, input.markdown);
 
     // Wait for all plugins (mermaid, math) to finish rendering
     await page.evaluate(async () => {
@@ -601,6 +602,7 @@ export class ColamdRenderer {
    * Render markdown and export as PDF.
    */
   async exportPDF(input: RenderInput, options: PDFExportOptions = {}): Promise<Buffer> {
+    input = await inlineIconsBeforeBrowser(input);
     if (!this.ready || !this.page) await this.init();
 
     // First render to HTML
@@ -665,6 +667,7 @@ export class ColamdRenderer {
    * chrome; the `<!-- deck -->` block is re-attached to every chunk.
    */
   async exportSlidesPDF(input: RenderInput, options: { tagged?: boolean } = {}): Promise<Buffer> {
+    input = await inlineIconsBeforeBrowser(input);
     const { countDeckPages, exportDeckChunks } = await import("./slides-markdown.js");
     const deckPageCount = countDeckPages(input.markdown);
     const single = await this.exportSlidesPDFOnce(input, options);
@@ -699,6 +702,7 @@ export class ColamdRenderer {
     input: RenderInput,
     options: { tagged?: boolean } = {}
   ): Promise<{ buffer: Buffer; domPages: number }> {
+    input = await inlineIconsBeforeBrowser(input);
     const page = await this.prepare(input, { keepSlideTokens: true });
 
     const missingApi = await page.evaluate(

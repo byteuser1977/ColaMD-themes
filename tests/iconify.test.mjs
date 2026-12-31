@@ -258,7 +258,7 @@ test("exportDocument PPTX in offline cold cache fails before producing any file"
   );
 });
 
-test("exportDocument PPTX embeds cached icons as PNG media and strips inline icon tokens", async (t) => {
+test("exportDocument PPTX embeds cached icons as PNG media (or text fallback when Chrome is absent)", async (t) => {
   const cacheDir = tempDir(t);
   const { mkdirSync, writeFileSync } = await import("node:fs");
   mkdirSync(cacheDir, { recursive: true });
@@ -277,11 +277,20 @@ test("exportDocument PPTX embeds cached icons as PNG media and strips inline ico
   });
   assert.ok(file.bytes.length > 1000);
   const zipMod = await import("jszip").catch(() => null);
-  if (zipMod) {
-    const zip = await zipMod.default.loadAsync(file.bytes);
-    assert.ok(Object.keys(zip.files).some((k) => k.startsWith("ppt/media/") && k.endsWith(".png")));
+  assert.ok(zipMod, "jszip available for PPTX inspection");
+  const zip = await zipMod.default.loadAsync(file.bytes);
+  const hasPng = Object.keys(zip.files).some((k) => k.startsWith("ppt/media/") && k.endsWith(".png"));
+  const puppeteerMod = await import("puppeteer");
+  const chromeInstalled = existsSync(puppeteerMod.default.executablePath());
+  if (chromeInstalled) {
+    assert.ok(hasPng, "standalone icon rasterized to embedded PNG media");
   } else {
-    assert.ok(Buffer.from(file.bytes).toString("latin1").includes("ppt/media/"));
+    assert.equal(hasPng, false, "no PNG media when Chromium is not installed");
+  }
+  // Either way, raw icon tokens never leak into PPTX slide XML.
+  for (const key of Object.keys(zip.files).filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))) {
+    const xml = await zip.files[key].async("string");
+    assert.ok(!xml.includes(":icon-"), `raw icon token leaked in ${key}`);
   }
 });
 
