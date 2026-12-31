@@ -54,6 +54,22 @@ cthemes ppt report.md --tagged
 - 用 `check-pdf output.pdf --tagged` 校验（PDF-07）。
 - 限制：`--tagged` 只负责文档结构与 PDF 元数据；颜色对比度、图片替代文本、复杂幻灯片版式的阅读顺序仍需作者复核。原生打标质量取决于 Chromium 对 DOM 语义的映射；pdf-lib 兜底树是最小安全网（只有语义标签、无逐字形 MCID），仅用于缺少原生 tagged 支持的 Chromium。
 
+## Iconify 内嵌图标
+
+在 Markdown 正文（标题、段落、列表项、表格单元格）中直接书写 `:icon-<collection>:<name>:`：
+
+```markdown
+## :icon-material-symbols:insights: 核心指标
+
+- **99.9%** :icon-mdi:server-network: 可用性
+
+:icon-lucide:shield-check:
+```
+
+- 图标按需从 `https://api.iconify.design` 拉取，以原始 SVG 缓存在 `~/.colamd-themes/icons/`（用 `--icon-cache <dir>` 或 `COLAMD_ICON_CACHE` 覆盖）。原始 SVG 只缓存一次，每次导出按 `--slide-icon-color`（默认 `var(--link-color)`）重新着色。
+- `--offline` 完全不发起网络请求。非法名称、代码块/行内代码/注释/frontmatter 内的 token，以及 HTTP 404 图标都保留字面文本。离线未命中缓存或断网且无缓存时，会在写出任何产物文件前给出可读报错并中止。
+- HTML、文档 PDF、16:9 幻灯片 PDF、DSH 预览/全屏放映与 PPTX 共用同一内联路径（PPTX 中独占一行的图标转为 128×128 PNG 内嵌，正文中的行内图标 token 被清理）。MCP `export_html`、`export_pdf`、`export_pptx`、`ppt`、`export_slides` 支持 `offline` 与 `iconCache` 参数。
+
 ```bash
 cthemes export-slides report.slides.md -t elegant -o report.slides.pdf
 ```
@@ -93,6 +109,8 @@ cthemes export a.md b.md c.md --format pdf -t dark -d output/
 | `--format` | 批量：`html`、`pdf`、`html,pdf`；PDF：`A4`、`Letter`、`A3` |
 | `--keep-fonts` | 始终内嵌 base64 数学字体 |
 | `--tagged` | 产出带结构标签的可访问 PDF（`/MarkInfo` + `/StructTreeRoot`） |
+| `--icon-cache <dir>` | Iconify SVG 缓存目录（默认 `~/.colamd-themes/icons`） |
+| `--offline` | 仅从本地缓存解析 Iconify 图标 |
 
 ## 数学字体优化
 

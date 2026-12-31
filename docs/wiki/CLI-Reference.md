@@ -86,6 +86,8 @@ Options: `--out <dir>` writes the reverse CSS files (`themes/<id>.css`, `builtin
 | `--format` | Batch: `html`, `pdf`, or a comma list such as `html,pdf`; PDF: `A4`, `Letter`, `A3` |
 | `--keep-fonts` | Keep inlined base64 math fonts (default strips them when the source has no math) |
 | `--tagged` | Produce a tagged (accessible) PDF with `/MarkInfo` + `/StructTreeRoot` (off by default) |
+| `--icon-cache <dir>` | Iconify SVG cache directory (default `~/.colamd-themes/icons`) |
+| `--offline` | Resolve Iconify icons from local cache only; fail readably on cache miss |
 
 ## `to-slides` options
 
@@ -108,6 +110,8 @@ Options: `--out <dir>` writes the reverse CSS files (`themes/<id>.css`, `builtin
 | `--no-adapt` | Keep the source unchanged |
 | `--md-only` | Produce the deck Markdown only, skip the PDF |
 | `--tagged` | Produce a tagged (accessible) PDF |
+| `--icon-cache <dir>` | Iconify SVG cache directory |
+| `--offline` | Resolve Iconify icons from local cache only |
 | `--json` / `--verbose` | One-line JSON result / detail lines |
 
 ## Inspection options

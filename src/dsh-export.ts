@@ -12,6 +12,15 @@ import { buildDocx, buildPptx } from "./dsh-office.js";
 import type { DocBlock, OfficeImage, OfficeMeta } from "./dsh-office.js";
 import { resolveDocxTheme, pdfLineHeightCss } from "./docx-theme.js";
 import { inlineLocalImages, loadImageAsset, parseImageMarkdown } from "./dsh-assets.js";
+import {
+  parseIconTokens,
+} from "./slides-markdown.js";
+import {
+  rasterizeIconSvgsToPng,
+  resolveIconColorFromCss,
+  resolveMarkdownIcons,
+  type IconResolveOptions,
+} from "./iconify.js";
 
 /** 支持的导出格式。 */
 export type ExportFormat = "pdf" | "pptx" | "docx";
@@ -224,11 +233,55 @@ export async function toDocBlocks(blocks: readonly MdBlock[], base?: string): Pr
   return out;
 }
 
+function isIconOnlyText(text: string): boolean {
+  const tokens = parseIconTokens(text);
+  if (tokens.length === 0) return false;
+  let rest = text;
+  for (const node of tokens) rest = rest.replace(node.raw, "");
+  return rest.trim() === "";
+}
+
+/** 文本里的行内图标在 PPTX 文本框中没有内联锚点，剥掉 token 保留可读正文。 */
+function stripInlineIconTokens(text: string): string {
+  let out = text;
+  for (const node of parseIconTokens(text)) out = out.split(node.raw).join("");
+  return out.replace(/[ \t]{2,}/g, " ").trim();
+}
+
 /** 幻灯片 → PPTX 页内容（kicker + 标题 + 导语/段落 + 列表 + 图片 + 首个代码块）。 */
 export async function toPptxSlides(
   slides: readonly Slide[],
-  base?: string
+  base?: string,
+  iconSvgs?: ReadonlyMap<string, string>
 ): Promise<{ kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string; images?: OfficeImage[] }[]> {
+  // 独占一段的图标先整册一次性栅格化为 PNG，嵌入 PPTX 原生媒体（复用 buildPptx 排版）。
+  const iconImages = new Map<string, OfficeImage>();
+  if (iconSvgs !== undefined && iconSvgs.size > 0) {
+    const needed = new Map<string, string>();
+    const collect = (text: string): void => {
+      if (!isIconOnlyText(text)) return;
+      for (const node of parseIconTokens(text)) {
+        const svg = iconSvgs.get(node.raw);
+        if (svg !== undefined) needed.set(node.raw, svg);
+      }
+    };
+    for (const slide of slides) {
+      collect(slide.lead);
+      for (const block of slide.blocks) {
+        if (block.kind === "paragraph" || block.kind === "heading" || block.kind === "quote") collect(block.text);
+        else if (block.kind === "list") for (const item of block.items) collect(item.text);
+      }
+    }
+    const tokens = [...needed.keys()];
+    const raster = await rasterizeIconSvgsToPng(tokens.map((t) => needed.get(t)!), 128);
+    if (raster !== null) {
+      tokens.forEach((token, i) => {
+        const png = raster[i];
+        if (png) iconImages.set(token, { ...png, mime: "image/png", ext: "png" });
+      });
+    }
+  }
+
   const out: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string; images?: OfficeImage[] }[] = [];
   for (const slide of slides) {
     const paragraphs: string[] = [];
@@ -240,25 +293,40 @@ export async function toPptxSlides(
       if (asset === undefined) paragraphs.push(imageFallback(alt));
       else images.push(asset);
     };
+    const pushParagraph = (text: string): void => {
+      if (iconSvgs !== undefined && iconImages.size > 0 && isIconOnlyText(text)) {
+        const nodes = parseIconTokens(text);
+        if (nodes.every((n) => iconImages.has(n.raw))) {
+          for (const node of nodes) images.push(iconImages.get(node.raw)!);
+          return;
+        }
+      }
+      const cleaned = iconSvgs !== undefined ? stripInlineIconTokens(plainInline(text)) : plainInline(text);
+      if (cleaned !== "") paragraphs.push(cleaned);
+    };
     if (slide.lead !== "") {
       const image = parseImageMarkdown(slide.lead);
-      if (image === null) paragraphs.push(plainInline(slide.lead));
+      if (image === null) pushParagraph(slide.lead);
       else await addImage(image.src, image.alt);
     }
     for (const block of slide.blocks) {
       if (block.kind === "paragraph") {
         const image = parseImageMarkdown(block.text);
-        if (image === null) paragraphs.push(plainInline(block.text));
+        if (image === null) pushParagraph(block.text);
         else await addImage(image.src, image.alt);
       } else if (block.kind === "html") {
         const src = htmlImageRefs(block.text)[0]?.src;
         if (src !== undefined) await addImage(src, "");
-      } else if (block.kind === "quote") paragraphs.push(plainInline(block.text));
-      else if (block.kind === "heading") paragraphs.push(plainInline(block.text));
+      } else if (block.kind === "quote") pushParagraph(block.text);
+      else if (block.kind === "heading") pushParagraph(block.text);
       else if (block.kind === "list") {
         for (const item of block.items) {
-          const text = plainInline(item.text);
-          bullets.push(item.depth > 0 ? `· ${text}` : text);
+          if (iconSvgs !== undefined && iconImages.size > 0 && isIconOnlyText(item.text) && parseIconTokens(item.text).every((n) => iconImages.has(n.raw))) {
+            for (const node of parseIconTokens(item.text)) images.push(iconImages.get(node.raw)!);
+            continue;
+          }
+          const text = iconSvgs !== undefined ? stripInlineIconTokens(plainInline(item.text)) : plainInline(item.text);
+          if (text !== "") bullets.push(item.depth > 0 ? `· ${text}` : text);
         }
       } else if (block.kind === "code" && code === undefined) code = block.text;
       else if (block.kind === "table") {
@@ -279,8 +347,8 @@ export async function toPptxSlides(
     }
     const page: { kicker?: string; title?: string; paragraphs?: string[]; bullets?: string[]; code?: string; images?: OfficeImage[] } = {};
     const kicker = slide.kicker !== "" ? slide.kicker : slide.label;
-    if (kicker !== "") page.kicker = plainInline(kicker);
-    if (slide.title !== "") page.title = plainInline(slide.title);
+    if (kicker !== "") page.kicker = iconSvgs !== undefined ? stripInlineIconTokens(plainInline(kicker)) : plainInline(kicker);
+    if (slide.title !== "") page.title = iconSvgs !== undefined ? stripInlineIconTokens(plainInline(slide.title)) : plainInline(slide.title);
     if (paragraphs.length > 0) page.paragraphs = paragraphs;
     if (bullets.length > 0) page.bullets = bullets;
     if (code !== undefined) page.code = code;
@@ -370,9 +438,16 @@ export async function exportDocument(input: {
   base?: string;
   /** PDF：产出 tagged/可访问 PDF（/MarkInfo + /StructTreeRoot）。 */
   tagged?: boolean;
+  /** Iconify 图标缓存目录 / 离线模式（`--icon-cache` / `--offline`）。 */
+  iconOptions?: IconResolveOptions;
 }): Promise<ExportedFile> {
   const { format, mode, markdown, theme, css, title, base: documentBase } = input;
   const base = safeFilename(title, theme.id);
+  // 图标在排版/写盘前统一解析：离线未命中缓存或断网无缓存时直接抛可读错误，不产半成品。
+  const iconColor = resolveIconColorFromCss(css, theme.tokens.accent || "#2563eb");
+  const resolvedIcons = (format === "pdf" || format === "pptx") && parseIconTokens(markdown).length > 0
+    ? await resolveMarkdownIcons(markdown, { ...input.iconOptions, color: iconColor })
+    : undefined;
   const finishPdf = async (bytes: Uint8Array): Promise<Uint8Array> => {
     if (input.tagged !== true) return bytes;
     const { finalizeTaggedPdf } = await import("./tagged-pdf.js");
@@ -390,12 +465,15 @@ export async function exportDocument(input: {
   if (format === "pptx") {
     // 文稿模式在路由层已被拒绝（400 bad-format），这里统一按幻灯片分页。
     const slides = paginateDeck(splitDeck(markdown, title));
-    const bytes = buildPptx({ slides: await toPptxSlides(slides, documentBase), meta: officeMeta(theme, title) });
+    const bytes = buildPptx({
+      slides: await toPptxSlides(slides, documentBase, resolvedIcons?.svgByToken),
+      meta: officeMeta(theme, title),
+    });
     return { bytes, filename: `${base}.pptx`, contentType: PPTX_CONTENT_TYPE };
   }
 
   if (mode === "slides") {
-    const html = renderSlidesDocument(theme, css, markdown, { title, print: true });
+    const html = renderSlidesDocument(theme, css, markdown, { title, print: true, icons: resolvedIcons?.htmlByToken });
     // 与预览共用相对图片解析：本地图片内联成 data URL，PDF 不再丢图。
     const withAssets = await inlineLocalImages(html, documentBase);
     // 纸面在幻灯片文档里由 `@page { size: 1920px 1080px }` 声明，preferCSSPageSize
@@ -411,6 +489,7 @@ export async function exportDocument(input: {
     print: true,
     stripComments: true,
     extraPrintCss: pdfLineHeightCss(resolveDocxTheme(css)),
+    icons: resolvedIcons?.htmlByToken,
   });
   const bytes = await printPdf(await inlineLocalImages(html, documentBase), {
     format: "A4",

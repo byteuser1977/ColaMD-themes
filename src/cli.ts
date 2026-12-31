@@ -523,11 +523,14 @@ program
   .option("--no-adapt", "Do not adapt page content to the layout contracts")
   .option("--md-only", "Stop after writing the deck markdown (skip the PDF)")
   .option("--tagged", "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", false)
+  .option("--icon-cache <dir>", "Iconify SVG cache directory (default: ~/.colamd-themes/icons)")
+  .option("--offline", "Resolve Iconify icons from local cache only; fail readably on cache miss", false)
   .option("--json", "Print a one-line JSON result")
   .option("--verbose", "Print detail lines")
   .action(async (input: string, options: {
     theme?: string; outputDir?: string; deckBrand?: string; deckTitle?: string; deckMeta?: string;
-    deckLogo?: string; adapt?: boolean; mdOnly?: boolean; tagged?: boolean; json?: boolean; verbose?: boolean;
+    deckLogo?: string; adapt?: boolean; mdOnly?: boolean; tagged?: boolean; iconCache?: string; offline?: boolean;
+    json?: boolean; verbose?: boolean;
   }) => {
     const out = { json: options.json, verbose: options.verbose };
     if (!existsSync(input)) { console.error(chalk.red(`File not found: ${input}`)); process.exit(1); }
@@ -607,6 +610,9 @@ program
           customCSS: theme.customCSS,
           title: options.deckTitle || base,
           slides: true,
+          ...(options.iconCache !== undefined || options.offline === true
+            ? { iconOptions: { ...(options.iconCache !== undefined ? { cacheDir: options.iconCache } : {}), offline: options.offline === true } }
+            : {}),
         },
         { tagged: options.tagged === true }
       );

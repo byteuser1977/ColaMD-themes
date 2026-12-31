@@ -54,6 +54,22 @@ cthemes ppt report.md --tagged
 - Verify with `check-pdf output.pdf --tagged` (PDF-07).
 - Limitations: `--tagged` covers document structure and PDF metadata only. Color contrast, image alt text and reading order of complex slide layouts still need author review. Native tagging quality follows Chromium's DOM semantics; the pdf-lib fallback is a minimal safety net (semantic tags without per-glyph MCIDs) for Chromium builds without native tagging.
 
+## Iconify inline icons
+
+Write `:icon-<collection>:<name>:` anywhere in Markdown text (headings, paragraphs, list items, table cells):
+
+```markdown
+## :icon-material-symbols:insights: Metrics
+
+- **99.9%** :icon-mdi:server-network: Uptime
+
+:icon-lucide:shield-check:
+```
+
+- Icons are fetched from `https://api.iconify.design` and cached as raw SVGs in `~/.colamd-themes/icons/` (override with `--icon-cache <dir>` or `COLAMD_ICON_CACHE`). Raw SVGs are cached once and recolored per export from `--slide-icon-color` (default `var(--link-color)`).
+- `--offline` never makes network requests. Malformed tokens, tokens inside code/comments/frontmatter, and HTTP 404 icons stay literal text. An offline cache miss or network failure with no cache aborts with a readable error before any output file is written.
+- Works across HTML, document PDF, 16:9 slide PDF, DSH preview / fullscreen presentation, and PPTX (standalone icon lines become embedded 128×128 PNGs; inline icon tokens inside text runs are stripped). MCP `export_html`, `export_pdf`, `export_pptx`, `ppt`, and `export_slides` accept `offline` and `iconCache`.
+
 ## Slide PDF export
 
 ```bash
@@ -95,6 +111,8 @@ cthemes export a.md b.md c.md --format pdf -t dark -d output/
 | `--format` | Batch: `html`, `pdf`, `html,pdf`; PDF: `A4`, `Letter`, `A3` |
 | `--keep-fonts` | Always embed base64 math fonts |
 | `--tagged` | Produce a tagged (accessible) PDF with `/MarkInfo` + `/StructTreeRoot` |
+| `--icon-cache <dir>` | Iconify SVG cache directory (default `~/.colamd-themes/icons`) |
+| `--offline` | Resolve Iconify icons from local cache only |
 
 ## Math font optimization
 

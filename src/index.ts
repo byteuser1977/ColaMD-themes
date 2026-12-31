@@ -55,5 +55,23 @@ export {
 } from "./compat.js";
 export type { ColamdCompat, ColamdContract, CompatStatus } from "./compat.js";
 
+// Iconify icon inlining (`:icon-<collection>:<name>:`)
+export {
+  DEFAULT_ICON_CACHE_DIR,
+  DEFAULT_ICON_API_BASE,
+  ICON_BASE_CSS,
+  IconifyError,
+  iconCacheDir,
+  resolveIconColorFromCss,
+  sanitizeIconSvg,
+  colorizeIconSvg,
+  resolveMarkdownIcons,
+  inlineIconTokensInMarkdown,
+  rasterizeIconSvgsToPng,
+} from "./iconify.js";
+export type { IconResolveOptions, ResolvedIcons, IconFetchImpl } from "./iconify.js";
+export { parseIconToken, parseIconTokens, replaceIconTokens } from "./slides-markdown.js";
+export type { IconTokenNode } from "./slides-markdown.js";
+
 // DSH (dsh-market) plugin protocol exports — consumed by the Harness runtime.
 export { apply, inject, name } from "./dsh-plugin.js";

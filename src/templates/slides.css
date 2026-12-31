@@ -1187,3 +1187,37 @@ body.slides-printing .cm-md-slide-stat.cm-md-li,
 body.slides-printing .cm-md-slide-two-col:not(.cm-md-page-start) {
   break-inside: avoid;
 }
+
+/* ─── Iconify 内嵌图标（ColaMD-themes 扩展）────────────────────────────────
+ * 语法 `:icon-<collection>:<name>:` 在导出/预览时解析成内联 SVG（或 data URL
+ * `<img>`）。`--slide-icon-color` 默认跟随 `--link-color`；`<img>` data URL
+ * 形态在生成时把解析后的 `--slide-icon-color` 色值烘焙进 SVG。 */
+:root {
+  --slide-icon-color: var(--link-color, #2563eb);
+}
+
+.colamd-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.12em;
+  vertical-align: -0.14em;
+  object-fit: contain;
+}
+
+body.presenting #editor .colamd-icon,
+body.slides-printing #editor .colamd-icon,
+.ct-stage .colamd-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  max-width: 100%;
+  max-height: none;
+  margin: 0 0.12em;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  vertical-align: -0.14em;
+  object-fit: contain;
+  background: none;
+}

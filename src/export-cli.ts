@@ -31,6 +31,21 @@ import { emit, startTask, formatFailures, formatWarnings, hasFailures } from "./
 import { stripFrontmatter } from "./slides-markdown.js";
 import { parseThemeCss } from "./dsh-theme-catalog.js";
 import type { ThemeEntry } from "./dsh-theme-catalog.js";
+import type { IconResolveOptions } from "./iconify.js";
+
+/** Build icon resolve options from CLI `--icon-cache` / `--offline` flags. */
+function iconOptsFromFlags(options: { iconCache?: string; offline?: boolean }): IconResolveOptions | undefined {
+  if (options.iconCache === undefined && options.offline !== true) return undefined;
+  return {
+    ...(options.iconCache !== undefined ? { cacheDir: options.iconCache } : {}),
+    offline: options.offline === true,
+  };
+}
+
+function withIconFlags<T extends object>(base: T, options: { iconCache?: string; offline?: boolean }): T & { iconOptions?: IconResolveOptions } {
+  const iconOptions = iconOptsFromFlags(options);
+  return iconOptions ? { ...base, iconOptions } : base;
+}
 
 // ── set-theme ──
 
@@ -112,9 +127,11 @@ function registerExportHTML(program: Command): void {
     .option("-t, --theme <name>", "Theme name (built-in, custom, or CSS file path)")
     .option("-o, --output <path>", "Output HTML file path")
     .option("--keep-fonts", "Keep inlined base64 math fonts (default strips them when the source has no math)", false)
+    .option("--icon-cache <dir>", "Iconify SVG cache directory (default: ~/.colamd-themes/icons)")
+    .option("--offline", "Resolve Iconify icons from local cache only; fail readably on cache miss", false)
     .option("--json", "Print a one-line JSON result")
     .option("--verbose", "Print detail lines")
-    .action(async (input: string, options: { theme?: string; output?: string; keepFonts?: boolean; json?: boolean; verbose?: boolean }) => {
+    .action(async (input: string, options: { theme?: string; output?: string; keepFonts?: boolean; iconCache?: string; offline?: boolean; json?: boolean; verbose?: boolean }) => {
       try {
         // Resolve paths using shared utilities
         const inputPath = resolveInputPath(input);
@@ -132,13 +149,13 @@ function registerExportHTML(program: Command): void {
         const task = startTask(`Rendering ${title} → HTML (${theme.themeName})...`, options);
         try {
           const { renderMarkdown } = await import("./renderer.js");
-          const result = await renderMarkdown({
+          const result = await renderMarkdown(withIconFlags({
             markdown: md,
             themeName: theme.themeName,
             customCSS: theme.customCSS,
             title,
             optimize: !options.keepFonts,
-          });
+          }, options));
 
           writeFileSync(outputPath, result.html, "utf-8");
           task.succeed();
@@ -178,9 +195,11 @@ function registerExportPDF(program: Command): void {
     .option("--format <size>", "Page format: A4, Letter, A3", "A4")
     .option("--keep-fonts", "Keep inlined base64 math fonts (default strips them when the source has no math)", false)
     .option("--tagged", "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", false)
+    .option("--icon-cache <dir>", "Iconify SVG cache directory (default: ~/.colamd-themes/icons)")
+    .option("--offline", "Resolve Iconify icons from local cache only; fail readably on cache miss", false)
     .option("--json", "Print a one-line JSON result")
     .option("--verbose", "Print detail lines")
-    .action(async (input: string, options: { theme?: string; output?: string; format?: string; keepFonts?: boolean; tagged?: boolean; json?: boolean; verbose?: boolean }) => {
+    .action(async (input: string, options: { theme?: string; output?: string; format?: string; keepFonts?: boolean; tagged?: boolean; iconCache?: string; offline?: boolean; json?: boolean; verbose?: boolean }) => {
       try {
         // Resolve paths using shared utilities
         const inputPath = resolveInputPath(input);
@@ -207,13 +226,13 @@ function registerExportPDF(program: Command): void {
         try {
           const { renderPDF } = await import("./renderer.js");
           const pdfBuffer = await renderPDF(
-            {
+            withIconFlags({
               markdown: md,
               themeName: theme.themeName,
               customCSS: theme.customCSS,
               title,
               optimize: !options.keepFonts,
-            },
+            }, options),
             { format: options.format as any, tagged: options.tagged === true }
           );
 
@@ -272,9 +291,11 @@ function registerExportSlides(program: Command): void {
     .option("-t, --theme <name>", "Theme name (built-in, custom, or CSS file path)")
     .option("-o, --output <path>", "Output PDF file path (default: <input>.slides.pdf)")
     .option("--tagged", "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", false)
+    .option("--icon-cache <dir>", "Iconify SVG cache directory (default: ~/.colamd-themes/icons)")
+    .option("--offline", "Resolve Iconify icons from local cache only; fail readably on cache miss", false)
     .option("--json", "Print a one-line JSON result")
     .option("--verbose", "Print detail lines")
-    .action(async (input: string, options: { theme?: string; output?: string; tagged?: boolean; json?: boolean; verbose?: boolean }) => {
+    .action(async (input: string, options: { theme?: string; output?: string; tagged?: boolean; iconCache?: string; offline?: boolean; json?: boolean; verbose?: boolean }) => {
       try {
         const inputPath = resolveInputPath(input);
         const md = readFileSync(inputPath, "utf-8");
@@ -319,13 +340,13 @@ function registerExportSlides(program: Command): void {
         try {
           const { renderSlidesPDF } = await import("./renderer.js");
           const pdfBuffer = await renderSlidesPDF(
-            {
+            withIconFlags({
               markdown: deckMd,
               themeName: theme.themeName,
               customCSS: theme.customCSS,
               title,
               slides: true,
-            },
+            }, options),
             { tagged: options.tagged === true }
           );
           writeFileSync(outputPath, pdfBuffer);
@@ -380,7 +401,9 @@ function registerExport(program: Command): void {
     .option("-d, --output-dir <dir>", "Output directory", ".")
     .option("--keep-fonts", "Keep inlined base64 math fonts (default strips them when a source has no math)", false)
     .option("--tagged", "Produce tagged (accessible) PDFs (/MarkInfo + /StructTreeRoot)", false)
-    .action(async (inputs: string[], options: { format?: string; theme?: string; outputDir?: string; keepFonts?: boolean; tagged?: boolean }) => {
+    .option("--icon-cache <dir>", "Iconify SVG cache directory (default: ~/.colamd-themes/icons)")
+    .option("--offline", "Resolve Iconify icons from local cache only; fail readably on cache miss", false)
+    .action(async (inputs: string[], options: { format?: string; theme?: string; outputDir?: string; keepFonts?: boolean; tagged?: boolean; iconCache?: string; offline?: boolean }) => {
       try {
         // Resolve glob inputs (shell usually expands, but handle edge cases)
         const files: string[] = [];
@@ -448,13 +471,13 @@ function registerExport(program: Command): void {
             const task = startTask(`  ${name}.md`, {});
 
             try {
-              const input: RenderInput = {
+              const input: RenderInput = withIconFlags({
                 markdown: md,
                 themeName: theme.themeName,
                 customCSS: theme.customCSS,
                 title: name,
                 optimize: !options.keepFonts,
-              };
+              }, options);
               const { writeFileSync } = await import("node:fs");
 
               for (const f of fmtList) {
@@ -527,9 +550,11 @@ function registerOfficeExport(program: Command, format: "docx" | "pptx"): void {
     .argument("<input>", "Path to .md file")
     .option("-t, --theme <name>", "Theme name (built-in, custom, or CSS file path)")
     .option("-o, --output <path>", `Output ${label} file path`)
+    .option("--icon-cache <dir>", "Iconify SVG cache directory (default: ~/.colamd-themes/icons)")
+    .option("--offline", "Resolve Iconify icons from local cache only; fail readably on cache miss", false)
     .option("--json", "Print a one-line JSON result")
     .option("--verbose", "Print detail lines")
-    .action(async (input: string, options: { theme?: string; output?: string; json?: boolean; verbose?: boolean }) => {
+    .action(async (input: string, options: { theme?: string; output?: string; iconCache?: string; offline?: boolean; json?: boolean; verbose?: boolean }) => {
       try {
         const inputPath = resolveInputPath(input);
         const title = getDocumentTitle(inputPath);
@@ -548,6 +573,7 @@ function registerOfficeExport(program: Command, format: "docx" | "pptx"): void {
             css,
             title,
             base: inputPath,
+            ...(iconOptsFromFlags(options) ? { iconOptions: iconOptsFromFlags(options) } : {}),
           });
           writeFileSync(outputPath, Buffer.from(file.bytes));
           task.succeed();

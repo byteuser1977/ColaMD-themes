@@ -1,6 +1,32 @@
 # Release Notes
 
 
+## Version 0.8.33 (2026-12-31) — Iconify Icon Inlining
+
+### Added
+- Inline `:icon-<collection>:<name>:` tokens (such as `:icon-material-symbols:home:`, `:icon-mdi:rocket-launch:`, `:icon-lucide:zap:`) directly in slide decks, documents, and DSH previews. Icons are fetched on demand from `api.iconify.design` and cached locally for offline reuse.
+- Local cache defaults to `~/.colamd-themes/icons/` and can be customized with `--icon-cache <dir>` (or `COLAMD_ICON_CACHE`). Raw `currentColor` SVGs are cached and recolored per theme at export time, so changing themes never re-downloads icons.
+- New `--icon-cache <dir>` and `--offline` flags on `export-slides`, `export-html`, `export-pdf`, `export-pptx`, batch `export`, and `ppt` (also accepted by `export-docx`). MCP `export_html`, `export_pdf`, `export_pptx`, `ppt`, and `export_slides` accept `offline` and `iconCache`; the DSH `/export` endpoint accepts `offline` and `iconCache` fields.
+- Theme icon color token `--slide-icon-color` (defaults to `--link-color`) plus 1em icon sizing rules in `slides.css` and export CSS. Icon colors follow theme changes across HTML, PDF, and slide paper.
+- One shared inline path across HTML, document PDF, 16:9 slide PDF, DSH live preview, fullscreen presentation, and DSH PDF export. In PPTX exports, standalone icon lines are rasterized and embedded as native PNG images (`ppt/media/*.png`), and inline icon tokens inside text are omitted cleanly.
+
+### Usage
+
+```bash
+# Markdown contains :icon-mdi:rocket-launch: — export with any theme
+cthemes export-slides report.slides.md -o report.pdf
+# Offline export from the warmed local cache
+cthemes export-slides report.slides.md --offline -o report.pdf
+# Custom cache directory
+cthemes ppt report.md --icon-cache ./assets/icons -t elegant
+```
+
+### Notes
+- Malformed tokens (for example `:icon-mdi:Bad_Name:`), icons inside code blocks, inline code, comments, or YAML frontmatter, and unknown icons (HTTP 404) are left as literal text without failing the export.
+- `--offline` never accesses the network. An offline cache miss or a network failure with no cached copy stops the export with a readable error before writing any output file, so no half-rendered artifacts are produced.
+- SVG payloads are sanitized with the shared whitelist sanitizer: `<script>`, `<foreignObject>`, and `javascript:` payloads are rejected and event-handler attributes stripped.
+- Tests: 13 new icon test cases; full suite and `npm run check:all` pass.
+
 ## Version 0.8.32 (2026-12-30) — Tagged PDF / PDF/UA Accessible Export
 
 ### Added

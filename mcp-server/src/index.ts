@@ -187,6 +187,8 @@ const ToolSchemas = {
     input: z.string().describe("Path to .md file"),
     theme: z.string().optional().describe("Theme name (built-in, custom, or CSS file path)"),
     output: z.string().optional().describe("Output HTML file path"),
+    offline: z.boolean().optional().default(false).describe("Resolve Iconify icons from local cache only"),
+    iconCache: z.string().optional().describe("Iconify SVG cache directory"),
   }),
 
   export_pdf: z.object({
@@ -195,6 +197,8 @@ const ToolSchemas = {
     output: z.string().optional().describe("Output PDF file path"),
     format: z.enum(["A4", "Letter", "A3"]).optional().default("A4").describe("Page format"),
     tagged: z.boolean().optional().default(false).describe("Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot"),
+    offline: z.boolean().optional().default(false).describe("Resolve Iconify icons from local cache only"),
+    iconCache: z.string().optional().describe("Iconify SVG cache directory"),
   }),
 
   export_batch: z.object({
@@ -214,6 +218,8 @@ const ToolSchemas = {
     input: z.string().describe("Path to .md or slide-deck .md file"),
     theme: z.string().optional().describe("Theme name (built-in, custom, or CSS file path)"),
     output: z.string().optional().describe("Output PPTX file path"),
+    offline: z.boolean().optional().default(false).describe("Resolve Iconify icons from local cache only"),
+    iconCache: z.string().optional().describe("Iconify SVG cache directory"),
   }),
 
   export_document: z.object({
@@ -243,6 +249,8 @@ const ToolSchemas = {
     adapt: z.boolean().optional().default(true).describe("Adapt page content to the layout contracts"),
     mdOnly: z.boolean().optional().default(false).describe("Stop after writing the deck markdown"),
     tagged: z.boolean().optional().default(false).describe("Produce a tagged (accessible) PDF"),
+    offline: z.boolean().optional().default(false).describe("Resolve Iconify icons from local cache only"),
+    iconCache: z.string().optional().describe("Iconify SVG cache directory"),
     json: z.boolean().optional().default(true).describe("Return one-line JSON (recommended for agents)"),
   }),
 
@@ -262,6 +270,8 @@ const ToolSchemas = {
     theme: z.string().optional().describe("Theme name"),
     output: z.string().optional().describe("Output PDF path"),
     tagged: z.boolean().optional().default(false).describe("Produce a tagged (accessible) PDF"),
+    offline: z.boolean().optional().default(false).describe("Resolve Iconify icons from local cache only"),
+    iconCache: z.string().optional().describe("Iconify SVG cache directory"),
     json: z.boolean().optional().default(true).describe("Return one-line JSON"),
   }),
 
@@ -457,20 +467,22 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Export
       {
         name: "export_html",
-        description: "Export a Markdown file to standalone HTML with theme applied. Includes Mermaid diagrams and KaTeX math rendering.",
+        description: "Export a Markdown file to standalone HTML with theme applied (supports :icon-<collection>:<name>: Iconify icons via offline / iconCache). Includes Mermaid diagrams and KaTeX math rendering.",
         inputSchema: {
           type: "object",
           properties: {
             input: { type: "string", description: "Path to .md file" },
             theme: { type: "string", description: "Theme name (built-in, custom, or CSS file path)" },
             output: { type: "string", description: "Output HTML file path" },
+            offline: { type: "boolean", description: "Resolve Iconify icons from local cache only", default: false },
+            iconCache: { type: "string", description: "Iconify SVG cache directory" },
           },
           required: ["input"],
         },
       },
       {
         name: "export_pdf",
-        description: "Export a Markdown file to PDF with theme applied. Uses print media styles for faithful color reproduction.",
+        description: "Export a Markdown file to PDF with theme applied (supports :icon-<collection>:<name>: Iconify icons via offline / iconCache). Uses print media styles for faithful color reproduction.",
         inputSchema: {
           type: "object",
           properties: {
@@ -479,6 +491,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             output: { type: "string", description: "Output PDF file path" },
             format: { type: "string", enum: ["A4", "Letter", "A3"], description: "Page format", default: "A4" },
             tagged: { type: "boolean", description: "Produce a tagged (accessible) PDF with /MarkInfo and /StructTreeRoot", default: false },
+            offline: { type: "boolean", description: "Resolve Iconify icons from local cache only", default: false },
+            iconCache: { type: "string", description: "Iconify SVG cache directory" },
           },
           required: ["input"],
         },
@@ -521,6 +535,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             input: { type: "string", description: "Path to .md or slide-deck .md file" },
             theme: { type: "string", description: "Theme name (built-in, custom, or CSS file path)" },
             output: { type: "string", description: "Output PPTX file path" },
+            offline: { type: "boolean", description: "Resolve Iconify icons from local cache only", default: false },
+            iconCache: { type: "string", description: "Iconify SVG cache directory" },
           },
           required: ["input"],
         },
@@ -574,6 +590,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             adapt: { type: "boolean", description: "Adapt page content to the layout contracts", default: true },
             mdOnly: { type: "boolean", description: "Stop after writing the deck markdown", default: false },
             tagged: { type: "boolean", description: "Produce a tagged (accessible) PDF", default: false },
+            offline: { type: "boolean", description: "Resolve Iconify icons from local cache only", default: false },
+            iconCache: { type: "string", description: "Iconify SVG cache directory" },
             json: { type: "boolean", description: "Return one-line JSON", default: true },
           },
           required: ["input"],
@@ -602,7 +620,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "export_slides",
         description:
-          "Export an existing deck markdown to a 16:9 slide PDF (1440×810pt) and content-check it. " +
+          "Export an existing deck markdown to a 16:9 slide PDF (1440×810pt) and content-check it (supports :icon-<collection>:<name>: Iconify icons via offline / iconCache). " +
           "Input must already contain <!-- deck ... --> or <!-- slide: ... --> directives.",
         inputSchema: {
           type: "object",
@@ -611,6 +629,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             theme: { type: "string", description: "Theme name" },
             output: { type: "string", description: "Output PDF path" },
             tagged: { type: "boolean", description: "Produce a tagged (accessible) PDF", default: false },
+            offline: { type: "boolean", description: "Resolve Iconify icons from local cache only", default: false },
+            iconCache: { type: "string", description: "Iconify SVG cache directory" },
             json: { type: "boolean", description: "Return one-line JSON", default: true },
           },
           required: ["input"],
@@ -780,6 +800,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const cmdArgs = ["export-html", parsed.input];
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.output) cmdArgs.push("-o", parsed.output);
+        if (parsed.offline) cmdArgs.push("--offline");
+        if (parsed.iconCache) cmdArgs.push("--icon-cache", parsed.iconCache);
         result = await runCThemesCommand(cmdArgs);
         break;
       }
@@ -791,6 +813,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.output) cmdArgs.push("-o", parsed.output);
         if (parsed.format) cmdArgs.push("--format", parsed.format);
         if (parsed.tagged) cmdArgs.push("--tagged");
+        if (parsed.offline) cmdArgs.push("--offline");
+        if (parsed.iconCache) cmdArgs.push("--icon-cache", parsed.iconCache);
         result = await runCThemesCommand(cmdArgs);
         break;
       }
@@ -818,6 +842,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const cmdArgs = ["export-pptx", parsed.input];
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.output) cmdArgs.push("-o", parsed.output);
+        if (parsed.offline) cmdArgs.push("--offline");
+        if (parsed.iconCache) cmdArgs.push("--icon-cache", parsed.iconCache);
         result = await runCThemesCommand(cmdArgs);
         break;
       }
@@ -861,6 +887,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.adapt === false) cmdArgs.push("--no-adapt");
         if (parsed.mdOnly) cmdArgs.push("--md-only");
         if (parsed.tagged) cmdArgs.push("--tagged");
+        if (parsed.offline) cmdArgs.push("--offline");
+        if (parsed.iconCache) cmdArgs.push("--icon-cache", parsed.iconCache);
         if (parsed.json) cmdArgs.push("--json");
         result = await runCThemesCommand(cmdArgs);
         break;
@@ -886,6 +914,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (parsed.theme) cmdArgs.push("-t", parsed.theme);
         if (parsed.output) cmdArgs.push("-o", parsed.output);
         if (parsed.tagged) cmdArgs.push("--tagged");
+        if (parsed.offline) cmdArgs.push("--offline");
+        if (parsed.iconCache) cmdArgs.push("--icon-cache", parsed.iconCache);
         if (parsed.json) cmdArgs.push("--json");
         result = await runCThemesCommand(cmdArgs);
         break;

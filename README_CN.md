@@ -134,6 +134,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 
 ### HTML / PDF 导出
 
+- **Iconify 内嵌图标（v0.8.33+）** — 在 Markdown 中写 `:icon-<collection>:<name>:`（如 `:icon-material-symbols:home:`、`:icon-mdi:rocket-launch:`、`:icon-lucide:zap:`）即可内联 SVG 图标，颜色跟随 `--slide-icon-color`（默认 `--link-color`）。图标按需从 Iconify 拉取并缓存到 `~/.colamd-themes/icons/`；`--icon-cache <dir>` 指定缓存目录，`--offline` 仅使用缓存。HTML、文档 PDF、16:9 幻灯片 PDF、PPTX（独占一行的图标嵌入为 PNG 图片）与 DSH 预览共用同一内联管线。非法图标名与 404 图标保留字面文本；离线未命中缓存时在任何文件写出前给出可读报错
 - **`export-html`** — 将 Markdown 渲染为独立 HTML 文档，主题 CSS 内嵌，Mermaid 图表和 KaTeX 公式完整渲染
 - **`export-pdf`** — 通过 Puppeteer（Chromium）将 Markdown 渲染为 PDF，用 `print-color-adjust: exact` 保住主题配色。**每次导出后自动执行内容检查**——纸型、页数、空白页、deck chrome 与结构标签（PDF-01…07）；独立的 `check-pdf` 命令可检查任何已有 PDF，幻灯片导出强制 16:9 纸型（1440×810pt）与 deck 页数一致。`--tagged` 产出带 `/MarkInfo` 与 `/StructTreeRoot`（标题层级、列表、表格、链接）的 tagged/可访问 PDF，由 pdf-lib 规范化
 - **`export`** — 批量导出多个文件或整个目录为 HTML、PDF，或一次同时产出两种（`--format html,pdf` 在同一次 renderer/浏览器生命周期内渲染）
@@ -562,6 +563,8 @@ cthemes set-theme 我的品牌 --remove
 | `--no-adapt` | 保持原文不改写 |
 | `--md-only` | 只产出 deck Markdown（跳过 PDF） |
 | `--tagged` | 产出带结构标签的可访问 PDF（`/MarkInfo` + `/StructTreeRoot`） |
+| `--icon-cache <dir>` | Iconify SVG 缓存目录（默认：`~/.colamd-themes/icons`） |
+| `--offline` | 仅从本地缓存解析 Iconify 图标；未命中缓存时报可读错误退出 |
 | `--json` / `--verbose` | 单行 JSON 结果 / 明细行 |
 
 ### 导出选项
@@ -575,6 +578,8 @@ cthemes set-theme 我的品牌 --remove
 | `--format` | PDF 页面大小：`A4`、`Letter`、`A3`（默认：`A4`） |
 | `--keep-fonts` | 保留内嵌 base64 数学字体（默认在源文档无公式时剥离） |
 | `--tagged` | 产出带结构标签的可访问 PDF（`/MarkInfo` + `/StructTreeRoot`，含标题层级/列表/表格/链接；默认关闭） |
+| `--icon-cache <dir>` | Iconify SVG 缓存目录（默认：`~/.colamd-themes/icons`） |
+| `--offline` | 仅从本地缓存解析 Iconify 图标；未命中缓存时报可读错误退出 |
 
 ## 工作原理
 

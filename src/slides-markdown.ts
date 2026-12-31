@@ -1100,3 +1100,165 @@ export function extractDeckChrome(md: string): { logo: string; brand: string; ti
   }
   return chrome;
 }
+
+// ── Iconify token parsing (`:icon-<collection>:<name>:`) ─────────────────────
+
+export interface IconTokenNode {
+  kind: "icon";
+  collection: string;
+  name: string;
+  /** Original literal token, e.g. `:icon-mdi:rocket-launch:`. */
+  raw: string;
+  /** Inclusive character offset in the source markdown. */
+  from: number;
+  /** Exclusive character offset in the source markdown. */
+  to: number;
+}
+
+/** Collection and icon names are lowercase hyphen-separated segments. */
+const ICON_NAME_PART = "[a-z0-9]+(?:-[a-z0-9]+)*";
+const ICON_TOKEN_SOURCE = `:icon-(${ICON_NAME_PART}):(${ICON_NAME_PART}):`;
+
+export function parseIconToken(raw: string): { collection: string; name: string } | null {
+  const m = new RegExp(`^${ICON_TOKEN_SOURCE}$`).exec(raw);
+  if (!m) return null;
+  return { collection: m[1]!, name: m[2]! };
+}
+
+/**
+ * Scan markdown for `:icon-<collection>:<name>:` tokens outside YAML
+ * frontmatter, fenced code blocks, inline code spans and HTML comments.
+ * Offsets refer to the original `markdown` string so callers can splice it
+ * without normalizing line endings. Malformed names (`:icon-mdi:Bad:`,
+ * `:icon-:foo:`, trailing/double hyphens) never produce nodes and therefore
+ * degrade to literal text downstream.
+ */
+export function parseIconTokens(markdown: string): IconTokenNode[] {
+  const re = new RegExp(ICON_TOKEN_SOURCE, "g");
+  const nodes: IconTokenNode[] = [];
+  const lines = markdown.match(/[^\n]*(?:\n|$)/g) ?? [];
+  const front = frontmatterLines(markdown.replace(/\r\n?/g, "\n").split("\n"));
+
+  let offset = 0;
+  let inFence: { char: string; len: number } | null = null;
+  let inComment = false;
+
+  for (let lineNo = 1; lineNo <= lines.length; lineNo++) {
+    const rawLine = lines[lineNo - 1] ?? "";
+    if (rawLine === "" && lineNo === lines.length) break;
+    const line = rawLine.replace(/\r?\n$/, "");
+    const lineStart = offset;
+    offset += rawLine.length;
+
+    if (front && lineNo >= front.from && lineNo <= front.to) continue;
+
+    if (inFence) {
+      const close = /^\s*(`+|~+)\s*$/.exec(line);
+      if (close && close[1]![0] === inFence.char && close[1]!.length >= inFence.len) inFence = null;
+      continue;
+    }
+    const open = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (open) {
+      inFence = { char: open[1]![0]!, len: open[1]!.length };
+      continue;
+    }
+
+    // Strip HTML comments (which may span multiple lines) and inline code spans
+    // from this line while keeping segment positions relative to lineStart.
+    const segments: Array<{ text: string; start: number }> = [];
+    let cursor = 0;
+    while (cursor <= line.length) {
+      if (inComment) {
+        const end = line.indexOf("-->", cursor);
+        if (end === -1) break;
+        cursor = end + 3;
+        inComment = false;
+        continue;
+      }
+      const openComment = line.indexOf("<!--", cursor);
+      const segEnd = openComment === -1 ? line.length : openComment;
+      // Split [cursor, segEnd) around inline code spans (`...`, ``...``).
+      let inner = cursor;
+      while (inner < segEnd) {
+        const tick = line.indexOf("`", inner);
+        if (tick === -1 || tick >= segEnd) {
+          if (segEnd > inner) segments.push({ text: line.slice(inner, segEnd), start: lineStart + inner });
+          break;
+        }
+        if (tick > inner) segments.push({ text: line.slice(inner, tick), start: lineStart + inner });
+        let runEnd = tick;
+        while (runEnd < segEnd && line[runEnd] === "`") runEnd++;
+        const runLen = runEnd - tick;
+        // Find a matching closing backtick run of the same length.
+        let closeAt = runEnd;
+        let foundEnd = -1;
+        while (closeAt < segEnd) {
+          const nextTick = line.indexOf("`", closeAt);
+          if (nextTick === -1 || nextTick >= segEnd) break;
+          let nextEnd = nextTick;
+          while (nextEnd < segEnd && line[nextEnd] === "`") nextEnd++;
+          if (nextEnd - nextTick === runLen) {
+            foundEnd = nextEnd;
+            break;
+          }
+          closeAt = nextEnd;
+        }
+        if (foundEnd === -1) {
+          // Unclosed inline backtick: treat the backticks as ordinary text.
+          segments.push({ text: line.slice(tick, runEnd), start: lineStart + tick });
+          inner = runEnd;
+          continue;
+        }
+        inner = foundEnd;
+      }
+      if (openComment === -1) break;
+      cursor = openComment + 4;
+      inComment = true;
+    }
+
+    for (const seg of segments) {
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(seg.text)) !== null) {
+        // Skip escaped forms such as `\:icon-mdi:home:` (odd backslash count).
+        let backslashes = 0;
+        for (let k = seg.start - lineStart + m.index - 1; k >= 0 && line[k] === "\\"; k--) backslashes++;
+        if (backslashes % 2 === 1) continue;
+        const parsed = parseIconToken(m[0]);
+        if (!parsed) continue;
+        nodes.push({
+          kind: "icon",
+          collection: parsed.collection,
+          name: parsed.name,
+          raw: m[0],
+          from: seg.start + m.index,
+          to: seg.start + m.index + m[0].length,
+        });
+      }
+    }
+  }
+  return nodes;
+}
+
+/**
+ * Replace icon tokens outside code/comments via `replacer`. Returning
+ * `undefined` (or omitting a mapping) keeps the original literal token, which
+ * is how unknown / invalid icons degrade to plain text.
+ */
+export function replaceIconTokens(
+  markdown: string,
+  replacer: (node: IconTokenNode) => string | undefined
+): string {
+  const nodes = parseIconTokens(markdown);
+  if (nodes.length === 0) return markdown;
+  let out = "";
+  let cursor = 0;
+  for (const node of nodes) {
+    if (node.from < cursor) continue;
+    out += markdown.slice(cursor, node.from);
+    out += replacer(node) ?? node.raw;
+    cursor = node.to;
+  }
+  out += markdown.slice(cursor);
+  return out;
+}

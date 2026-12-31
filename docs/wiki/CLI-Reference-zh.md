@@ -86,6 +86,8 @@
 | `--format` | 批量：`html`、`pdf` 或逗号组合如 `html,pdf`；PDF：`A4`、`Letter`、`A3` |
 | `--keep-fonts` | 保留内嵌 base64 数学字体（源文档无公式时默认剥离） |
 | `--tagged` | 产出带结构标签的可访问 PDF（`/MarkInfo` + `/StructTreeRoot`，默认关闭） |
+| `--icon-cache <dir>` | Iconify SVG 缓存目录（默认 `~/.colamd-themes/icons`） |
+| `--offline` | 仅从本地缓存解析 Iconify 图标；未命中缓存时报可读错误退出 |
 
 ## `to-slides` 选项
 
@@ -108,6 +110,8 @@
 | `--no-adapt` | 保持原文不变 |
 | `--md-only` | 只产出 deck Markdown，跳过 PDF |
 | `--tagged` | 产出带结构标签的可访问 PDF |
+| `--icon-cache <dir>` | Iconify SVG 缓存目录 |
+| `--offline` | 仅从本地缓存解析 Iconify 图标 |
 | `--json` / `--verbose` | 单行 JSON 结果 / 明细行 |
 
 ## 检查选项

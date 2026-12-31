@@ -46,7 +46,7 @@ const INLINE_HTML_TAGS = new Set([
 ]);
 /** 每个标签允许的属性；其余属性一律丢弃（避免 style/on* 注入）。 */
 const INLINE_HTML_ATTRS: Record<string, ReadonlySet<string>> = {
-  img: new Set(["src", "alt", "title", "width", "height"]),
+  img: new Set(["src", "alt", "title", "width", "height", "class"]),
   a: new Set(["href", "title"]),
 };
 /** HTML 空元素，不能写闭合标签。 */
@@ -88,8 +88,8 @@ function inlineHtmlTag(closing: boolean, name: string, rawAttrs: string): string
   return `<${name}${parts.length > 0 ? " " + parts.join(" ") : ""}>`;
 }
 
-/** 行内语法：代码 span、行内 HTML、图片、链接、粗体、斜体、删除线、高亮。 */
-export function renderInline(text: string): string {
+/** 行内语法：代码 span、行内 HTML、图片、图标（预解析 Map）、链接、粗体、斜体、删除线、高亮。 */
+export function renderInline(text: string, icons?: ReadonlyMap<string, string>): string {
   const codes: string[] = [];
   const tags: string[] = [];
   const images: string[] = [];
@@ -122,6 +122,16 @@ export function renderInline(text: string): string {
       return `<a href="${escapeAttr(href)}"${title ? ` title="${escapeAttr(title)}"` : ""}>${label}</a>`;
     }
   );
+  if (icons !== undefined && icons.size > 0) {
+    // 预解析图标 HTML 复用 images 占位符，避免 base64 或 alt 被粗斜体正则改写；
+    // 未命中（非法名 / 404）的 token 原样保留为文本。
+    out = out.replace(/:icon-[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:-[a-z0-9]+)*:/g, (token: string) => {
+      const tag = icons.get(token);
+      if (tag === undefined) return token;
+      images.push(tag);
+      return `\u0002${images.length - 1}\u0002`;
+    });
+  }
   out = out.replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "<strong>$2</strong>");
   // 边界除了 ASCII 空白/标点，还要允许中文、全角标点紧邻（`**粗体**、*斜体*、`），
   // 否则中文场景里的斜体会漏成字面量星号。
@@ -144,15 +154,15 @@ interface ListNode {
   children: ListNode[];
 }
 
-function paintList(nodes: ListNode[]): string {
+function paintList(nodes: ListNode[], icons?: ReadonlyMap<string, string>): string {
   if (nodes.length === 0) return "";
   const tag = nodes[0]?.ordered === true ? "ol" : "ul";
   const body = nodes
     .map((node) => {
-      if (node.task === null) return `<li>${renderInline(node.text)}${paintList(node.children)}</li>`;
+      if (node.task === null) return `<li>${renderInline(node.text, icons)}${paintList(node.children, icons)}</li>`;
       return (
         `<li class="task-item"><input type="checkbox" disabled${node.task ? " checked" : ""}> ` +
-        `${renderInline(node.text)}${paintList(node.children)}</li>`
+        `${renderInline(node.text, icons)}${paintList(node.children, icons)}</li>`
       );
     })
     .join("");
@@ -523,7 +533,7 @@ export async function preRenderMermaidBlocks(markdown: string): Promise<string> 
 }
 
 /** 列表条目 → 嵌套 `<ul>/<ol>`（按 depth 建树后交给 paintList）。 */
-function renderListBlock(block: { ordered: boolean; items: MdListItem[] }): string {
+function renderListBlock(block: { ordered: boolean; items: MdListItem[] }, icons?: ReadonlyMap<string, string>): string {
   const roots: ListNode[] = [];
   const stack: { node: ListNode; depth: number }[] = [];
   for (const item of block.items) {
@@ -536,7 +546,7 @@ function renderListBlock(block: { ordered: boolean; items: MdListItem[] }): stri
     else parent.node.children.push(node);
     stack.push({ node, depth: item.depth });
   }
-  return paintList(roots);
+  return paintList(roots, icons);
 }
 
 /** 图片独占一段：`![](…)`，允许可选的 title。 */
@@ -545,16 +555,16 @@ function isImageParagraph(text: string): boolean {
 }
 
 /** 块级 AST → HTML。 */
-export function renderBlocksHtml(blocks: readonly MdBlock[]): string {
+export function renderBlocksHtml(blocks: readonly MdBlock[], icons?: ReadonlyMap<string, string>): string {
   const out: string[] = [];
   for (const block of blocks) {
     if (block.kind === "heading") {
-      out.push(`<h${block.level}>${renderInline(block.text)}</h${block.level}>`);
+      out.push(`<h${block.level}>${renderInline(block.text, icons)}</h${block.level}>`);
       continue;
     }
     if (block.kind === "paragraph") {
       const cls = isImageParagraph(block.text) ? ' class="cm-md-image"' : "";
-      out.push(`<p${cls}>${renderInline(block.text)}</p>`);
+      out.push(`<p${cls}>${renderInline(block.text, icons)}</p>`);
       continue;
     }
     if (block.kind === "code") {
@@ -567,7 +577,7 @@ export function renderBlocksHtml(blocks: readonly MdBlock[]): string {
       continue;
     }
     if (block.kind === "quote") {
-      out.push(`<blockquote>\n${renderBlocksHtml(parseBlocks(block.text))}\n</blockquote>`);
+      out.push(`<blockquote>\n${renderBlocksHtml(parseBlocks(block.text), icons)}\n</blockquote>`);
       continue;
     }
     if (block.kind === "divider") {
@@ -575,17 +585,17 @@ export function renderBlocksHtml(blocks: readonly MdBlock[]): string {
       continue;
     }
     if (block.kind === "list") {
-      out.push(renderListBlock(block));
+      out.push(renderListBlock(block, icons));
       continue;
     }
     const th = block.header
-      .map((cell, i) => `<th${block.aligns[i] ? ` style="text-align:${block.aligns[i]}"` : ""}>${renderInline(cell)}</th>`)
+      .map((cell, i) => `<th${block.aligns[i] ? ` style="text-align:${block.aligns[i]}"` : ""}>${renderInline(cell, icons)}</th>`)
       .join("");
     const body = block.rows
       .map(
         (row) =>
           `<tr>${row
-            .map((cell, i) => `<td${block.aligns[i] ? ` style="text-align:${block.aligns[i]}"` : ""}>${renderInline(cell)}</td>`)
+            .map((cell, i) => `<td${block.aligns[i] ? ` style="text-align:${block.aligns[i]}"` : ""}>${renderInline(cell, icons)}</td>`)
             .join("")}</tr>`
       )
       .join("\n");
@@ -595,8 +605,8 @@ export function renderBlocksHtml(blocks: readonly MdBlock[]): string {
 }
 
 /** Markdown → 语义化 HTML（不含 `<html>` 外壳）。 */
-export function renderMarkdown(markdown: string, options: ParseOptions = {}): string {
-  return renderBlocksHtml(parseBlocks(markdown, options));
+export function renderMarkdown(markdown: string, options: ParseOptions & { icons?: ReadonlyMap<string, string> } = {}): string {
+  return renderBlocksHtml(parseBlocks(markdown, options), options.icons);
 }
 
 /** 一页幻灯片。 */
@@ -1129,8 +1139,8 @@ body { background: var(--page-bg, var(--bg-color, var(--seed-surface, #fff))); }
 `;
 
 /** 行内语法：复用文档渲染器的解析，只把标签换成编辑面的类名。 */
-function slideInline(text: string): string {
-  return renderInline(text)
+function slideInline(text: string, icons?: ReadonlyMap<string, string>): string {
+  return renderInline(text, icons)
     .replace(/<strong>/g, '<span class="cm-md-strong">')
     .replace(/<\/strong>/g, "</span>")
     .replace(/<em>/g, '<span class="cm-md-em">')
@@ -1155,7 +1165,7 @@ function listMark(item: MdListItem): string {
 }
 
 /** 一页的行级 DOM。 */
-function slidePageHtml(slide: Slide, index: number, active: boolean): string {
+function slidePageHtml(slide: Slide, index: number, active: boolean, icons?: ReadonlyMap<string, string>): string {
   const layout = slide.layout === "" ? "default" : slide.layout;
   const pageNo = index + 1;
   const rows: string[] = [];
@@ -1185,27 +1195,27 @@ function slidePageHtml(slide: Slide, index: number, active: boolean): string {
   }
   if (slide.title !== "") {
     const attr = slide.kicker === "" ? "" : ` data-slide-kicker="${escapeAttr(slide.kicker)}"`;
-    push(["cm-md-page-title", "cm-md-atxheading1"], slideInline(slide.title), attr);
+    push(["cm-md-page-title", "cm-md-atxheading1"], slideInline(slide.title, icons), attr);
   }
   if (slide.lead !== "") {
-    push(isImageParagraph(slide.lead) ? ["cm-md-page-lead", "cm-md-image"] : ["cm-md-page-lead"], slideInline(slide.lead));
+    push(isImageParagraph(slide.lead) ? ["cm-md-page-lead", "cm-md-image"] : ["cm-md-page-lead"], slideInline(slide.lead, icons));
   }
 
   let ordered = 0;
   for (const block of slide.blocks) {
     if (block.kind === "heading") {
-      push([`cm-md-atxheading${block.level}`], slideInline(block.text));
+      push([`cm-md-atxheading${block.level}`], slideInline(block.text, icons));
       continue;
     }
     if (block.kind === "paragraph") {
-      push(isImageParagraph(block.text) ? ["cm-md-image"] : [], slideInline(block.text));
+      push(isImageParagraph(block.text) ? ["cm-md-image"] : [], slideInline(block.text, icons));
       continue;
     }
     if (block.kind === "divider") continue;
     if (block.kind === "quote") {
       // 上游放映/导出里引用标记不参与排版（只在编辑时显示），这里也不再注入 `>`，
       // 否则纸面引文会多出一个灰色尖括号（参考 PDF 里没有）。
-      push(["cm-md-blockquote"], slideInline(block.text));
+      push(["cm-md-blockquote"], slideInline(block.text, icons));
       continue;
     }
     if (block.kind === "code") {
@@ -1223,9 +1233,9 @@ function slidePageHtml(slide: Slide, index: number, active: boolean): string {
       continue;
     }
     if (block.kind === "table") {
-      const head = `<tr>${block.header.map((cell) => `<th>${slideInline(cell)}</th>`).join("")}</tr>`;
+      const head = `<tr>${block.header.map((cell) => `<th>${slideInline(cell, icons)}</th>`).join("")}</tr>`;
       const body = block.rows
-        .map((row) => `<tr>${row.map((cell) => `<td>${slideInline(cell)}</td>`).join("")}</tr>`)
+        .map((row) => `<tr>${row.map((cell) => `<td>${slideInline(cell, icons)}</td>`).join("")}</tr>`)
         .join("");
       push(
         ["cm-md-table-widget"],
@@ -1243,7 +1253,7 @@ function slidePageHtml(slide: Slide, index: number, active: boolean): string {
       if (item.depth > 0) cls.push("cm-md-li-nested");
       push(
         cls,
-        `<span class="cm-md-listmark">${mark}</span><span class="cm-md-listitem">${slideInline(item.text)}</span>`,
+        `<span class="cm-md-listmark">${mark}</span><span class="cm-md-listitem">${slideInline(item.text, icons)}</span>`,
         indent,
       );
     }
@@ -1260,14 +1270,18 @@ function slidePageHtml(slide: Slide, index: number, active: boolean): string {
 }
 
 /** 舞台：三种模式共用同一份内容结构，均不带渲染层页眉/页脚。 */
-function deckStageHtml(slides: readonly Slide[], mode: "flow" | "presenting" | "printing"): string {
+function deckStageHtml(
+  slides: readonly Slide[],
+  mode: "flow" | "presenting" | "printing",
+  icons?: ReadonlyMap<string, string>
+): string {
   // 纸面（导出 / 分页预览）只走 printing 作用域，presenting-only 规则不再泄漏；
   // 全屏放映挂 presenting。flow 挂同一个 presenting 作用域类——上游与主题的
   // 版式规则（表格撑满、引言声部、字号基准）对非全屏预览原样生效，与 app 一致；
   // flow 自身的舞台行为（整册缩放、页盒堆叠）由 DECK_CSS 的 [data-flow] 规则
   // 后到覆盖 presenting 的舞台规则。
   const pages = slides
-    .map((slide, index) => slidePageHtml(slide, index, mode !== "presenting" || index === 0))
+    .map((slide, index) => slidePageHtml(slide, index, mode !== "presenting" || index === 0, icons))
     .join("\n");
   const first = slides[0];
   const layout = first === undefined || first.layout === "" ? "default" : first.layout;
@@ -1437,7 +1451,7 @@ export function renderSlidesFragment(
   entry: ThemeEntry,
   css: string,
   markdown: string,
-  options: { title?: string; width?: number; print?: boolean; present?: boolean } = {},
+  options: { title?: string; width?: number; print?: boolean; present?: boolean; icons?: ReadonlyMap<string, string> } = {},
 ): ThemeFragment {
   const deck = splitDeck(markdown, options.title ?? entry.title);
   // 纸面页数与 `---` 一一对应（与 extend 导出一致）；超长页交给整页缩放收敛，
@@ -1445,7 +1459,7 @@ export function renderSlidesFragment(
   const slides = deck;
   const stageMode: "flow" | "presenting" | "printing" =
     options.print === true ? "printing" : options.present === true ? "presenting" : "flow";
-  const stage = deckStageHtml(slides, stageMode);
+  const stage = deckStageHtml(slides, stageMode, options.icons);
   // 片段是挂进 shadow root 的：:root 在 shadow 里不成立，主题令牌（字族、配色、
   // 间距）会全部落到 slides.css 的兜底值——这正是「文档模式正常、幻灯片字体不对」
   // 的原因。片段里统一改写成 :host，独立文档仍用 :root。
@@ -1500,7 +1514,7 @@ export function renderSlidesDocument(
   entry: ThemeEntry,
   css: string,
   markdown: string = DEMO_MARKDOWN,
-  options: { title?: string; width?: number; print?: boolean; present?: boolean } = {},
+  options: { title?: string; width?: number; print?: boolean; present?: boolean; icons?: ReadonlyMap<string, string> } = {},
 ): string {
   const fragment = renderSlidesFragment(entry, css, markdown, options);
   const standaloneCss = escapeStyleClose(fragment.css.replace(/:host\b/g, ":root"));
@@ -1601,6 +1615,7 @@ body {
 }
 .colamd-document h4 { font-size: var(--type-body, 1.05rem); }
 .colamd-document p { margin: 0 0 1.05em; }
+.colamd-icon { display: inline-block; width: 1em; height: 1em; max-width: 100%; margin: 0 0.12em; vertical-align: -0.14em; object-fit: contain; border-radius: 0; }
 .colamd-document a { color: var(--link-color, var(--seed-accent, #8a5a2b)); text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
 .colamd-document strong { font-weight: var(--weight-body, 700); color: var(--seed-emphasis, inherit); }
 .colamd-document em { font-style: italic; }
@@ -1700,12 +1715,13 @@ export interface ThemeFragment {
 export function renderThemeFragment(
   entry: Pick<ThemeEntry, "id" | "title" | "subtitle" | "tone">,
   css: string,
-  markdown: string
+  markdown: string,
+  options: { icons?: ReadonlyMap<string, string> } = {}
 ): ThemeFragment {
   const tone = entry.tone === "dark" ? "dark" : "light";
   return {
     css: `${css.replace(/:root\b/g, ":host")}\n${FRAGMENT_CSS}`,
-    html: `<article class="colamd-document" data-theme="${escapeAttr(entry.id)}" data-tone="${tone}" style="color-scheme:${tone}">\n${renderMarkdown(markdown)}\n</article>`,
+    html: `<article class="colamd-document" data-theme="${escapeAttr(entry.id)}" data-tone="${tone}" style="color-scheme:${tone}">\n${renderMarkdown(markdown, { icons: options.icons })}\n</article>`,
   };
 }
 
@@ -1721,6 +1737,8 @@ export interface PreviewOptions {
   stripComments?: boolean;
   /** 打印/PDF 附加样式（排在 DOCUMENT_PRINT_CSS 之后，例如与 Word 对齐的行距覆盖）。 */
   extraPrintCss?: string;
+  /** 预解析图标 token → 内联 HTML 映射（`resolveMarkdownIcons` 的 `htmlByToken`）。 */
+  icons?: ReadonlyMap<string, string>;
 }
 
 /** 打印/导出用：A4 无边距 + 逐页克隆内边距，续页也有左右与上下留白。 */
@@ -1777,7 +1795,7 @@ ${BASE_CSS}${widthRule}
 ${options.print === true ? `<style data-colamd-print>\n${DOCUMENT_PRINT_CSS}\n</style>\n` : ""}${options.extraPrintCss !== undefined ? `<style data-colamd-leading>\n${escapeStyleClose(options.extraPrintCss)}\n</style>\n` : ""}</head>
 <body>
 <article class="colamd-document">
-${renderMarkdown(markdown, { stripComments: options.stripComments === true })}
+${renderMarkdown(markdown, { stripComments: options.stripComments === true, icons: options.icons })}
 </article>
 </body>
 </html>
@@ -1935,12 +1953,12 @@ export function renderPresentDocument(
   entry: ThemeEntry,
   css: string,
   markdown: string = DEMO_MARKDOWN,
-  options: { title?: string; mode?: "document" | "slides" } = {}
+  options: { title?: string; mode?: "document" | "slides"; icons?: ReadonlyMap<string, string> } = {}
 ): string {
   const mode = options.mode === "slides" ? "slides" : "document";
   const base =
     mode === "slides"
-      ? renderSlidesDocument(entry, css, markdown, { title: options.title, present: true })
-      : renderThemePreviewDocument(entry, css, markdown, { title: options.title });
+      ? renderSlidesDocument(entry, css, markdown, { title: options.title, present: true, icons: options.icons })
+      : renderThemePreviewDocument(entry, css, markdown, { title: options.title, icons: options.icons });
   return base.replace("</head>", `${PRESENT_STYLE}\n</head>`).replace("</body>", `${PRESENT_SCRIPT}\n</body>`);
 }

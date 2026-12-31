@@ -1,7 +1,7 @@
 # ColaMD Themes 版本执行计划（Roadmap）
 
 > 原则：**每个版本只实现一个任务**，可独立发布、独立验证、独立回滚。
-> 基线版本：`0.8.31`（2026-12-28）· 当前 npm 状态：`0.8.27`–`0.8.30` 已发布，`0.8.31` 已推 tag / GitHub Release，npm 发布待完成（`NPM_TOKEN` secret 待配置 / 2FA OTP）。
+> 基线版本：`0.8.33`（2026-12-31，代码就绪待 tag 发布）· 当前 npm 状态：`0.8.27`–`0.8.30` 已发布，`0.8.31`–`0.8.32` 已推 tag / GitHub Release，npm 发布待完成（`NPM_TOKEN` secret 待配置 / 2FA OTP）。
 
 ## 任务总览
 
@@ -12,7 +12,7 @@
 | `0.8.30` | DSH 原生工具（`list_themes` / `apply_theme` / `export_document`） | P0 | DSH 集成 | 依赖 `0.8.29` 的宿主扩展写法 |
 | `0.8.31` | DSH 0.3.0-rc.1 宿主窗口下探（已交付） | P0 | 兼容性 | 已交付 |
 | `0.8.32` | Tagged PDF / PDF/UA 可访问导出 | P0 | 增强导出 | 立即排期 |
-| `0.8.33` | Iconify 图标内嵌体系 | P1 | 新增能力 | 立即排期 |
+| `0.8.33` | Iconify 图标内嵌体系（代码就绪，待 tag 发布） | P1 | 新增能力 | 已交付 |
 | `0.8.34` | 主题在线预览站 | P2 | 官网体验 | 官网仓库可改时 |
 | 待定 | 品牌一致 AI 生图管道 | P1 | 新增能力 | 等待确认实现路径 |
 | 待定 | DSH 0.4.0 线适配 | P2 | 兼容性 | 上游 `0.4.0` stable 发布后 1 个月内 |
@@ -25,7 +25,7 @@
 
 1. **版本号**：`package.json`、`mcp-server/package.json` 同步 +1；重生成两份 `package-lock.json`。
 2. **构建**：`npm run build`（clean → tsc → stamp-dist → 模板拷贝 → check-dist-assets）。
-3. **测试**：`npm test` 全绿（当前 47 例，每个版本新增本任务用例，只增不减）。
+3. **测试**：`npm test` 全绿（当前 98 例，每个版本新增本任务用例，只增不减）。
 4. **校验**：`npm run check:all`（60 主题契约 + 文档/实现一致性）。
 5. **发布记录**：`CHANGELOG.md`、`RELEASENOTE.md` 新增英文条目（发布文档必须全英文），当前版本表述同步到 CLI 帮助 / MCP 工具描述 / 中英 README / wiki / skill 镜像。
 6. **发布**：提交 → 打 `v0.8.x` tag → 推送 → 等 Release workflow（含 `npm publish`）→ 确认 GitHub Release → 在 Announcements 分类发 Discussion。
@@ -131,7 +131,9 @@
 
 ---
 
-### `0.8.33` — Iconify 图标内嵌体系
+### `0.8.33` — Iconify 图标内嵌体系 ✅ 代码已交付（待提交与 tag 发布）
+
+> **交付记录（2026-12-31）**：`src/slides-markdown.ts` 图标 token 解析（跳过代码块/行内代码/注释/frontmatter）、新增 `src/iconify.ts`（Iconify API 拉取 → `~/.colamd-themes/icons/` 磁盘缓存，支持 `--icon-cache` / `COLAMD_ICON_CACHE` 与 `--offline`、非法名/404 降级文本、离线未命中在任何产物写盘前报可读错误）、`--slide-icon-color` 令牌与 `1em` 尺寸规则（`src/templates/slides.css`）、HTML / 文档 PDF / 16:9 PDF / PPTX（独占图标转 PNG 内嵌媒体）与 DSH 预览/放映共用 `resolveMarkdownIcons` 内联路径均已实现。三类图标（material-symbols / mdi / lucide）真实导出 16:9 PDF（1440×810pt、页数一致）与离线换色复导均已实测通过；新增 13 个测试用例（共 98 例全绿），`npm run check:all` 通过。
 
 **目标**：幻灯片 Markdown 支持 `:icon-<collection>:<name>:` 语法，导出时按需拉取 SVG 内联，离线可用。
 

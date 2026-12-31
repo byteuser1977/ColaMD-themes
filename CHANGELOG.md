@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.33] - 2026-12-31
+
+### Added — Iconify icon inlining
+
+- Inline `:icon-<collection>:<name>:` tokens (for example `:icon-material-symbols:home:`, `:icon-mdi:rocket-launch:`, `:icon-lucide:zap:`) into slide decks, documents, and DSH previews, resolved on demand from the Iconify API (`https://api.iconify.design`) and cached locally on disk for offline reuse.
+- Token parser (`parseIconTokens` / `parseIconToken` / `replaceIconTokens` in `src/slides-markdown.ts`) skips YAML frontmatter, fenced code blocks, inline code spans, HTML comments, and backslash-escaped tokens; malformed names such as `:icon-mdi:Bad_Name:` or `:icon-:home:` never match and remain plain text.
+- Local SVG cache defaults to `~/.colamd-themes/icons/` (override with `--icon-cache <dir>`, `COLAMD_ICON_CACHE`, or the `cacheDir` option). Raw `currentColor` SVGs are cached and colorized per export, so cached icons follow theme changes without re-downloading. IPv4 HTTP transport avoids IPv6 route stalls against `api.iconify.design`.
+- New flags `--icon-cache <dir>` and `--offline` on `export-slides`, `export-html`, `export-pdf`, `export-pptx`, batch `export`, `ppt`, and `export-docx`. MCP tools `export_html`, `export_pdf`, `export_pptx`, `ppt`, and `export_slides` accept `offline` and `iconCache` parameters. DSH `/export` accepts `offline` and `iconCache` in the JSON body.
+- Theme token `--slide-icon-color` (default `var(--link-color)`) and 1em icon sizing rules in `src/templates/slides.css` and export CSS. `--slide-icon-color` is registered in `SLIDE_TOKENS` as a ColaMD-themes extension token alongside the 31 upstream tokens. Resolved theme icon color is baked into inlined SVG data URLs so icons follow theme colors across HTML, PDF, and slide paper.
+- One shared inline pipeline across surfaces: ColaMD CM6 exports (HTML / document PDF / 16:9 slide PDF via `renderer.ts`), DSH live preview / fullscreen present / `renderSlidesDocument` / `renderThemePreviewDocument` (via a pre-resolved `icons` map in `renderInline`), and DSH PDF export all consume `resolveMarkdownIcons` from `src/iconify.ts`.
+- PPTX export (`export-pptx`, DSH `pptx`) uses the same SVG resolution and cache: standalone icon lines are rasterized to 128×128 PNG via headless Chromium and embedded as native PPTX media (`ppt/media/*.png`), while inline icon tokens inside mixed text runs are stripped cleanly without leaving raw token syntax in slides.
+- Offline and failure behavior: `--offline` never touches the network. Malformed tokens and HTTP 404 (unknown) icons degrade to literal `:icon-…:` text without failing the export. An offline cache miss or network failure with no cached copy throws a readable `IconifyError` (reported as a clean CLI error or HTTP 503/JSON error) before any PDF/HTML/PPTX output file is written, so no half-rendered artifacts are produced.
+- SVG payloads are sanitized through the shared whitelist sanitizer: `<script>` / `<foreignObject>` / `javascript:` payloads are rejected and event-handler attributes stripped. `data:image/svg+xml` is now accepted for `<img src>` in `isSafeUrl` (links remain blocked).
+- Package root re-exports the icon API (`resolveMarkdownIcons`, `inlineIconTokensInMarkdown`, `rasterizeIconSvgsToPng`, `parseIconTokens`, `parseIconToken`, `replaceIconTokens`, `IconifyError`, and related types/constants).
+- Tests: 13 new cases in `tests/iconify.test.mjs` covering token syntax/code exclusion, cache hit and re-coloring, 404 and malformed-name degradation to text, SVG sanitization, offline cache-miss errors without partial files (including CLI `export-slides` end-to-end), PPTX PNG media embedding, DSH preview/document icon inlining, and CLI flag exposure. README / README_CN, bilingual wiki `Exporting` / `CLI-Reference` / `Slides-and-PPT` pages, bundled skill mirrors, and version metadata updated for 0.8.33.
+
 ## [0.8.32] - 2026-12-30
 
 ### Added — Tagged PDF / PDF/UA accessible export

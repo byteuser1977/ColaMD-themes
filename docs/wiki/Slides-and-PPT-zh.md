@@ -234,6 +234,12 @@ MUST 违规会使命令以退出码 1 结束。
 - 针对幻灯片 DOM 的主题规则必须包裹在 `body.presenting` 或 `body.slides-printing` 作用域下。
 - 作为编写约定，以 `serif` 结尾的 `--slide-title-font` 字体栈可以在第一个中文衬线族之前插入 `var(--font-body)`。当前 CLI 导出与 DSH 预览都会保留声明的字体栈，不会自动插入。
 
+## 行内图标（`:icon-<collection>:<name>:`）
+
+- 在幻灯片文字中写 `:icon-mdi:rocket-launch:`、`:icon-material-symbols:home:` 或 `:icon-lucide:zap:`，即可渲染来自 Iconify 的内联 SVG 图标。
+- 图标颜色取 `--slide-icon-color`（ColaMD-themes 扩展令牌，默认 `var(--link-color)`，位于 31 个上游 `--slide-*` 令牌之外），尺寸为 `1em`。
+- SVG 缓存在 `~/.colamd-themes/icons/` 下；可用 `--icon-cache <dir>` 更改目录，用 `--offline` 禁止联网。未知图标（`404`）与非法名称保留字面文本；离线未命中缓存会干净地中止导出，不产生残缺 PDF。
+
 ---
 
 **相关页面：** [导出](Exporting-zh) · [主题契约](Theme-Contract-zh) · [CLI 命令参考](CLI-Reference-zh)

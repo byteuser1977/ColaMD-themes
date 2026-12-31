@@ -147,6 +147,8 @@ colamd-themes check-pdf <file.pdf> [-d <deck.md>] [--tagged]
 | `--format` | Batch: `html` or `pdf`; PDF: `A4`, `Letter`, `A3` |
 | `--keep-fonts` | Keep inlined base64 math fonts (default strips them when source has no math) |
 | `--tagged` | Produce a tagged (accessible) PDF with `/MarkInfo` + `/StructTreeRoot` (off by default) |
+| `--icon-cache <dir>` | Iconify SVG cache directory (default: `~/.colamd-themes/icons`) |
+| `--offline` | Resolve Iconify icons from local cache only; fail readably on cache miss |
 
 ## Theme Resolution
 
@@ -265,6 +267,14 @@ chapter: Act I · 数据
 | `closing` | 末页行动清单，2-8 项 |
 
 未声明版式的页自动走默认文章版式；未知版式名无害降级。
+
+### Inline icons (Iconify, v0.8.33+)
+
+Write `:icon-<collection>:<name>:` in slide Markdown (e.g. `:icon-material-symbols:home:`, `:icon-mdi:rocket-launch:`, `:icon-lucide:zap:`) to render inline SVG icons. Exported / previewed via one shared path across HTML, document PDF, 16:9 slide PDF, PPTX (standalone icon lines become embedded PNG images), and DSH preview.
+
+- Color follows `--slide-icon-color` (defaults to `var(--link-color)`); size is `1em` (rules in `src/templates/slides.css` and export CSS).
+- Cache: `~/.colamd-themes/icons/` (override with `--icon-cache <dir>` or `COLAMD_ICON_CACHE`). `--icon-cache` and `--offline` are available on `export-slides` / `export-html` / `export-pdf` / `export-pptx` / `export` / `ppt`; MCP export tools accept `offline` and `iconCache`.
+- Malformed tokens, tokens inside code/comments/frontmatter, and 404 icons stay literal text. With `--offline` (or network failure with no cache), a cache miss aborts with a readable error before writing any output file.
 
 ### Markdown → PPT Markdown → 16:9 PDF
 

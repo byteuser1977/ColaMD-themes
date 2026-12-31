@@ -40,6 +40,8 @@ import {
 } from "./dsh-preview.js";
 import type { ExportFormat, ExportMode } from "./dsh-export.js";
 import { inlineLocalImages } from "./dsh-assets.js";
+import { parseIconTokens } from "./slides-markdown.js";
+import { resolveIconColorFromCss, resolveMarkdownIcons } from "./iconify.js";
 import { validateThemeCss } from "./validators.js";
 import {
   applyAgentTheme,
@@ -621,11 +623,14 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     }
     // 先把 ```mermaid 预渲染成 SVG（块级 HTML），document / slides 两条路径都能画出图。
     const markdown = await preRenderMermaidBlocks(payload.markdown);
+    const icons = parseIconTokens(markdown).length > 0
+      ? (await resolveMarkdownIcons(markdown, { color: resolveIconColorFromCss(css, entry.tokens.accent || "#2563eb") })).htmlByToken
+      : undefined;
     const base = renderBase;
     const fragment =
       payload.mode === "slides"
-        ? renderSlidesFragment(entry, css, markdown, { title: entry.title })
-        : renderThemeFragment(entry, css, markdown);
+        ? renderSlidesFragment(entry, css, markdown, { title: entry.title, icons })
+        : renderThemeFragment(entry, css, markdown, { icons });
     // 相对图片路径按文档地址解析（与 ColaMD 应用一致），预览页不会 404。
     const html = await inlineLocalImages(fragment.html, base);
     sendJson(response, 200, {
@@ -656,7 +661,7 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const body = await readJsonBody(request, RENDER_BODY_LIMIT);
     const payload =
       typeof body === "object" && body !== null
-        ? (body as { markdown?: unknown; theme?: unknown; format?: unknown; mode?: unknown; title?: unknown; base?: unknown; tagged?: unknown })
+        ? (body as { markdown?: unknown; theme?: unknown; format?: unknown; mode?: unknown; title?: unknown; base?: unknown; tagged?: unknown; offline?: unknown; iconCache?: unknown })
         : {};
     if (typeof payload.markdown !== "string") {
       sendJson(response, 400, { ok: false, error: "missing-markdown" });
@@ -691,7 +696,14 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const tagged = format === "pdf" && payload.tagged === true;
     rememberDocument({ markdown: payload.markdown, title, base });
     try {
-      const file = await buildExportDocument({ format, mode, markdown: payload.markdown, theme: entry, css, title, base, tagged });
+      const iconOptions =
+        payload.offline === true || typeof payload.iconCache === "string"
+          ? {
+              offline: payload.offline === true,
+              ...(typeof payload.iconCache === "string" && payload.iconCache.trim() !== "" ? { cacheDir: payload.iconCache.trim() } : {}),
+            }
+          : undefined;
+      const file = await buildExportDocument({ format, mode, markdown: payload.markdown, theme: entry, css, title, base, tagged, iconOptions });
       sendBytes(response, 200, file.contentType, Buffer.from(file.bytes), file.filename);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -794,9 +806,13 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
       if (oldest.done === true) break;
       presentStore.delete(oldest.value);
     }
+    const presentMarkdown = await preRenderMermaidBlocks(payload.markdown);
+    const presentIcons = parseIconTokens(presentMarkdown).length > 0
+      ? (await resolveMarkdownIcons(presentMarkdown, { color: resolveIconColorFromCss(css, entry.tokens.accent || "#2563eb") })).htmlByToken
+      : undefined;
     presentStore.set(token, {
       html: await inlineLocalImages(
-        renderPresentDocument(entry, css, await preRenderMermaidBlocks(payload.markdown), { title, mode }),
+        renderPresentDocument(entry, css, presentMarkdown, { title, mode, icons: presentIcons }),
         presentBase
       ),
       at: now,

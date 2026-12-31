@@ -76,7 +76,7 @@ export function isSafeUrl(value: string, allowDataImage: boolean): boolean {
   if (cleaned === "" || cleaned.startsWith("#")) return true;
   if (cleaned.startsWith("data:")) {
     if (!allowDataImage) return false;
-    return /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)[;,]/.test(cleaned);
+    return /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)[;,]/.test(cleaned);
   }
   const scheme = /^([a-z][a-z0-9+.-]*):/.exec(cleaned);
   // 相对路径、协议相对地址（//host）没有 scheme，直接放行。

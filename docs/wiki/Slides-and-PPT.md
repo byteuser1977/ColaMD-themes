@@ -234,6 +234,12 @@ Do not add the old export-only calibration block (1280×720 at 24px divided by 3
 - Theme rules for slide DOM must be scoped under `body.presenting` or `body.slides-printing`.
 - As an authoring convention, a `--slide-title-font` stack ending in `serif` may insert `var(--font-body)` before the first CJK serif family. Current CLI export and DSH preview preserve the declared stack without inserting it.
 
+## Inline icons (`:icon-<collection>:<name>:`)
+
+- Write `:icon-mdi:rocket-launch:`, `:icon-material-symbols:home:`, or `:icon-lucide:zap:` in slide text to render inline SVG icons from Iconify.
+- Icons are colored by `--slide-icon-color` (a ColaMD-themes extension token defaulting to `var(--link-color)`, on top of the 31 upstream `--slide-*` tokens) and sized to `1em`.
+- SVGs are cached under `~/.colamd-themes/icons/`; use `--icon-cache <dir>` to change the location and `--offline` to forbid network fetches. Unknown icons (`404`) and malformed names stay literal text; an offline cache miss aborts cleanly without writing a partial PDF.
+
 ---
 
 **Related:** [Exporting](Exporting) · [Theme Contract](Theme-Contract) · [CLI Reference](CLI-Reference)

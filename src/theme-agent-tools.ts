@@ -17,6 +17,7 @@ import {
 } from "./dsh-theme-catalog.js";
 import { preRenderMermaidBlocks } from "./dsh-preview.js";
 import { exportDocument, type ExportFormat, type ExportMode, type ExportedFile } from "./dsh-export.js";
+import type { IconResolveOptions } from "./iconify.js";
 
 export interface UiState {
   theme?: string;
@@ -164,6 +165,8 @@ export async function buildExportDocument(input: {
   base?: string;
   /** PDF：产出 tagged/可访问 PDF。 */
   tagged?: boolean;
+  /** Iconify cache / offline options. */
+  iconOptions?: IconResolveOptions;
 }): Promise<ExportedFile> {
   const markdown = input.format === "pdf" ? await preRenderMermaidBlocks(input.markdown) : input.markdown;
   return exportDocument({
@@ -175,6 +178,7 @@ export async function buildExportDocument(input: {
     title: input.title,
     base: input.base,
     tagged: input.tagged,
+    iconOptions: input.iconOptions,
   });
 }
 

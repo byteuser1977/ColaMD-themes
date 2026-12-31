@@ -59,6 +59,9 @@ export const SLIDE_TOKENS: readonly string[] = Object.freeze([
   "--slide-figure-max-h",
   "--slide-cover-text-align",
   "--slide-cover-lead-inline",
+  // ColaMD-themes extension token (not upstream): icon color defaulting to
+  // `var(--link-color)` in src/templates/slides.css.
+  "--slide-icon-color",
 ]);
 
 export type SlidePreset = "serif" | "sans" | "mono";

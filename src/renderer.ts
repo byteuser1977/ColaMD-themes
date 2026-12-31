@@ -22,6 +22,7 @@ import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatColamdCompat, getColamdCompat, MIN_RENDERER_VERSION, REQUIRED_RENDERER_API, REQUIRED_SLIDES_API, SLIDES_EXPORT_MIN_VERSION, SUPPORTED_CONTRACT } from "./compat.js";
 import { resolveDocxTheme, pdfLineHeightCss } from "./docx-theme.js";
+import type { IconResolveOptions } from "./iconify.js";
 
 /**
  * Compatibility shims for the 2.8.4+ published lib entry. The app renderer
@@ -64,6 +65,8 @@ export interface RenderInput {
    * document `render()` / `exportPDF()` paths.
    */
   slides?: boolean;
+  /** Iconify (`:icon-<collection>:<name>:`) cache / offline options. */
+  iconOptions?: IconResolveOptions;
 }
 
 /** Result of a render operation. */
@@ -394,16 +397,38 @@ export class ColamdRenderer {
     if (!this.ready || !this.page) await this.init();
     const page = this.page!;
 
+    // Iconify icons: resolve all tokens up front (throws before any PDF/HTML is
+    // produced on offline cache miss or network failure). Color is resolved
+    // from the theme's computed `--slide-icon-color` (fallback `--link-color`)
+    // and baked into each SVG so inline `<img>` renders with theme colors.
+    let markdownToLoad = input.markdown;
+    let iconCss = "";
+    const { parseIconTokens } = await import("./slides-markdown.js");
+    if (parseIconTokens(input.markdown).length > 0) {
+      const iconColor = (await page.evaluate(() => {
+        const rootStyle = getComputedStyle(document.documentElement);
+        const bodyStyle = getComputedStyle(document.body);
+        const read = (name: string) => (rootStyle.getPropertyValue(name) || bodyStyle.getPropertyValue(name)).trim();
+        return read("--slide-icon-color") || read("--link-color") || bodyStyle.color;
+      })) as string;
+      const { inlineIconTokensInMarkdown, ICON_BASE_CSS } = await import("./iconify.js");
+      const inlined = await inlineIconTokensInMarkdown(input.markdown, {
+        ...input.iconOptions,
+        color: iconColor,
+      });
+      markdownToLoad = inlined.markdown;
+      iconCss = `\n${ICON_BASE_CSS}\n`;
+    }
+
     // Apply theme — the 2.x renderer consumes :root contract CSS directly.
     // Document export strips slide tokens: the semantic export DOM can't
     // consume them and the platform collector would leak them. Slide export
     // keeps them so --slide-* styling actually applies to the deck.
     if (input.themeName) {
-      const css = escapeStyleClose(
-        options.keepSlideTokens
-          ? input.customCSS || ""
-          : stripSlideTokenDeclarations(input.customCSS || "")
-      );
+      const baseCss = options.keepSlideTokens
+        ? input.customCSS || ""
+        : stripSlideTokenDeclarations(input.customCSS || "");
+      const css = escapeStyleClose(baseCss + iconCss);
       await page.evaluate(
         (name: string, customCSS: string | undefined) => {
           (window as any).__colamdHandle.applyTheme(name, customCSS || undefined);
@@ -416,7 +441,7 @@ export class ColamdRenderer {
     // Set markdown content
     await page.evaluate((md: string) => {
       (window as any).__colamdHandle.setMarkdown(md);
-    }, input.markdown);
+    }, markdownToLoad);
 
     // Wait for all plugins (mermaid, math) to finish rendering
     await page.evaluate(async () => {

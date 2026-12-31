@@ -134,6 +134,7 @@ After installation, open a `.md` file and run **ColaView MD: Show Preview** from
 
 ### HTML / PDF Export
 
+- **Iconify inline icons (v0.8.33+)** — write `:icon-<collection>:<name>:` (e.g. `:icon-material-symbols:home:`, `:icon-mdi:rocket-launch:`, `:icon-lucide:zap:`) in Markdown to inline SVG icons colored by `--slide-icon-color` (default `--link-color`). Icons are fetched on demand from Iconify and cached in `~/.colamd-themes/icons/`; `--icon-cache <dir>` sets a custom cache folder and `--offline` uses only the cache. Shared across HTML, document PDF, 16:9 slide PDF, PPTX (standalone icons embedded as PNG images), and DSH preview. Malformed names and HTTP 404 icons stay literal text; an offline cache miss stops export with a readable error before writing any file
 - **`export-html`** — render Markdown to a standalone HTML document with theme CSS embedded, Mermaid diagrams and KaTeX math fully rendered
 - **`export-pdf`** — render Markdown to PDF via Puppeteer (Chromium); theme colors are preserved with `print-color-adjust: exact`. **Every export is content-checked afterwards** — paper size, page count, blank pages, deck chrome and tagged structure (PDF-01…07) — and a standalone `check-pdf` command inspects any existing PDF; slide decks enforce 16:9 paper (1440×810pt) and deck-page-count parity. `--tagged` produces a tagged (accessible) PDF with `/MarkInfo` and `/StructTreeRoot` (headings, lists, tables, links), normalized with pdf-lib
 - **`export`** — batch export multiple files or entire directories to HTML, PDF, or both at once (`--format html,pdf` renders both artifacts in a single renderer/browser lifecycle)
@@ -598,6 +599,8 @@ cthemes set-theme my-brand --remove
 | `--no-adapt` | Keep author content verbatim |
 | `--md-only` | Stop after the deck markdown (skip the PDF) |
 | `--tagged` | Produce a tagged (accessible) PDF with `/MarkInfo` + `/StructTreeRoot` |
+| `--icon-cache <dir>` | Iconify SVG cache directory (default: `~/.colamd-themes/icons`) |
+| `--offline` | Resolve Iconify icons from local cache only; fail readably on cache miss |
 | `--json` / `--verbose` | One-line JSON result / detail lines |
 
 ### Export options
@@ -611,6 +614,8 @@ cthemes set-theme my-brand --remove
 | `--format` | PDF page size: `A4`, `Letter`, `A3` (default: `A4`) |
 | `--keep-fonts` | Keep inlined base64 math fonts (default strips them when the source has no math) |
 | `--tagged` | Produce a tagged (accessible) PDF with `/MarkInfo` + `/StructTreeRoot` (heading hierarchy / lists / tables / links; off by default) |
+| `--icon-cache <dir>` | Iconify SVG cache directory (default: `~/.colamd-themes/icons`) |
+| `--offline` | Resolve Iconify icons from local cache only; fail readably on cache miss |
 
 ## How It Works
 
