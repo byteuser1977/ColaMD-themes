@@ -171,6 +171,13 @@ function canonicalWordFamilyName(family: string): string {
   return family;
 }
 
+// 词尾 TC 标记（如 "Heiti TC" / "PingFang TC" / "noto-serif-tc"）。
+// Windows 系统字库没有任何以 TC 命名的字族（繁中标准为 Microsoft JhengHei / PMingLiU）；
+// macOS 原生标准字库仅保证 PingFang TC，Heiti TC 属于旧版遗留字体，LXGW WenKai TC、
+// Noto * TC、Source Han * TC 均为第三方字族，两端系统默认均未安装。
+const TC_REGION_SUFFIX_RE = /(?:^|[\s_-])tc$/i;
+const MACOS_NATIVE_TC_FAMILIES: ReadonlySet<string> = new Set(["pingfang tc"]);
+
 /**
  * 把 CSS 字体栈展开为有序的具体实体字体候选列表（保持原栈顺序、按小写去重）。
  * 规则与 ColaMD-extend `expandFontCandidates` 对齐：
@@ -178,6 +185,7 @@ function canonicalWordFamilyName(family: string): string {
  * - 裸 `fangsong` 是 CSS 通用关键字，映射为 Windows 实体字族 `FangSong`；
  * - 带引号的 `"Fangsong"` 视为字体名保留，未加引号的其它 generic 关键字跳过；
  * - 系统伪字族（`-apple-system`/`BlinkMacSystemFont`/`ui-*`）不写入 Word；
+ * - 非本机 OS 原生支持的 `TC` 区域后缀字族映射为当前平台默认中文字体（macOS 保留原生 `PingFang TC`）；
  * - 非本机 OS 自带等宽字体与内部字体名跳过，交由后续候选或平台默认接管。
  */
 export function concreteDocxFontFamilies(
@@ -207,7 +215,14 @@ export function concreteDocxFontFamilies(
       if (lowerRaw.startsWith("-") || lowerRaw.startsWith("ui-") || lowerRaw === "blinkmacsystemfont") continue;
       if (INTERNAL_ONLY_FAMILIES.has(lowerRaw)) continue;
 
-      const canonical = canonicalWordFamilyName(rawFamily);
+      let canonical = canonicalWordFamilyName(rawFamily);
+      const lowerCanonicalRaw = canonical.toLowerCase();
+      if (
+        TC_REGION_SUFFIX_RE.test(canonical) &&
+        !(platform === "darwin" && MACOS_NATIVE_TC_FAMILIES.has(lowerCanonicalRaw))
+      ) {
+        canonical = platformFontProfile(platform).cjk;
+      }
       const lowerCanonical = canonical.toLowerCase();
       if (MONO_BUILTIN_PLATFORM[lowerCanonical] !== undefined && MONO_BUILTIN_PLATFORM[lowerCanonical] !== platform) {
         continue;
@@ -285,6 +300,7 @@ export function localFontFaceAlias(
  */
 const CROSS_PLATFORM_ALT_NAMES: Readonly<Record<string, string>> = {
   "pingfang sc": "Microsoft YaHei",
+  "pingfang tc": "Microsoft YaHei",
   "microsoft yahei": "PingFang SC",
   "songti sc": "SimSun",
   "stsong": "SimSun",

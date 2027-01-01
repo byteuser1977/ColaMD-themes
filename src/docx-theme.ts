@@ -921,7 +921,7 @@ function applyProperty(bag: Record<string, string>, prop: string, value: string)
 // 主题解析
 // ═══════════════════════════════════════════════════════════
 
-export function resolveDocxTheme(themeCss: string): DocxTheme {
+export function resolveDocxTheme(themeCss: string, options: { platform?: string } = {}): DocxTheme {
   const tokens: Record<string, string> = {};
   // Word 不读 @font-face：把纯 local() 的别名收集起来，解析 font-family 时展开成真实 OS 字体名。
   const localAliases = new Map<string, string[]>();
@@ -1031,10 +1031,10 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
   const bodyFontPx = fontSizePx(bodyBag["font-size"], rootPx) ?? 16;
   const baseFontPx = fontSizePx(docBag["font-size"], bodyFontPx) ?? bodyFontPx;
   const fontAliases: FontAliasMap = localAliases;
-  const defaultFont = defaultBodyDocxFont();
-  const defaultCodeFont = defaultMonoDocxFont();
+  const defaultFont = defaultBodyDocxFont(options.platform);
+  const defaultCodeFont = defaultMonoDocxFont(options.platform);
   const parseFont = (value: string | undefined, fallback: DocxFont, mono = false): DocxFont =>
-    resolveDocxFont(value, fallback, { mono, aliases: fontAliases });
+    resolveDocxFont(value, fallback, { mono, aliases: fontAliases, platform: options.platform });
   const bodyFont = parseFont(bodyBag["font-family"], defaultFont);
   const baseFont = parseFont(docBag["font-family"], bodyFont);
   const baseColor = resolveColor(docBag["color"] ?? bodyBag["color"], pageBg) ?? "000000";
@@ -1282,12 +1282,17 @@ export function resolveDocxTheme(themeCss: string): DocxTheme {
   };
 }
 
-let cachedDefault: DocxTheme | undefined;
+const cachedDefaults = new Map<string, DocxTheme>();
 
 /** 未提供主题 CSS 时的默认样式（即 BASE_CSS 的解析结果）。 */
-export function defaultDocxTheme(): DocxTheme {
-  if (cachedDefault === undefined) cachedDefault = resolveDocxTheme("");
-  return cachedDefault;
+export function defaultDocxTheme(platform?: string): DocxTheme {
+  const key = platform ?? process.platform;
+  let cached = cachedDefaults.get(key);
+  if (cached === undefined) {
+    cached = resolveDocxTheme("", { platform: key });
+    cachedDefaults.set(key, cached);
+  }
+  return cached;
 }
 
 /**
@@ -1297,14 +1302,17 @@ export function defaultDocxTheme(): DocxTheme {
  */
 export function overrideDocxThemeFonts(
   theme: DocxTheme,
-  overrides: { fontBody?: string | undefined; fontMono?: string | undefined }
+  overrides: { fontBody?: string | undefined; fontMono?: string | undefined },
+  options: { platform?: string } = {}
 ): DocxTheme {
   const bodyRaw = overrides.fontBody?.trim();
   const monoRaw = overrides.fontMono?.trim();
   if (!bodyRaw && !monoRaw) return theme;
 
-  const bodyFont = bodyRaw ? resolveDocxFont(bodyRaw, theme.font) : undefined;
-  const monoFont = monoRaw ? resolveDocxFont(monoRaw, theme.codeBlock.run.font, { mono: true }) : undefined;
+  const bodyFont = bodyRaw ? resolveDocxFont(bodyRaw, theme.font, { platform: options.platform }) : undefined;
+  const monoFont = monoRaw
+    ? resolveDocxFont(monoRaw, theme.codeBlock.run.font, { mono: true, platform: options.platform })
+    : undefined;
   const sameFont = (a: DocxFont, b: DocxFont): boolean => a.ascii === b.ascii && a.eastAsia === b.eastAsia;
   const withFont = (style: DocxParagraphStyle, font: DocxFont): DocxParagraphStyle => ({
     ...style,

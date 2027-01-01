@@ -440,6 +440,8 @@ export async function exportDocument(input: {
   tagged?: boolean;
   /** Iconify 图标缓存目录 / 离线模式（`--icon-cache` / `--offline`）。 */
   iconOptions?: IconResolveOptions;
+  /** 目标操作系统平台（默认当前进程平台；用于跨平台字体回退与测试）。 */
+  platform?: string;
 }): Promise<ExportedFile> {
   const { format, mode, markdown, theme, css, title, base: documentBase } = input;
   const base = safeFilename(title, theme.id);
@@ -458,7 +460,12 @@ export async function exportDocument(input: {
     // 与 PDF 一致：注释只在导出时摘掉，屏幕预览仍保留。
     const blocks = await toDocBlocks(parseBlocks(markdown, { stripComments: true }), documentBase);
     // 样式与 PDF 同源：把主题 CSS（外加 BASE_CSS）按浏览器层叠解析成 DocxTheme。
-    const bytes = buildDocx({ blocks, meta: officeMeta(theme, title), theme: resolveDocxTheme(css) });
+    const bytes = buildDocx({
+      blocks,
+      meta: officeMeta(theme, title),
+      theme: resolveDocxTheme(css, { platform: input.platform }),
+      platform: input.platform,
+    });
     return { bytes, filename: `${base}.docx`, contentType: DOCX_CONTENT_TYPE };
   }
 

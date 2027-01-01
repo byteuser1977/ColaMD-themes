@@ -641,14 +641,18 @@ function appXml(kind: "docx" | "pptx", slides = 0): string {
  * 列表依赖 numbering.xml 里的 numId 1（圆点）与 2（十进制），表格边框与
  * 底纹内联在 tblPr/tcPr，不依赖 TableGrid 样式。
  */
-export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?: DocxTheme }): Uint8Array {
+export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?: DocxTheme; platform?: string }): Uint8Array {
   const meta = input.meta ?? {};
   const title = meta.title ?? "ColaMD Document";
   // meta.fontBody / fontMono 显式覆盖优先于主题解析结果；不修改缓存的默认 theme。
-  const theme = overrideDocxThemeFonts(input.theme ?? defaultDocxTheme(), {
-    fontBody: meta.fontBody,
-    fontMono: meta.fontMono,
-  });
+  const theme = overrideDocxThemeFonts(
+    input.theme ?? defaultDocxTheme(input.platform),
+    {
+      fontBody: meta.fontBody,
+      fontMono: meta.fontMono,
+    },
+    { platform: input.platform }
+  );
 
   const refs = new Map<DocBlock, DocxImageRef>();
   const tableRefs = new Map<DocBlock, { header: (DocxImageRef | undefined)[]; rows: (DocxImageRef | undefined)[][] }>();

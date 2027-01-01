@@ -225,8 +225,9 @@ test("DOCX maps Latin and CJK font slots separately (meeting-minutes)", () => {
   assert.equal(theme.font.eastAsia, "Fangsong");
   assert.equal(theme.paragraph.run.font.ascii, "Inter");
   assert.equal(theme.paragraph.run.font.eastAsia, "Fangsong");
-  assert.equal(theme.headings[1].run.font.ascii, "Heiti TC");
-  assert.equal(theme.headings[1].run.font.eastAsia, "Heiti TC");
+  const winPlatform = process.platform === "darwin" ? "PingFang SC" : "Microsoft YaHei";
+  assert.equal(theme.headings[1].run.font.ascii, winPlatform);
+  assert.equal(theme.headings[1].run.font.eastAsia, winPlatform);
   const xml = docxOf(
     [
       { kind: "heading", level: 1, text: "标题 title" },
@@ -235,8 +236,9 @@ test("DOCX maps Latin and CJK font slots separately (meeting-minutes)", () => {
     theme
   ).get("word/document.xml");
   assert.ok(xml.includes('<w:rFonts w:ascii="Inter" w:hAnsi="Inter" w:eastAsia="Fangsong" w:cs="Inter"/>'));
+  assert.ok(!xml.includes("Heiti TC"), "legacy Heiti TC never written to Word rFonts");
   assert.ok(
-    xml.includes('<w:rFonts w:ascii="Heiti TC" w:hAnsi="Heiti TC" w:eastAsia="Heiti TC" w:cs="Heiti TC"/>')
+    xml.includes(`<w:rFonts w:ascii="${winPlatform}" w:hAnsi="${winPlatform}" w:eastAsia="${winPlatform}" w:cs="${winPlatform}"/>`)
   );
 });
 
