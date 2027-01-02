@@ -15,7 +15,7 @@
 
 A theme development & export toolkit for [ColaMD](https://github.com/cola-md/cola-md) — the Agent-native Markdown editor. Extract visual formatting from web pages, Word documents, and PDFs (optionally with PPT slide styling) into validated CSS theme files, then export any Markdown document with them.
 
-**Official website**: <https://colamd-themes.traesite.cn/>
+**Official website**: <https://colamd-themes.traesite.cn/> · Try every theme online: <https://colamd-themes.traesite.cn/themes/>
 
 | | | | |
 |:--:|:--:|:--:|:--:|
@@ -304,7 +304,7 @@ Install from a DSH profile (once published to npm): add `@bytechain.cn/colamd-th
   - PDFs are printed through the host's puppeteer (print media + `document.fonts.ready` + zero page margins with per-page cloned `15mm 20mm` padding and a full-bleed `--page-bg`)
 - **Fullscreen present** — the `全屏` chip (and the preview tab's own button) opens a real detached window instead of the sidebar. Because the Electron shell only lets `window.open()` reach `http://127.0.0.1|localhost`, the host renders the page and hands back a one-time URL. Slide decks page with `←/→`/space, jump with `Home`/`End`, toggle fullscreen with `F`, and flip on half-screen clicks; documents get a centred 920px column
 - **Slash commands (v0.8.29+)** — when the host exposes `ctx.commands`, the plugin registers `/theme` and `/export`:
-  - `/theme <id>` switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; `/theme list` returns every catalog theme (`id — title`, marking the current one); unknown ids, missing arguments or missing commands return readable bilingual errors.
+  - `/theme <id>` switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; `/theme list` returns every catalog theme (`id — title`, marking the current one); `/theme import <url> [name]` downloads an HTTP(S) theme CSS (≤1 MB), validates and stores it through the same pipeline as `POST /theme-import` under `themes/custom/<id>.css`, then selects it; unknown ids, missing arguments, invalid URLs, download failures or bundled-name conflicts return readable bilingual errors.
   - `/export <pdf|docx|pptx|slides>` exports the most recently previewed/exported document (cached on the host from the latest `/render`, `/present` or `/export` request) with the current theme into `~/.colamd-themes/exports/` and returns the output path. It reuses the same export pipeline as `POST /export` (`slides` maps to the 16:9 slide PDF, `pptx` to slide PPTX); with no loaded document, an invalid format or missing Chromium for PDF it returns a readable error instead of throwing.
   - The UI re-syncs `/selection` when the window regains focus, so `/theme` takes effect in an already-open DSH window without a reload.
   - Host requirement: slash commands need a DSH build that exposes `ctx.commands`. `engines.dsh` covers `>=0.3.0-rc.1 <0.4.0-0` (the `dsh-commands` service is byte-identical from `0.3.0-rc.1` through `0.3.0-rc.4`); hosts that lack `ctx.commands` still skip registration silently.

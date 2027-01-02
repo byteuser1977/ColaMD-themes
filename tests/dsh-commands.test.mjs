@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -179,6 +180,63 @@ test("/theme switches and persists the selection", async () =>
     assert.equal(second.kind, "success");
     assert.match(second.text, /colamd-light/);
     assert.equal(JSON.parse(readFileSync(stateFile, "utf-8")).theme, "colamd-light");
+  }));
+
+
+test("/theme import downloads CSS, stores it under themes/custom and applies it", async () =>
+  withTempEnv(async ({ stateFile }) => {
+    const css = ":root {\n  --bg-color: #ffffff;\n  --text-color: #111111;\n  --link-color: #aa3300;\n}\n";
+    const server = createServer((req, res) => {
+      if (req.url === "/themes/gallery-test.css") {
+        res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
+        res.end(css);
+      } else {
+        res.writeHead(404, { "content-type": "text/plain" });
+        res.end("not found");
+      }
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const target = path.join(ROOT, "themes", "custom", "gallery-import-test.css");
+    rmSync(target, { force: true });
+    try {
+      const harness = makeCtx();
+      await mod.apply(harness.ctx);
+      const themeCommand = commandOf(harness.commands, "theme");
+
+      const missing = await themeCommand.handler({ rawInput: " import" });
+      assert.equal(missing.kind, "error");
+      assert.match(missing.text, /\/theme import <url> \[name\]/);
+
+      const badUrl = await themeCommand.handler({ rawInput: " import not-a-url" });
+      assert.equal(badUrl.kind, "error");
+      assert.match(badUrl.text, /invalid URL/);
+
+      const badScheme = await themeCommand.handler({ rawInput: " import file:///tmp/theme.css" });
+      assert.equal(badScheme.kind, "error");
+      assert.match(badScheme.text, /only http\(s\) URLs/);
+
+      const notFound = await themeCommand.handler({ rawInput: ` import ${base}/themes/missing.css` });
+      assert.equal(notFound.kind, "error");
+      assert.match(notFound.text, /HTTP 404/);
+
+      const conflict = await themeCommand.handler({
+        rawInput: ` import ${base}/themes/gallery-test.css elegant`,
+      });
+      assert.equal(conflict.kind, "error");
+      assert.match(conflict.text, /theme-exists/);
+
+      const imported = await themeCommand.handler({
+        rawInput: ` import ${base}/themes/gallery-test.css gallery-import-test`,
+      });
+      assert.equal(imported.kind, "success");
+      assert.match(imported.text, /Imported and applied theme: gallery-import-test/);
+      assert.equal(readFileSync(target, "utf-8"), css);
+      assert.equal(JSON.parse(readFileSync(stateFile, "utf-8")).theme, "gallery-import-test");
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(target, { force: true });
+    }
   }));
 
 test("/export validates arguments and explains when no document has been loaded", async () =>

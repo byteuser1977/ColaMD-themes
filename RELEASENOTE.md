@@ -1,6 +1,37 @@
 # Release Notes
 
 
+## Version 0.8.34 (2027-01-02) — Online Theme Preview Gallery
+
+### Added
+- Bilingual live gallery on the official website at `/themes` (Chinese) and `/en/themes` (English): 70 theme cards with responsive lazy-loaded iframe previews, search and light/dark filters, linked from both homepages.
+- Card previews reuse the DSH preview route when configured via `?api=<base>` (`/preview?theme=<id>&mode=document&width=<w>`) and fall back to the existing static `demo/<id>.html` previews otherwise. The measured card width is clamped to 320–1600 and passed through the existing `width` parameter for mobile and desktop.
+- Each card provides "Copy CSS" and "Import in DSH" actions; the CSS assets are published under `/themes/css/<id>.css` and the copied command is `/theme import https://colamd-themes.traesite.cn/themes/css/<id>.css`.
+- DSH slash command `/theme import <url> [name]` downloads, validates, stores and applies a remote theme CSS through the same import pipeline as `POST /theme-import`, with readable errors for invalid URLs, HTTP failures, missing `:root`, unsafe CSS and built-in name conflicts.
+- `scripts/build-themes-gallery.mjs` regenerates the bilingual pages, copies all contract theme CSS files and updates `sitemap.xml`.
+- Tests: `tests/site-gallery.test.mjs` and new `/theme import` cases in `tests/dsh-commands.test.mjs`.
+
+### Usage
+```bash
+# In a DSH session after the website copies the command for a theme:
+/theme import https://colamd-themes.traesite.cn/themes/css/elegant.css
+
+# Rebuild the static gallery from a website public directory:
+node scripts/build-themes-gallery.mjs --public ./public --themes ./themes
+```
+
+### Notes
+- The public static gallery needs no server-side storage: it uses static demo pages by default and switches to the DSH preview endpoint when an `api` base is supplied.
+- Imported themes are written to `themes/custom/<id>.css` and automatically selected in `~/.colamd-themes/dsh-ui.json`.
+
+### Verified
+- `npm run build`; targeted gallery and DSH command tests pass; full suite and `npm run check:all` pass.
+
+### Install
+```bash
+npm install @bytechain.cn/colamd-themes@0.8.34
+```
+
 ## Version 0.8.33 (2026-12-31) — Iconify Icon Inlining
 
 ### Added

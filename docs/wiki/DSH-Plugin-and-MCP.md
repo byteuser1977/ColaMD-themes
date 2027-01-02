@@ -58,6 +58,7 @@ When the host exposes `ctx.commands`, the plugin registers two slash commands de
 |---|---|---|
 | `/theme <id>` | Theme id from the catalog | Switches the current theme and persists the selection to `~/.colamd-themes/dsh-ui.json`; unknown ids return a readable error |
 | `/theme list` | `list` | Lists every catalog theme as `id — title`, marks the current one, and reports the actual catalog count |
+| `/theme import <url> [name]` | HTTP(S) theme CSS URL and optional theme name | Downloads the theme CSS (≤1 MB), validates and stores it through the same pipeline as `POST /theme-import` under `themes/custom/<id>.css`, then selects it; invalid URLs, download failures, missing `:root`, unsafe CSS or bundled-name conflicts return readable errors |
 | `/export <format>` | `pdf`, `docx`, `pptx`, or `slides` | Exports the most recently previewed/exported document with the current theme into `~/.colamd-themes/exports/` and returns the output path |
 
 - `/export` reuses the same export pipeline as `POST /export`: `pdf` is a document A4 PDF, `docx` is document DOCX, `pptx` is slide PPTX, and `slides` is the 16:9 slide PDF. PDF paths pre-render mermaid blocks exactly like the HTTP route.

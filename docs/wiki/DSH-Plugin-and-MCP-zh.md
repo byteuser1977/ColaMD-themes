@@ -58,6 +58,7 @@ dsh plugin --profile <name> add @bytechain.cn/colamd-themes
 |---|---|---|
 | `/theme <id>` | 主题目录中的主题 id | 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；未知 id 返回可读错误 |
 | `/theme list` | `list` | 以 `id — title` 列出全部目录主题、标记当前项，并输出实际目录条目数 |
+| `/theme import <url> [name]` | HTTP(S) 主题 CSS 地址与可选主题名 | 下载主题 CSS（≤1 MB），复用 `POST /theme-import` 的校验与落盘逻辑写入 `themes/custom/<id>.css`，并自动选中该主题；非法 URL、下载失败、缺少 `:root`、不安全 CSS 或内置主题重名返回可读错误 |
 | `/export <format>` | `pdf`、`docx`、`pptx` 或 `slides` | 用当前主题把最近一次预览/导出的文档导出到 `~/.colamd-themes/exports/` 并返回输出路径 |
 
 - `/export` 复用与 `POST /export` 相同的导出链路：`pdf` 为文稿 A4 PDF、`docx` 为文稿 DOCX、`pptx` 为幻灯片 PPTX、`slides` 为 16:9 幻灯片 PDF；PDF 路径与 HTTP 路由一样先预渲染 mermaid 块。

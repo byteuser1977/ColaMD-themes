@@ -15,7 +15,7 @@
 
 [ColaMD](https://github.com/cola-md/cola-md) Agent 原生 Markdown 编辑器的主题开发与导出工具。从网页、Word 文档和 PDF 中提取视觉格式（可选同时生成 PPT 幻灯片样式），转换为经过范式验证的 CSS 主题文件；可将 Markdown 文档转换为幻灯片 Markdown（PPT），并可导出为带主题样式的独立 HTML 或 PDF。
 
-**官方网站**：<https://colamd-themes.traesite.cn/>
+**官方网站**：<https://colamd-themes.traesite.cn/> · 在线试穿全部主题：<https://colamd-themes.traesite.cn/themes/>
 
 | | | | |
 |:--:|:--:|:--:|:--:|
@@ -271,7 +271,7 @@ npm run build:skills -- dsh
   - PDF 由宿主侧 puppeteer 打印（切 print 媒体 + 等 `document.fonts.ready` + 页面零边距、逐页克隆 `15mm 20mm` 内边距、`--page-bg` 铺满整页）
 - **全屏演示** — 「全屏」胶囊（以及预览页签上的独立按钮）打开真正的独立窗口，不在侧边栏里挤。Electron 外壳只放行指向 `http://127.0.0.1|localhost` 的弹窗，因此演示页由宿主渲染并用一次性地址交付。幻灯片支持 `←/→`、空格翻页，`Home`/`End` 跳页，`F` 切全屏，左右半屏点击也能翻页；文稿模式是居中的 920px 单栏
 - **斜杠命令（v0.8.29+）** — 宿主暴露 `ctx.commands` 时，插件注册 `/theme` 与 `/export`：
-  - `/theme <id>` 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（`id — title`，标记当前项）；未知 id、缺参数等返回中英双语可读错误。
+  - `/theme <id>` 切换当前主题并把选择持久化到 `~/.colamd-themes/dsh-ui.json`；`/theme list` 输出全部目录主题（`id — title`，标记当前项）；`/theme import <url> [name]` 下载 HTTP(S) 主题 CSS（≤1 MB）并复用 `POST /theme-import` 的校验落盘链路写入 `themes/custom/<id>.css`，随后自动选中该主题；未知 id、缺参数、非法 URL、下载失败或内置主题重名等返回中英双语可读错误。
   - `/export <pdf|docx|pptx|slides>` 用当前主题导出最近一次预览/导出的文档（宿主缓存自最近一次 `/render`、`/present` 或 `/export` 请求）到 `~/.colamd-themes/exports/` 并返回输出路径；复用与 `POST /export` 相同的导出链路（`slides` 对应 16:9 幻灯片 PDF，`pptx` 对应幻灯片 PPTX）。没有已加载文档、格式非法或 PDF 缺少 Chromium 时返回可读错误而不会抛异常。
   - 窗口重新获得焦点时 UI 会重新同步 `/selection`，因此 `/theme` 在已打开的 DSH 窗口中无需刷新即可生效。
   - 宿主版本要求：斜杠命令需要暴露 `ctx.commands` 的 DSH 版本。`engines.dsh` 覆盖 `>=0.3.0-rc.1 <0.4.0-0`（`dsh-commands` 服务在 `0.3.0-rc.1` 到 `0.3.0-rc.4` 之间逐字节一致）；缺少 `ctx.commands` 的宿主仍会静默跳过命令注册。

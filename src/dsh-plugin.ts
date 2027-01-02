@@ -311,6 +311,102 @@ function isSameOrigin(request: IncomingMessage): boolean {
   }
 }
 
+/** 由文件名推导稳定的主题 id：只留 URL 安全字符，避免路径穿越与非法键名。 */
+function themeIdFrom(raw: string | undefined): string {
+  return (raw ?? "")
+    .replace(/\.css$/i, "")
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 48);
+}
+
+interface ThemeImportOutcome {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+/**
+ * 导入第三方主题 CSS 到 `themes/custom/<id>.css`。HTTP 导入路由与
+ * `/theme import <url>` 斜杠命令共用这一条校验/落盘路径：
+ * 只挡「不像一份主题」的输入（解析失败 / 没有 :root / 与自带主题重名）以及
+ * 含 `<style>` / `<script>` 标记的样式表；契约偏差作为 warnings 回传但不阻止导入。
+ */
+async function importThemeCss(
+  themesDir: string,
+  rawName: string | undefined,
+  rawCss: string
+): Promise<ThemeImportOutcome> {
+  const customThemesDir = path.join(themesDir, CUSTOM_THEMES_SUBDIR);
+  const css = rawCss.replace(/^\uFEFF/, "");
+  if (css.trim().length < 10) return { status: 400, body: { ok: false, error: "missing-css" } };
+  let issues: ReturnType<typeof validateThemeCss>;
+  try {
+    issues = validateThemeCss(css);
+  } catch {
+    return { status: 400, body: { ok: false, error: "bad-css" } };
+  }
+  if (issues.some((issue) => issue.ruleId === "CSS-05")) {
+    return { status: 400, body: { ok: false, error: "missing-root", hint: "主题变量需声明在 :root 上" } };
+  }
+  const securityIssues = issues.filter(
+    (issue) => issue.ruleId === "CSS-07" || issue.ruleId === "CSS-08" || issue.ruleId === "CSS-09"
+  );
+  if (securityIssues.length > 0) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: "unsafe-css",
+        hint: "主题 CSS 不得包含 @import、危险 url() 协议或 @font-face 之外的远程资源",
+        issues: securityIssues.map((issue) => ({ ruleId: issue.ruleId, level: issue.level, message: issue.message })),
+      },
+    };
+  }
+  // 主题 CSS 会被拼进 <style>：含 </style> / <script 标记即可逃逸出样式块执行脚本，直接拒收。
+  if (/<\s*\/?\s*(?:style|script)\b/i.test(css)) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: "unsafe-css",
+        hint: "主题样式表不能包含 <style> / <script> 标记",
+      },
+    };
+  }
+  const id = themeIdFrom(rawName) || `imported-${Date.now().toString(36)}`;
+  const entries = await loadThemeCatalog(themesDir);
+  const existing = entries.find((entry) => entry.id === id);
+  if (existing !== undefined && existing.group !== "custom") {
+    return {
+      status: 409,
+      body: { ok: false, error: "theme-exists", theme: id, hint: "换一个文件名再导入，内置主题不能被覆盖" },
+    };
+  }
+  try {
+    await mkdir(customThemesDir, { recursive: true });
+    await writeFile(path.join(customThemesDir, `${id}.css`), css, "utf8");
+  } catch (e) {
+    return {
+      status: 500,
+      body: { ok: false, error: "write-failed", message: e instanceof Error ? e.message : String(e) },
+    };
+  }
+  invalidateThemeCatalog();
+  const saved = (await loadThemeCatalog(themesDir)).find((entry) => entry.id === id);
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      theme: id,
+      title: saved?.title ?? id,
+      subtitle: saved?.subtitle ?? "",
+      warnings: issues.slice(0, 12).map((issue) => ({ ruleId: issue.ruleId, level: issue.level, message: issue.message })),
+      warningCount: issues.length,
+    },
+  };
+}
+
 /* ─────────────────────────── 路由实现 ─────────────────────────── */
 
 interface PreviewCacheEntry {
@@ -448,22 +544,9 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     sendJson(response, 200, { ok: true, selected: theme });
   };
 
-  /** 由文件名推导稳定的主题 id：只留 URL 安全字符，避免路径穿越与非法键名。 */
-  const themeIdFrom = (raw: string | undefined): string =>
-    (raw ?? "")
-      .replace(/\.css$/i, "")
-      .trim()
-      .replace(/[^A-Za-z0-9._-]+/g, "-")
-      .replace(/^[-.]+|[-.]+$/g, "")
-      .slice(0, 48);
-
   /**
-   * 导入第三方主题：请求体 `{ name?, css }`，样式表落到包内 `themes/custom/<id>.css`。
-   *
-   * 只挡「不像一份主题」的输入（解析失败 / 没有 :root / 与自带主题重名）以及
-   * 含 `<style>` / `<script>` 标记的样式表（主题 CSS 会被拼进独立文档的 `<style>`，
-   * 这类标记没有合法用途，放行等于给脚本注入开门）；契约偏差（死变量、pt 单位等）
-   * 作为 warnings 回传但不阻止导入——第三方主题常按旧契约写。
+   * 导入第三方主题：请求体 { name?, css }，样式表落到包内 themes/custom/<id>.css。
+   * 校验与落盘细节见模块级 importThemeCss（与 /theme import <url> 共用）。
    */
   const importHandler = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     if (request.method !== "POST") {
@@ -478,68 +561,13 @@ function createRoutes(ctx: DshPluginContext): (() => void)[] {
     const body = await readJsonBody(request, IMPORT_CSS_LIMIT + 64 * 1024);
     const payload =
       typeof body === "object" && body !== null ? (body as { name?: unknown; css?: unknown }) : {};
-    const css = typeof payload.css === "string" ? payload.css.replace(/^\uFEFF/, "") : undefined;
-    if (css === undefined || css.trim().length < 10) {
-      sendJson(response, 400, { ok: false, error: "missing-css" });
-      return;
-    }
-    let issues: ReturnType<typeof validateThemeCss>;
-    try {
-      issues = validateThemeCss(css);
-    } catch {
-      sendJson(response, 400, { ok: false, error: "bad-css" });
-      return;
-    }
-    if (issues.some((issue) => issue.ruleId === "CSS-05")) {
-      sendJson(response, 400, { ok: false, error: "missing-root", hint: "主题变量需声明在 :root 上" });
-      return;
-    }
-    const securityIssues = issues.filter(
-      (issue) => issue.ruleId === "CSS-07" || issue.ruleId === "CSS-08" || issue.ruleId === "CSS-09"
+    const css = typeof payload.css === "string" ? payload.css : "";
+    const outcome = await importThemeCss(
+      themesDir,
+      typeof payload.name === "string" ? payload.name : undefined,
+      css
     );
-    if (securityIssues.length > 0) {
-      sendJson(response, 400, {
-        ok: false,
-        error: "unsafe-css",
-        hint: "主题 CSS 不得包含 @import、危险 url() 协议或 @font-face 之外的远程资源",
-        issues: securityIssues.map((issue) => ({ ruleId: issue.ruleId, level: issue.level, message: issue.message })),
-      });
-      return;
-    }
-    // 主题 CSS 会被拼进 <style>：含 </style> / <script 标记即可逃逸出样式块执行脚本，直接拒收。
-    if (/<\s*\/?\s*(?:style|script)\b/i.test(css)) {
-      sendJson(response, 400, {
-        ok: false,
-        error: "unsafe-css",
-        hint: "主题样式表不能包含 <style> / <script> 标记",
-      });
-      return;
-    }
-    const id =
-      themeIdFrom(typeof payload.name === "string" ? payload.name : undefined) || `imported-${Date.now().toString(36)}`;
-    const entries = await loadEntries();
-    const existing = entries.find((entry) => entry.id === id);
-    if (existing !== undefined && existing.group !== "custom") {
-      sendJson(response, 409, { ok: false, error: "theme-exists", theme: id, hint: "换一个文件名再导入，内置主题不能被覆盖" });
-      return;
-    }
-    try {
-      await mkdir(customThemesDir, { recursive: true });
-      await writeFile(path.join(customThemesDir, `${id}.css`), css, "utf8");
-    } catch (e) {
-      sendJson(response, 500, { ok: false, error: "write-failed", message: e instanceof Error ? e.message : String(e) });
-      return;
-    }
-    invalidateThemeCatalog();
-    const saved = (await loadEntries()).find((entry) => entry.id === id);
-    sendJson(response, 200, {
-      ok: true,
-      theme: id,
-      title: saved?.title ?? id,
-      subtitle: saved?.subtitle ?? "",
-      warnings: issues.slice(0, 12).map((issue) => ({ ruleId: issue.ruleId, level: issue.level, message: issue.message })),
-      warningCount: issues.length,
-    });
+    sendJson(response, outcome.status, outcome.body);
   };
 
   /** 删除一个导入的主题；选中项被删时回落到默认选择。 */
@@ -878,12 +906,67 @@ async function handleThemeCommand(themesDir: string, rawInput: string): Promise<
     const current = resolveSelection(entries, await readUiState());
     return {
       kind: "error",
-      text: `用法 / Usage: /theme <id> | /theme list（当前 / current: ${current}）`,
+      text: `用法 / Usage: /theme <id> | /theme list | /theme import <url> [name]（当前 / current: ${current}）`,
     };
   }
   if (arg.toLowerCase() === "list") {
     const listed = await listAgentThemes({ themesDir });
     return { kind: "success", text: listed.message };
+  }
+  const importMatch = /^import(?:\s+([\s\S]*))?$/i.exec(arg);
+  if (importMatch) {
+    const rest = (importMatch[1] ?? "").trim();
+    if (rest === "") {
+      return { kind: "error", text: "用法 / Usage: /theme import <url> [name]" };
+    }
+    const [urlToken, nameToken] = rest.split(/\s+/);
+    let target: URL;
+    try {
+      target = new URL(urlToken);
+    } catch {
+      return { kind: "error", text: `Import failed: invalid URL: ${urlToken}` };
+    }
+    if (target.protocol !== "http:" && target.protocol !== "https:") {
+      return { kind: "error", text: `Import failed: only http(s) URLs are supported: ${target.href}` };
+    }
+    let css = "";
+    try {
+      const response = await fetch(target, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(15000),
+        headers: { accept: "text/css, text/plain;q=0.9, */*;q=0.1" },
+      });
+      if (!response.ok) {
+        return { kind: "error", text: `Import failed: HTTP ${response.status} — ${target.href}` };
+      }
+      const text = await response.text();
+      if (Buffer.byteLength(text, "utf8") > IMPORT_CSS_LIMIT) {
+        return { kind: "error", text: "Import failed: 主题 CSS 超过 1 MB 上限 / Theme CSS exceeds the 1 MB limit" };
+      }
+      css = text;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      return { kind: "error", text: `Import failed: cannot download ${target.href}: ${message}` };
+    }
+    let fallbackName = path.basename(target.pathname).replace(/\.css$/i, "");
+    try {
+      fallbackName = decodeURIComponent(fallbackName);
+    } catch {
+      /* keep raw path segment when percent-encoding is malformed */
+    }
+    const outcome = await importThemeCss(themesDir, nameToken ?? fallbackName, css);
+    if (outcome.status !== 200) {
+      const body = outcome.body;
+      const error = typeof body.error === "string" ? body.error : "import-failed";
+      const hint = typeof body.hint === "string" ? body.hint : typeof body.message === "string" ? body.message : "";
+      return { kind: "error", text: `Import failed (${error})${hint ? `: ${hint}` : ""}` };
+    }
+    const id = typeof outcome.body.theme === "string" ? outcome.body.theme : fallbackName;
+    await writeUiState({ theme: id });
+    const title = typeof outcome.body.title === "string" ? outcome.body.title : id;
+    const warningCount = typeof outcome.body.warningCount === "number" ? outcome.body.warningCount : 0;
+    const suffix = warningCount > 0 ? ` (${warningCount} warnings)` : "";
+    return { kind: "success", text: `Imported and applied theme: ${id} — ${title}${suffix}` };
   }
   const applied = await applyAgentTheme(arg, { themesDir });
   return applied.ok
@@ -934,8 +1017,8 @@ function registerCommands(ctx: DshPluginContext): () => void {
   const definitions: DshCommandDefinition[] = [
     {
       name: "theme",
-      description: "切换 ColaMD 主题或列出主题 / Switch ColaMD theme or list themes",
-      input: { hint: "<id> | list" },
+      description: "切换、列出或导入 ColaMD 主题 / Switch, list, or import ColaMD themes",
+      input: { hint: "<id> | list | import <url> [name]" },
       handler: ({ rawInput }) => handleThemeCommand(themesDir, rawInput),
     },
     {

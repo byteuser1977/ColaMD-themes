@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.34] - 2027-01-02
+
+### Added — Online theme preview gallery
+
+- Official website adds a bilingual live gallery at `https://colamd-themes.traesite.cn/themes` and `/en/themes/`: 70 theme cards in a responsive lazy-loaded iframe grid, with search plus light/dark filters, linking from the homepage navigation and theme-wall sections in both languages.
+- Gallery previews reuse the DSH preview route when configured through `?api=<base>`: `?api=/api/bytechain/colamd-themes` resolves `/preview?theme=<id>&mode=document&width=<w>`, while `?api=/api` resolves `/api/preview?theme=<id>&mode=document&width=<w>`. The measured card width is clamped to 320–1600 and passed as the existing `width` parameter. On the static site (no API route) cards fall back to the existing `demo/<id>.html` pages with an embedded preview stylesheet, so no server-side storage is required.
+- Every card offers "Copy CSS" (loads the generated `/themes/css/<id>.css` contract stylesheet and copies it) and "Import in DSH" (copies `/theme import https://colamd-themes.traesite.cn/themes/css/<id>.css`), with the command snippet also visible on the card.
+- DSH `/theme` slash command now accepts `/theme import <url> [name]`: downloads an HTTP(S) theme CSS (≤1 MB, 15 s timeout), validates and stores it through the same shared pipeline as `POST /theme-import` under `themes/custom/<id>.css`, then selects the imported theme in the shared UI state. Invalid URLs, non-HTTP schemes, HTTP errors, missing `:root`, unsafe CSS and built-in name conflicts return readable errors.
+- `scripts/build-themes-gallery.mjs` generates both gallery pages, copies all theme CSS assets to `themes/css/` and appends `/themes/` + `/en/themes/` entries to `sitemap.xml`.
+- Tests: `tests/site-gallery.test.mjs` covers bilingual card/CSS/sitemap generation; `tests/dsh-commands.test.mjs` covers `/theme import` validation, download/storage/apply and error paths. Version metadata updated for 0.8.34.
+
 ## [0.8.33] - 2026-12-31
 
 ### Added — Iconify icon inlining
