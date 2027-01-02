@@ -94,6 +94,134 @@ const MONO_BUILTIN_PLATFORM: Readonly<Record<string, string>> = {
 /** 不暴露给 Word 字体菜单的内部字体名（即使本机存在也不写进 DOCX）。 */
 const INTERNAL_ONLY_FAMILIES = new Set(["sfmono-regular", ".sf ns mono", ".sf ns text", ".sf ns display"]);
 
+/**
+ * 各平台原生字体替代表（key 为小写字体族名）：把其他 OS 专有字体或非本机
+ * 系统字族映射到当前平台语义、样式最接近的原生字体。未命中的第三方主题字体
+ * （如 Inter / JetBrains Mono）保持原名，由 Word 与 fontTable 的 altName 兜底。
+ */
+const PLATFORM_FONT_SUBSTITUTES: Readonly<Record<"win32" | "darwin" | "linux", Readonly<Record<string, string>>>> = {
+  win32: {
+    "helvetica neue": "Arial",
+    helvetica: "Arial",
+    "sf pro text": "Segoe UI",
+    "sf pro display": "Segoe UI",
+    "sf pro": "Segoe UI",
+    "sf mono": "Consolas",
+    "san francisco": "Segoe UI",
+    menlo: "Consolas",
+    monaco: "Consolas",
+    "pingfang sc": "Microsoft YaHei",
+    "pingfang hk": "Microsoft YaHei",
+    "songti sc": "SimSun",
+    "heiti sc": "Microsoft YaHei",
+    heiti: "Microsoft YaHei",
+    "hiragino sans gb": "Microsoft YaHei",
+    stheiti: "Microsoft YaHei",
+    stxihei: "Microsoft YaHei",
+    stsong: "SimSun",
+    stfangsong: "FangSong",
+    stkaiti: "KaiTi",
+    "apple symbols": "Segoe UI Symbol",
+    "apple sd gothic neo": "Malgun Gothic",
+    "hiragino sans": "Yu Gothic",
+    "hiragino mincho pron": "Yu Mincho",
+    "liberation sans": "Arial",
+    "liberation serif": "Times New Roman",
+    "liberation mono": "Courier New",
+    "dejavu sans": "Segoe UI",
+    "dejavu serif": "Times New Roman",
+    "dejavu sans mono": "Consolas",
+    ubuntu: "Segoe UI",
+  },
+  darwin: {
+    "segoe ui": "Helvetica Neue",
+    "segoe ui symbol": "Apple Symbols",
+    calibri: "Helvetica Neue",
+    cambria: "Times New Roman",
+    consolas: "Menlo",
+    "sf pro text": "Helvetica Neue",
+    "sf pro display": "Helvetica Neue",
+    "sf pro": "Helvetica Neue",
+    "sf mono": "Menlo",
+    "san francisco": "Helvetica Neue",
+    "microsoft yahei": "PingFang SC",
+    heiti: "PingFang SC",
+    simsun: "Songti SC",
+    nsimsun: "Songti SC",
+    simhei: "PingFang SC",
+    dengxian: "PingFang SC",
+    fangsong: "STFangsong",
+    kaiti: "Kaiti SC",
+    "microsoft jhenghei": "PingFang SC",
+    pmingliu: "Songti SC",
+    mingliu: "Songti SC",
+    "yu gothic": "Hiragino Sans",
+    "ms gothic": "Hiragino Sans",
+    "yu mincho": "Hiragino Mincho ProN",
+    "ms mincho": "Hiragino Mincho ProN",
+    "malgun gothic": "Apple SD Gothic Neo",
+    batang: "Apple SD Gothic Neo",
+    gulim: "Apple SD Gothic Neo",
+    "liberation sans": "Helvetica Neue",
+    "liberation serif": "Times New Roman",
+    "liberation mono": "Menlo",
+    "dejavu sans": "Helvetica Neue",
+    "dejavu serif": "Times New Roman",
+    "dejavu sans mono": "Menlo",
+    ubuntu: "Helvetica Neue",
+  },
+  linux: {
+    "segoe ui": "Noto Sans",
+    "segoe ui symbol": "DejaVu Sans",
+    calibri: "Noto Sans",
+    cambria: "Liberation Serif",
+    consolas: "DejaVu Sans Mono",
+    menlo: "DejaVu Sans Mono",
+    monaco: "DejaVu Sans Mono",
+    "sf mono": "DejaVu Sans Mono",
+    "sf pro text": "Noto Sans",
+    "sf pro display": "Noto Sans",
+    helvetica: "Liberation Sans",
+    "helvetica neue": "Liberation Sans",
+    arial: "Liberation Sans",
+    "times new roman": "Liberation Serif",
+    georgia: "Liberation Serif",
+    "courier new": "Liberation Mono",
+    "microsoft yahei": "Noto Sans CJK SC",
+    simsun: "Noto Serif CJK SC",
+    nsimsun: "Noto Serif CJK SC",
+    simhei: "Noto Sans CJK SC",
+    dengxian: "Noto Sans CJK SC",
+    fangsong: "Noto Serif CJK SC",
+    kaiti: "Noto Serif CJK SC",
+    "kaiti sc": "Noto Serif CJK SC",
+    stkaiti: "Noto Serif CJK SC",
+    "pingfang sc": "Noto Sans CJK SC",
+    "pingfang hk": "Noto Sans CJK SC",
+    "songti sc": "Noto Serif CJK SC",
+    heiti: "Noto Sans CJK SC",
+    "heiti sc": "Noto Sans CJK SC",
+    "microsoft jhenghei": "Noto Sans CJK SC",
+    pmingliu: "Noto Serif CJK SC",
+    "yu gothic": "Noto Sans CJK JP",
+    "hiragino sans": "Noto Sans CJK JP",
+    "malgun gothic": "Noto Sans CJK KR",
+    "apple sd gothic neo": "Noto Sans CJK KR",
+    "apple symbols": "DejaVu Sans",
+  },
+};
+
+function platformFontKey(platform: string): "win32" | "darwin" | "linux" {
+  if (platform === "win32") return "win32";
+  if (platform === "darwin") return "darwin";
+  return "linux";
+}
+
+/** 把字体族名映射为指定平台语义最接近的原生字体（本机已有或保持原样）。 */
+function substitutePlatformFont(family: string, platform: string): string {
+  return PLATFORM_FONT_SUBSTITUTES[platformFontKey(platform)][family.toLowerCase()] ?? family;
+}
+
 /** 取当前平台的默认字体配置。 */
 export function platformFontProfile(platform: string = process.platform): PlatformFontProfile {
   if (platform === "darwin") {
@@ -208,7 +336,7 @@ export function concreteDocxFontFamilies(
       if (rawFamily === "") continue;
       const lowerRaw = rawFamily.toLowerCase();
       if (!quoted && lowerRaw === "fangsong") {
-        add("FangSong");
+        add(substitutePlatformFont("FangSong", platform));
         continue;
       }
       if (!quoted && GENERIC_FONT_FAMILIES.has(lowerRaw)) continue;
@@ -223,6 +351,7 @@ export function concreteDocxFontFamilies(
       ) {
         canonical = platformFontProfile(platform).cjk;
       }
+      canonical = substitutePlatformFont(canonical, platform);
       const lowerCanonical = canonical.toLowerCase();
       if (MONO_BUILTIN_PLATFORM[lowerCanonical] !== undefined && MONO_BUILTIN_PLATFORM[lowerCanonical] !== platform) {
         continue;
@@ -301,7 +430,10 @@ export function localFontFaceAlias(
 const CROSS_PLATFORM_ALT_NAMES: Readonly<Record<string, string>> = {
   "pingfang sc": "Microsoft YaHei",
   "pingfang tc": "Microsoft YaHei",
+  "pingfang hk": "Microsoft YaHei",
   "microsoft yahei": "PingFang SC",
+  "microsoft jhenghei": "PingFang SC",
+  dengxian: "PingFang SC",
   "songti sc": "SimSun",
   "stsong": "SimSun",
   "simsun": "Songti SC",
@@ -311,19 +443,34 @@ const CROSS_PLATFORM_ALT_NAMES: Readonly<Record<string, string>> = {
   "noto serif cjk sc": "Songti SC",
   "source han sans sc": "Microsoft YaHei",
   "source han serif sc": "SimSun",
-  "heiti sc": "PingFang SC",
+  "heiti sc": "Microsoft YaHei",
+  heiti: "Microsoft YaHei",
   "stheiti": "SimHei",
   "simhei": "PingFang SC",
   "hiragino sans gb": "Microsoft YaHei",
   "kaiti sc": "KaiTi",
   "stkaiti": "KaiTi",
-  "kaiti": "Kaiti SC",
-  "fangsong": "STFangsong",
-  "stfangsong": "FangSong",
+  kaiti: "Kaiti SC",
+  fangsong: "STFangsong",
+  stfangsong: "FangSong",
   menlo: "Consolas",
   consolas: "Menlo",
+  monaco: "Consolas",
   "helvetica neue": "Arial",
+  "sf pro text": "Segoe UI",
+  "sf pro display": "Segoe UI",
   "sf mono": "Consolas",
+  calibri: "Helvetica Neue",
+  cambria: "Times New Roman",
+  "segoe ui": "Helvetica Neue",
+  "segoe ui symbol": "Apple Symbols",
+  "apple symbols": "Segoe UI Symbol",
+  "liberation sans": "Arial",
+  "liberation serif": "Times New Roman",
+  "liberation mono": "Courier New",
+  "dejavu sans": "Segoe UI",
+  "dejavu serif": "Times New Roman",
+  "dejavu sans mono": "Consolas",
 };
 
 /** 返回指定字体的跨平台备用字体名（无已知映射时返回 undefined）。 */

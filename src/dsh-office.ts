@@ -149,9 +149,9 @@ function rPrXml(run: DocxRunStyle, eastAsiaHint = false): string {
  * run，避免正文字体缺字形时 Word 随机替换；全角/中文标点片段加 `w:hint="eastAsia"`
  * 明确走 eastAsia 中文字体槽。多个 `w:r` 同级返回，可直接放进 `w:p` 或 `w:hyperlink`。
  */
-function runXml(text: string, run: DocxRunStyle): string {
+function runXml(text: string, run: DocxRunStyle, platform?: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  const symbolFont = symbolFontFamily();
+  const symbolFont = symbolFontFamily(platform);
   const symbolSlots: DocxFont = { ascii: symbolFont, eastAsia: symbolFont };
   return lines
     .map((line, lineIndex) => {
@@ -174,12 +174,13 @@ function runXml(text: string, run: DocxRunStyle): string {
 function runsXml(
   runs: readonly DocxTextRun[],
   links?: LinkRegistry,
-  imageRun?: (item: DocxTextRun) => string
+  imageRun?: (item: DocxTextRun) => string,
+  platform?: string
 ): string {
   return runs
     .map((item) => {
       const rid = links !== undefined && item.href !== undefined ? links.ridOf(item.href) : undefined;
-      const run = item.image !== undefined && imageRun !== undefined ? imageRun(item) : runXml(item.text, item.run);
+      const run = item.image !== undefined && imageRun !== undefined ? imageRun(item) : runXml(item.text, item.run, platform);
       return rid === undefined ? run : `<w:hyperlink r:id="${rid}">${run}</w:hyperlink>`;
     })
     .join("");
@@ -344,7 +345,7 @@ const wFonts = (font: DocxFont, eastAsiaHint = false): string =>
  * `word/fontTable.xml`：列出主题实际用到的字体，并写入跨平台备用名（`w:altName`）。
  * 当打开文档的系统未装原字体时，Word 优先用 altName 替代，减少跨平台字体错位。
  */
-function fontTableXml(theme: DocxTheme): string {
+function fontTableXml(theme: DocxTheme, platform?: string): string {
   const names = new Set<string>([
     "PingFang SC",
     "Microsoft YaHei",
@@ -353,7 +354,7 @@ function fontTableXml(theme: DocxTheme): string {
     "Menlo",
     "Consolas",
     "Helvetica Neue",
-    symbolFontFamily(),
+    symbolFontFamily(platform),
   ]);
   const collect = (font: DocxFont): void => {
     names.add(font.ascii);
@@ -391,9 +392,9 @@ function headingStyleXml(level: 1 | 2 | 3 | 4 | 5 | 6, theme: DocxTheme): string
  * 无序符号按层级循环 `•/○/■` 并用符号字体（跨平台必有字形）；有序数字跟随主题
  * 列表字体而非写死 Arial，保证列表数字与正文字体一致。
  */
-function numberingXml(markerColor: string | undefined, listFont: DocxFont): string {
+function numberingXml(markerColor: string | undefined, listFont: DocxFont, platform?: string): string {
   const bulletMarks = ["•", "○", "■"];
-  const bulletFont: DocxFont = { ascii: symbolFontFamily(), eastAsia: symbolFontFamily() };
+  const bulletFont: DocxFont = { ascii: symbolFontFamily(platform), eastAsia: symbolFontFamily(platform) };
   const levels = (ordered: boolean): string =>
     Array.from({ length: 9 }, (_, lvl) => {
       const indent = 720 + lvl * 360;
@@ -421,7 +422,8 @@ function tableXml(
   theme: DocxTheme,
   links: LinkRegistry,
   headerImages: readonly (DocxImageRef | undefined)[] = [],
-  rowImages: readonly (readonly (DocxImageRef | undefined)[])[] = []
+  rowImages: readonly (readonly (DocxImageRef | undefined)[])[] = [],
+  platform?: string
 ): string {
   const t = theme.table;
   let cols = block.header.length;
@@ -477,7 +479,7 @@ function tableXml(
       image !== undefined
         ? docxImageParagraph(image)
         : wParagraph(
-            runsXml(inlineRuns(text, style.run, theme), links),
+            runsXml(inlineRuns(text, style.run, theme), links, undefined, platform),
             pPrXml({ ...style, align: alignOf(column, style.align) })
           );
     return `<w:tc><w:tcPr>${tcPrParts.join("")}</w:tcPr>${inner}</w:tc>`;
@@ -508,14 +510,15 @@ function docxDocument(
   theme: DocxTheme,
   /** 超链接关系的起始 rId 编号（排在 styles/numbering/settings/图片之后）。 */
   linkStartIndex: number,
-  mediaByImage: ReadonlyMap<DocxInlineImage, MediaRef>
+  mediaByImage: ReadonlyMap<DocxInlineImage, MediaRef>,
+  platform?: string
 ): { xml: string; links: LinkRegistry } {
   const links = createLinkRegistry(linkStartIndex);
   const pageBox = pageImageBoxEmu(theme);
   const inlineImageRun = (item: DocxTextRun): string => {
-    if (item.image === undefined) return runXml(item.text, item.run);
+    if (item.image === undefined) return runXml(item.text, item.run, platform);
     const media = mediaByImage.get(item.image);
-    if (media === undefined) return runXml(item.text || "[image]", item.run);
+    if (media === undefined) return runXml(item.text || "[image]", item.run, platform);
     const { cx, cy } = imageExtent(item.image.width, item.image.height, pageBox.maxWidth, pageBox.maxHeight, {
       widthPx: item.widthPx,
       heightPx: item.heightPx,
@@ -538,7 +541,7 @@ function docxDocument(
         const runs = inlineRuns(block.text, style.run, theme, resolveImg);
         body.push(
           wParagraph(
-            runsXml(runs, links, inlineImageRun),
+            runsXml(runs, links, inlineImageRun, platform),
             pPrXml(style, { pStyle: `Heading${level}`, keepNext: true, keepLines: true, outlineLvl: level - 1 })
           )
         );
@@ -550,7 +553,7 @@ function docxDocument(
         const resolveImg = block.images ? (src: string) => block.images![src] : undefined;
         body.push(
           wParagraph(
-            runsXml(inlineRuns(block.text, theme.paragraph.run, theme, resolveImg), links, inlineImageRun),
+            runsXml(inlineRuns(block.text, theme.paragraph.run, theme, resolveImg), links, inlineImageRun, platform),
             pPrXml(style)
           )
         );
@@ -567,25 +570,25 @@ function docxDocument(
           const check = block.checked?.[index];
           const text = check === true ? `☑ ${item}` : check === false ? `☐ ${item}` : item;
           body.push(
-            wParagraph(runsXml(inlineRuns(text, theme.listItem.run, theme), links), pPrXml(theme.listItem, { numPr, ind }))
+            wParagraph(runsXml(inlineRuns(text, theme.listItem.run, theme), links, undefined, platform), pPrXml(theme.listItem, { numPr, ind }))
           );
         }
         break;
       }
       case "code": {
         const style = topFlush ? { ...theme.codeBlock, spaceBeforeTwips: 0 } : theme.codeBlock;
-        body.push(wParagraph(runXml(block.text, theme.codeBlock.run), pPrXml(style)));
+        body.push(wParagraph(runXml(block.text, theme.codeBlock.run, platform), pPrXml(style)));
         break;
       }
       case "quote": {
         if (block.text.trim() === "") break;
         const style = topFlush ? { ...theme.quote, spaceBeforeTwips: 0 } : theme.quote;
-        body.push(wParagraph(runsXml(inlineRuns(block.text, theme.quote.run, theme), links), pPrXml(style)));
+        body.push(wParagraph(runsXml(inlineRuns(block.text, theme.quote.run, theme), links, undefined, platform), pPrXml(style)));
         break;
       }
       case "table": {
         const refs = tables.get(block);
-        const table = tableXml(block, theme, links, refs?.header, refs?.rows);
+        const table = tableXml(block, theme, links, refs?.header, refs?.rows, platform);
         if (table !== "") {
           body.push(table);
           lastWasTable = true;
@@ -605,7 +608,7 @@ function docxDocument(
         if (ref !== undefined) body.push(docxImageParagraph(ref));
         else {
           const text = block.alt !== undefined && block.alt !== "" ? `[${block.alt}]` : "[image]";
-          body.push(wParagraph(runXml(text, theme.paragraph.run), pPrXml(theme.paragraph)));
+          body.push(wParagraph(runXml(text, theme.paragraph.run, platform), pPrXml(theme.paragraph)));
         }
         break;
       }
@@ -644,14 +647,15 @@ function appXml(kind: "docx" | "pptx", slides = 0): string {
 export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?: DocxTheme; platform?: string }): Uint8Array {
   const meta = input.meta ?? {};
   const title = meta.title ?? "ColaMD Document";
+  const platform = input.platform ?? process.platform;
   // meta.fontBody / fontMono 显式覆盖优先于主题解析结果；不修改缓存的默认 theme。
   const theme = overrideDocxThemeFonts(
-    input.theme ?? defaultDocxTheme(input.platform),
+    input.theme ?? defaultDocxTheme(platform),
     {
       fontBody: meta.fontBody,
       fontMono: meta.fontMono,
     },
-    { platform: input.platform }
+    { platform }
   );
 
   const refs = new Map<DocBlock, DocxImageRef>();
@@ -711,7 +715,7 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
 
   const contentTypes = `${XML_DECL}<Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
   const rootRels = `${XML_DECL}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
-  const doc = docxDocument(input.blocks, refs, tableRefs, theme, seq + 5, mediaByImage);
+  const doc = docxDocument(input.blocks, refs, tableRefs, theme, seq + 5, mediaByImage, platform);
   // 行内链接的关系注册：Target 是外部 URL，必须带 TargetMode="External"。
   const linkRels = doc.links
     .entries()
@@ -729,8 +733,8 @@ export function buildDocx(input: { blocks: DocBlock[]; meta?: OfficeMeta; theme?
     ["word/document.xml", doc.xml],
     ["word/_rels/document.xml.rels", documentRels],
     ["word/styles.xml", docxStyles(theme)],
-    ["word/numbering.xml", numberingXml(theme.listMarkerColor, theme.listItem.run.font)],
-    ["word/fontTable.xml", fontTableXml(theme)],
+    ["word/numbering.xml", numberingXml(theme.listMarkerColor, theme.listItem.run.font, platform)],
+    ["word/fontTable.xml", fontTableXml(theme, platform)],
     // displayBackgroundShape：深色主题的 w:background 才会在 Word 里显示。
     ["word/settings.xml", `${XML_DECL}<w:settings xmlns:w="${W_NS}"><w:displayBackgroundShape/></w:settings>`],
     ...media,

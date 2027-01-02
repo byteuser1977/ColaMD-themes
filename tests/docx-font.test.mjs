@@ -278,3 +278,65 @@ test("end-to-end DOCX export of all TC-containing themes stays free of non-nativ
     }
   }
 });
+
+// ── OS 原生字体替代映射与平台无关的符号字体 ──
+
+test("cross-OS font substitution maps platform-specific families to closest native equivalents", () => {
+  const fallback = { ascii: "Segoe UI", eastAsia: "Microsoft YaHei" };
+
+  assert.equal(resolveDocxFont('"Segoe UI", sans-serif', fallback, { platform: "win32" }).ascii, "Segoe UI");
+  assert.equal(resolveDocxFont('"Segoe UI", sans-serif', fallback, { platform: "darwin" }).ascii, "Helvetica Neue");
+  assert.equal(resolveDocxFont('"Segoe UI", sans-serif', fallback, { platform: "linux" }).ascii, "Noto Sans");
+  assert.equal(resolveDocxFont('"Helvetica Neue", sans-serif', fallback, { platform: "win32" }).ascii, "Arial");
+  assert.equal(resolveDocxFont('"Helvetica Neue", sans-serif', fallback, { platform: "linux" }).ascii, "Liberation Sans");
+  assert.equal(resolveDocxFont('"Consolas", monospace', fallback, { platform: "darwin", mono: true }).ascii, "Menlo");
+  assert.equal(resolveDocxFont('"Consolas", monospace', fallback, { platform: "linux", mono: true }).ascii, "DejaVu Sans Mono");
+  assert.equal(resolveDocxFont('"Menlo", monospace', fallback, { platform: "win32", mono: true }).ascii, "Consolas");
+
+  // CJK cross-platform families resolve to each OS's installed standard font
+  assert.equal(resolveDocxFont('"Microsoft YaHei", sans-serif', fallback, { platform: "darwin" }).eastAsia, "PingFang SC");
+  assert.equal(resolveDocxFont('"Microsoft YaHei", sans-serif', fallback, { platform: "linux" }).eastAsia, "Noto Sans CJK SC");
+  assert.equal(resolveDocxFont('"SimSun", serif', fallback, { platform: "darwin" }).eastAsia, "Songti SC");
+  assert.equal(resolveDocxFont('"SimSun", serif', fallback, { platform: "linux" }).eastAsia, "Noto Serif CJK SC");
+  assert.equal(resolveDocxFont('"Heiti", sans-serif', fallback, { platform: "win32" }).eastAsia, "Microsoft YaHei");
+  assert.equal(resolveDocxFont('"Heiti", sans-serif', fallback, { platform: "darwin" }).eastAsia, "PingFang SC");
+  assert.equal(resolveDocxFont("fangsong, serif", fallback, { platform: "darwin" }).eastAsia, "STFangsong");
+
+  // Theme webfonts stay verbatim (Word resolves them or uses fontTable altName)
+  assert.equal(resolveDocxFont('"Inter", "Noto Sans SC", sans-serif', fallback, { platform: "win32" }).ascii, "Inter");
+});
+
+test("docx symbol runs, numbering bullets and fontTable follow target platform instead of host platform", () => {
+  const blocks = [
+    { kind: "paragraph", text: "完成 ☑ a → b" },
+    { kind: "list", ordered: false, items: ["item"] },
+  ];
+  for (const [platform, symbol] of [
+    ["win32", "Segoe UI Symbol"],
+    ["darwin", "Apple Symbols"],
+    ["linux", "DejaVu Sans"],
+  ]) {
+    const files = zipEntries(buildDocx({ blocks, theme: defaultDocxTheme(platform), platform }));
+    const documentXml = files.get("word/document.xml") ?? "";
+    const numberingXml = files.get("word/numbering.xml") ?? "";
+    const fontTableXml = files.get("word/fontTable.xml") ?? "";
+    assert.ok(documentXml.includes(`w:ascii="${symbol}"`), `${platform} symbol runs use ${symbol}`);
+    assert.ok(numberingXml.includes(`w:ascii="${symbol}"`), `${platform} bullet numbering uses ${symbol}`);
+    assert.ok(fontTableXml.includes(`w:font w:name="${symbol}"`), `${platform} fontTable lists ${symbol}`);
+  }
+});
+
+test("font substitution keeps size, weight, italic and color attributes intact", () => {
+  const css = `
+    .colamd-document { font-family: "Segoe UI", sans-serif; }
+    .colamd-document h1 { font-family: "Segoe UI", sans-serif; font-size: 32px; font-weight: 800; font-style: italic; color: #123456; }
+  `;
+  const win = resolveDocxTheme(css, { platform: "win32" }).headings[1].run;
+  const mac = resolveDocxTheme(css, { platform: "darwin" }).headings[1].run;
+  assert.equal(win.font.ascii, "Segoe UI");
+  assert.equal(mac.font.ascii, "Helvetica Neue");
+  assert.equal(mac.size, win.size);
+  assert.equal(mac.bold, win.bold);
+  assert.equal(mac.italic, win.italic);
+  assert.equal(mac.color, win.color);
+});
